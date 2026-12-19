@@ -1271,7 +1271,7 @@ const coin = {
   range: '1y', // 1y | 3y | all
   limit: 10, // 랭킹 표 개수 (Top 10 고정)
   mode: 'live', // live | final
-  chart: null, candle: null, volume: null, sma: null, priceLine: null,
+  chart: null, candle: null, volume: null, sma: null, priceLine: null, smaLine: null,
   rows: [], // 현재 차트에 그린 캔들
   lastTime: null,
   loadSeq: 0, rankSeq: 0,
@@ -1496,6 +1496,7 @@ async function coinLoadChart() {
   const base = coin.symbol.replace(/USDT$/, '');
   coin.refs.chartTitle.textContent = `${base}/USDT`;
   coin.candle.setData([]); coin.volume.setData([]); coin.sma.setData([]);
+  if (coin.smaLine) { coin.sma.removePriceLine(coin.smaLine); coin.smaLine = null; }
   coin.rows = []; coin.lastTime = null;
   try {
     const q = (iv) => `/api/coin/klines?symbol=${coin.symbol}&interval=${iv}`;
@@ -1518,6 +1519,13 @@ async function coinLoadChart() {
       if (i >= 119) sma.push({ time: closed[i][0], value: sum / 120 });
     }
     coin.sma.setData(sma);
+    // 120일선 현재 값 태그 (일봉일 때만): 마감된 일봉 기준 마지막 값 = 신호 카드의 120일선 값
+    if (coin.interval === '1d' && sma.length) {
+      coin.smaLine = coin.sma.createPriceLine({
+        price: sma[sma.length - 1].value, color: '#f0b429', lineWidth: 1, lineStyle: 2,
+        lineVisible: false, axisLabelVisible: true, title: '120일선',
+      });
+    }
     coinUpdatePriceTag(rows[rows.length - 1][4]);
     coinApplyRange();
     coinSetDelay('chartDelay', !!(kl.delayed || (dl && dl.delayed)), kl.error);

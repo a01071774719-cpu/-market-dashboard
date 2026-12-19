@@ -1037,7 +1037,7 @@ let binanceBaseIdx = 0;
 const binanceCooldown = new Map(); // base -> { until, status }
 function cooldownMs(e) {
   if (e.status === 451) return 30 * 60 * 1000;
-  if (e.status === 418 || e.status === 429) return Math.max((e.retryAfter || 0) * 1000, e.status === 418 ? 5 * 60 * 1000 : 60 * 1000);
+  if (e.status === 418 || e.status === 429) return Math.max((e.retryAfter || 0) * 1000, e.status === 418 ? 30 * 60 * 1000 : 60 * 1000);
   return 0;
 }
 async function binanceGet(pathAndQuery) {

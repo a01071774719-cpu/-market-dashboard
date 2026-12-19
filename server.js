@@ -1157,13 +1157,34 @@ async function loadBinanceTickers() {
   const m = {};
   for (const t of arr) {
     if (typeof t.symbol === 'string' && t.symbol.endsWith('USDT')) {
-      m[t.symbol] = { last: +t.lastPrice, open: +t.openPrice };
+      m[t.symbol] = { last: +t.lastPrice, open: +t.openPrice, qv: +t.quoteVolume || 0 };
     }
   }
   return m;
 }
 
 // 동시에 너무 많이 부르지 않도록 n개씩 나눠서 실행
+// CoinGecko 를 못 받을 때의 대체 순위: 바이낸스 USDT 쌍을 24시간 거래대금 순으로 (스테이블코인·레버리지 토큰 제외)
+const STABLE_BASES = new Set(['USDC', 'FDUSD', 'TUSD', 'USDP', 'DAI', 'USDE', 'EUR', 'EURI', 'AEUR', 'BUSD', 'USD1', 'XUSD', 'PYUSD', 'USDS', 'BFUSD', 'RLUSD', 'U', 'USDG', 'USDD', 'FRAX', 'LUSD', 'GUSD', 'AUSD', 'USDT0']);
+async function buildVolumeRanking(tickers, limit, now) {
+  const list = Object.entries(tickers)
+    .map(([pair, t]) => ({ pair, base: pair.slice(0, -4), t }))
+    .filter((x) => x.base && !STABLE_BASES.has(x.base) && !/(UP|DOWN|BULL|BEAR)$/.test(x.base) && x.t.qv > 0)
+    .sort((a, b) => b.t.qv - a.t.qv)
+    .slice(0, limit);
+  const d = await coinPool(list, 8, (x) => getClosedDaily(x.pair, now));
+  return list.map((x, i) => {
+    const closed = d[i] ? d[i].closed : [];
+    const p7 = closed.length >= 8 ? closed[closed.length - 8][1] : null;
+    return {
+      rank: i + 1, id: x.base.toLowerCase(), symbol: x.base, name: x.base,
+      price: x.t.last,
+      ch24: x.t.open > 0 ? (x.t.last / x.t.open - 1) * 100 : null,
+      ch7d: p7 ? (x.t.last / p7 - 1) * 100 : null,
+    };
+  });
+}
+
 async function coinPool(items, n, fn) {
   const out = new Array(items.length);
   let i = 0;
@@ -1179,12 +1200,17 @@ async function coinPool(items, n, fn) {
 }
 
 // 마감된 최근 일봉으로 확정 값 계산: 종가, 전일 대비, 7일 전 대비
-async function getConfirmedDaily(symbol, now) {
+async function getClosedDaily(symbol, now) {
   const r = await coinCached(`d9:${symbol}`, COIN_TTL.daily, async () => {
     const rows = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=1d&limit=10`);
     return rows.map((x) => [Math.floor(x[0] / 1000), +x[4], x[6]]);
   });
-  const closed = r.data.filter((x) => x[2] < now);
+  return { closed: r.data.filter((x) => x[2] < now), delayed: r.delayed };
+}
+
+async function getConfirmedDaily(symbol, now) {
+  const r = await getClosedDaily(symbol, now);
+  const closed = r.closed;
   if (closed.length < 8) return null;
   const c = closed[closed.length - 1];
   const p1 = closed[closed.length - 2][1];
@@ -1193,16 +1219,29 @@ async function getConfirmedDaily(symbol, now) {
 }
 
 app.get('/api/coin/ranking', async (req, res) => {
-  const limit = [10, 20, 50, 100].includes(+req.query.limit) ? +req.query.limit : 20;
+  const limit = [10, 20, 50, 100].includes(+req.query.limit) ? +req.query.limit : 10;
   const mode = req.query.mode === 'final' ? 'final' : 'live';
   try {
-    const [mk, tk] = await Promise.all([
-      coinCached('cg:markets', COIN_TTL.ranking, loadCoinMarkets),
+    let cgError = null;
+    const [mk0, tk] = await Promise.all([
+      coinCached('cg:markets', COIN_TTL.ranking, loadCoinMarkets).catch((e) => {
+        cgError = String((e && e.message) || e);
+        return null;
+      }),
       coinCached('b:tickers', COIN_TTL.price, loadBinanceTickers).catch(() => null),
     ]);
     const tickers = tk ? tk.data : {};
-    let delayed = mk.delayed || (tk ? tk.delayed : true); // 바이낸스를 못 받으면 지연으로 표시
     const now = Date.now();
+    let mk = mk0;
+    let rankSource = 'coingecko';
+    if (!mk) {
+      // CoinGecko 실패 → 바이낸스 거래대금 순으로 대체 (화면에 대체 순위라고 표시됨)
+      if (!tk) throw new Error(`CoinGecko 실패(${cgError}) + 바이낸스 시세도 실패`);
+      const fb = await coinCached(`fb:rank:${limit}`, COIN_TTL.price, () => buildVolumeRanking(tickers, limit, now));
+      mk = { data: fb.data, at: fb.at, delayed: fb.delayed, error: cgError };
+      rankSource = 'binance-volume';
+    }
+    let delayed = mk.delayed || (tk ? tk.delayed : true); // 바이낸스를 못 받으면 지연으로 표시
     const base = mk.data.slice(0, limit);
     let rows;
 
@@ -1246,7 +1285,7 @@ app.get('/api/coin/ranking', async (req, res) => {
     const confirmedKst = new Date(closeMs + 9 * 3600 * 1000).toISOString();
     res.set('Cache-Control', 'no-store');
     res.json({
-      available: true, mode, limit, rows, delayed,
+      available: true, mode, limit, rows, delayed, rankSource, cgError,
       asOf: now,
       confirmedDateKst: confirmedKst.slice(0, 10),
       error: mk.error,

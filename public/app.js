@@ -1269,7 +1269,7 @@ const coin = {
   symbol: 'BTCUSDT', // 지금 차트에 보이는 거래쌍
   interval: '1d', // 1d | 1w | 1M
   range: '1y', // 1y | 3y | all
-  limit: 20, // 랭킹 표 개수
+  limit: 10, // 랭킹 표 개수 (Top 10 고정)
   mode: 'live', // live | final
   chart: null, candle: null, volume: null, sma: null, priceLine: null,
   rows: [], // 현재 차트에 그린 캔들
@@ -1366,15 +1366,9 @@ function buildCoinPanel(sec) {
 
     <div class="card coin-rank-card">
       <div class="coin-card-top">
-        <div class="coin-chart-title"><b>코인 랭킹</b> <span class="coin-rank-sub">시가총액 순</span>
+        <div class="coin-chart-title"><b>코인 랭킹</b> <span class="coin-rank-sub">시가총액 순 Top 10</span>
           <span class="coin-delay" data-ref="rankDelay" hidden>데이터 지연</span></div>
         <div class="coin-btns">
-          <div class="toggle" data-ref="limitToggle" role="group" aria-label="표시 개수">
-            <button data-limit="10">Top 10</button>
-            <button data-limit="20" class="active">Top 20</button>
-            <button data-limit="50">Top 50</button>
-            <button data-limit="100">Top 100</button>
-          </div>
           <div class="toggle" data-ref="modeToggle" role="group" aria-label="실시간/확정">
             <button data-mode="live" class="active">실시간</button>
             <button data-mode="final">확정</button>
@@ -1430,13 +1424,6 @@ function buildCoinPanel(sec) {
     coin.interval = b.dataset.interval;
     setActive(refs.intervalToggle, 'interval', coin.interval);
     coinLoadChart();
-  });
-  refs.limitToggle.addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-limit]');
-    if (!b) return;
-    coin.limit = +b.dataset.limit;
-    setActive(refs.limitToggle, 'limit', coin.limit);
-    coinLoadRanking();
   });
   refs.modeToggle.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-mode]');
@@ -1580,12 +1567,14 @@ async function coinLoadRanking() {
       )
       .join('');
     r.rankInfo.textContent = `확정: ${j.confirmedDateKst} 09:00 KST · 실시간: ${coinTimeText(j.asOf)}` +
-      (coin.mode === 'final' ? ' (지금 표는 확정 값)' : ' (지금 표는 실시간 값)');
+      (coin.mode === 'final' ? ' (지금 표는 확정 값)' : ' (지금 표는 실시간 값)') +
+      (j.rankSource === 'binance-volume' ? ' · ⚠ 시가총액 순위를 못 받아 바이낸스 거래대금 순으로 표시 중' : '');
     coinSetDelay('rankDelay', !!j.delayed, j.error);
   } catch (e) {
     if (seq !== coin.rankSeq) return;
     coinSetDelay('rankDelay', true, String(e.message || e));
-    r.rankInfo.textContent = '데이터 지연 — 표를 갱신하지 못했습니다 (아래 값은 이전에 받은 값일 수 있음)';
+    r.rankInfo.textContent = `데이터 지연 — 표를 갱신하지 못했습니다 (${String(e.message || e).slice(0, 120)})`;
+    if (!r.rankBody.children.length) r.rankBody.innerHTML = '<tr><td colspan="5" class="coin-na">표시할 데이터가 없습니다</td></tr>';
   }
 }
 

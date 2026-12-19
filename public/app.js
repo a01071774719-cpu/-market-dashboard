@@ -1446,7 +1446,7 @@ function buildCoinPanel(sec) {
 async function coinLoadSignal() {
   const r = coin.refs;
   try {
-    const j = await coinFetch('/api/coin/signal');
+    const j = await coinFetch('/api/strategy/btc-sma120');
     coin.sigAt = Date.now();
     const hold = j.signal === 'hold';
     r.sigCard.classList.toggle('hold', hold);
@@ -1509,15 +1509,8 @@ async function coinLoadChart() {
     coinSetPriceFormat(rows[rows.length - 1][4]);
     coin.candle.setData(rows.map((r) => ({ time: r[0], open: r[1], high: r[2], low: r[3], close: r[4] })));
     coin.volume.setData(rows.map((r) => ({ time: r[0], value: r[5], color: r[4] >= r[1] ? 'rgba(46,189,133,0.45)' : 'rgba(246,70,92,0.45)' })));
-    // 120일선: 마감된 일봉만 사용 (진행 중인 오늘 캔들 제외)
-    const closed = daily.filter((r) => r[6] < Date.now());
-    const sma = [];
-    let sum = 0;
-    for (let i = 0; i < closed.length; i++) {
-      sum += closed[i][4];
-      if (i >= 120) sum -= closed[i - 120][4];
-      if (i >= 119) sma.push({ time: closed[i][0], value: sum / 120 });
-    }
+    // 120일선: 서버가 계산한 값을 그대로 그린다 (마감된 일봉 기준, 신호 카드와 같은 계산)
+    const sma = ((dl || kl).sma120 || []).map((p) => ({ time: p[0], value: p[1] }));
     coin.sma.setData(sma);
     // 120일선 현재 값 태그 (일봉일 때만): 마감된 일봉 기준 마지막 값 = 신호 카드의 120일선 값
     if (coin.interval === '1d' && sma.length) {

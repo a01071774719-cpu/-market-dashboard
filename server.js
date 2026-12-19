@@ -1063,7 +1063,9 @@ app.get('/api/coin/klines', async (req, res) => {
   try {
     const r = await getCoinKlines(symbol, interval);
     res.set('Cache-Control', 'no-store');
-    res.json({ available: true, symbol, interval, rows: r.data, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+    // 일봉이면 120일선 값도 서버에서 계산해 함께 준다. (차트가 따로 계산하지 않도록)
+    const sma120 = interval === '1d' ? calcSma120Series(closedDailyRows(r.data, Date.now())) : undefined;
+    res.json({ available: true, symbol, interval, rows: r.data, sma120, fetchedAt: r.at, delayed: r.delayed, error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1088,28 +1090,62 @@ app.get('/api/coin/last', async (req, res) => {
   }
 });
 
-// 오늘 코인 한 줄: 마감된 일봉만 사용 (진행 중인 오늘 캔들은 뺀다)
-function computeCoinSignal(rows, now) {
-  const closed = rows.filter((r) => r[6] < now); // 마감시각이 지난 봉만
+// ==========================================================================
+// 전략 신호 계산 (BTC 120일선) — 이 한 곳에서만 계산한다.
+//  · 신호 카드, 차트의 120일선 선/태그, 신호 이력이 모두 여기서 나온 값을 쓴다.
+//  · 마감된 일봉만 사용한다. (일봉은 UTC 0시 = 한국시간 09시에 마감, 진행 중인 오늘 캔들은 제외)
+// ==========================================================================
+const SMA_DAYS = 120;
+const kstParts = (closeMs) => new Date(closeMs + 9 * 3600 * 1000).toISOString(); // closeMs: 마감 직후(다음 날 00:00 UTC)
+
+// 마감된 일봉만 남긴다. 행: [시작(초), 시, 고, 저, 종, 거래량, 마감시각(ms)]
+function closedDailyRows(rows, now) {
+  return rows.filter((r) => r[6] < now);
+}
+
+// 120일 단순이동평균 계산: [[시작(초), 값], ...] (120번째 봉부터)
+function calcSma120Series(closed) {
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < closed.length; i++) {
+    sum += closed[i][4];
+    if (i >= SMA_DAYS) sum -= closed[i - SMA_DAYS][4];
+    if (i >= SMA_DAYS - 1) out.push([closed[i][0], sum / SMA_DAYS]);
+  }
+  return out;
+}
+
+function computeStrategySignal(rows, now) {
+  const closed = closedDailyRows(rows, now);
   const n = closed.length;
-  if (n < 120) throw new Error('일봉이 120개 미만');
-  const ps = [0];
-  for (const r of closed) ps.push(ps[ps.length - 1] + r[4]);
-  const sma = (i) => (ps[i + 1] - ps[i - 119]) / 120; // i번째 봉까지 120개 평균
+  if (n < SMA_DAYS) throw new Error('일봉이 120개 미만');
+  const smaSeries = calcSma120Series(closed); // smaSeries[k] 는 closed[k + 119] 의 120일선
+  const off = SMA_DAYS - 1;
+  const aboveAt = (i) => closed[i][4] > smaSeries[i - off][1];
   const last = n - 1;
   const close = closed[last][4];
-  const smaNow = sma(last);
-  const above = close > smaNow;
+  const smaNow = smaSeries[last - off][1];
+  const above = aboveAt(last);
   let streak = 0;
-  for (let i = last; i >= 119; i--) {
-    if (closed[i][4] > sma(i) === above) streak++;
+  for (let i = last; i >= off; i--) {
+    if (aboveAt(i) === above) streak++;
     else break;
   }
-  const closeMs = closed[last][6] + 1; // 다음 날 00:00 UTC = 한국시간 09:00
-  const kst = new Date(closeMs + 9 * 3600 * 1000).toISOString();
+  const dateInfo = (i) => {
+    const kst = kstParts(closed[i][6] + 1);
+    return { candleDateUtc: new Date(closed[i][0] * 1000).toISOString().slice(0, 10), closeDateKst: kst.slice(0, 10) };
+  };
+  // 신호 이력: 120일선을 아래→위로 넘은 날(매수) / 위→아래로 내려간 날(매도), 최근 것부터 10개
+  const history = [];
+  for (let i = last; i > off && history.length < 10; i--) {
+    const now_ = aboveAt(i);
+    if (now_ !== aboveAt(i - 1)) {
+      history.push({ type: now_ ? 'buy' : 'sell', ...dateInfo(i), close: closed[i][4], sma120: smaSeries[i - off][1] });
+    }
+  }
+  const kst = kstParts(closed[last][6] + 1);
   return {
-    candleDateUtc: new Date(closed[last][0] * 1000).toISOString().slice(0, 10),
-    closeDateKst: kst.slice(0, 10), // "YYYY-MM-DD 마감 기준" 에 쓰는 날짜
+    ...dateInfo(last),
     closeTimeKst: kst.slice(11, 16), // 항상 09:00
     close,
     sma120: smaNow,
@@ -1117,20 +1153,24 @@ function computeCoinSignal(rows, now) {
     above,
     signal: above ? 'hold' : 'cash',
     streakDays: streak,
-    streakCapped: streak >= n - 119, // 받아온 기간 끝까지 같은 상태였다면 true
+    streakCapped: streak >= n - off, // 받아온 기간 끝까지 같은 상태였다면 true
+    history,
   };
 }
 
-app.get('/api/coin/signal', async (_req, res) => {
+// 전략 신호 API (코인 탭 신호 카드가 사용). /api/coin/signal 은 예전 주소라 같은 결과를 준다.
+async function strategySignalHandler(_req, res) {
   try {
     const r = await getCoinKlines('BTCUSDT', '1d');
-    const sig = computeCoinSignal(r.data, Date.now());
+    const sig = computeStrategySignal(r.data, Date.now());
     res.set('Cache-Control', 'no-store');
     res.json({ available: true, ...sig, fetchedAt: r.at, delayed: r.delayed, error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
-});
+}
+app.get('/api/strategy/btc-sma120', strategySignalHandler);
+app.get('/api/coin/signal', strategySignalHandler);
 
 // 랭킹 표: CoinGecko(시총 순위·7일) + 바이낸스(실시간 가격·24시간 / 확정 일봉)
 async function loadCoinMarkets() {

@@ -1334,10 +1334,14 @@ function coinTimeText(ms) {
   return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
 }
 // "데이터 지연" 배지를 켜고 끈다. (오래된 값을 조용히 보여 주지 않기 위함)
-function coinSetDelay(refName, on, why) {
+function staleLabel(min) {
+  return min == null ? '데이터 지연' : min < 1 ? '1분 이내 값(지연)' : `${min}분 전 값`;
+}
+function coinSetDelay(refName, on, why, staleMin) {
   const el = coin.refs[refName];
   if (!el) return;
   el.hidden = !on;
+  if (on) el.textContent = staleLabel(staleMin);
   el.title = on && why ? why : '';
 }
 
@@ -1490,7 +1494,7 @@ async function coinLoadSignal() {
     r.sigSma.textContent = coinFmtUsd(j.sma120);
     r.sigGap.innerHTML = coinPct(j.gapPct);
     r.sigStreak.textContent = `${j.above ? '위' : '아래'} ${j.streakDays}일째${j.streakCapped ? ' 이상' : ''}`;
-    coinSetDelay('sigDelay', !!j.delayed, j.error);
+    coinSetDelay('sigDelay', !!j.delayed, j.error, j.staleMinutes);
   } catch (e) {
     coinSetDelay('sigDelay', true, String(e.message || e));
     r.sigCard.classList.remove('hold', 'cash');
@@ -1554,7 +1558,7 @@ async function coinLoadChart() {
     }
     coinUpdatePriceTag(rows[rows.length - 1][4]);
     coinApplyRange();
-    coinSetDelay('chartDelay', !!(kl.delayed || (dl && dl.delayed)), kl.error);
+    coinSetDelay('chartDelay', !!(kl.delayed || (dl && dl.delayed)), kl.error, kl.staleMinutes);
   } catch (e) {
     if (seq !== coin.loadSeq) return;
     coin.refs.chartPrice.textContent = '—';
@@ -1577,7 +1581,7 @@ async function coinLiveTick() {
       coin.rows[coin.rows.length - 1] = r;
     }
     coinUpdatePriceTag(j.rows[j.rows.length - 1][4]);
-    coinSetDelay('chartDelay', !!j.delayed, j.error);
+    coinSetDelay('chartDelay', !!j.delayed, j.error, j.staleMinutes);
   } catch (e) {
     coinSetDelay('chartDelay', true, String(e.message || e));
   }
@@ -1603,7 +1607,7 @@ async function coinLoadRanking() {
     r.rankInfo.textContent = `확정: ${j.confirmedDateKst} 09:00 KST · 실시간: ${coinTimeText(j.asOf)}` +
       (coin.mode === 'final' ? ' (지금 표는 확정 값)' : ' (지금 표는 실시간 값)') +
       (j.rankSource === 'binance-volume' ? ' · ⚠ 시가총액 순위를 못 받아 바이낸스 거래대금 순으로 표시 중' : '');
-    coinSetDelay('rankDelay', !!j.delayed, j.error);
+    coinSetDelay('rankDelay', !!j.delayed, j.error, j.staleMinutes);
   } catch (e) {
     if (seq !== coin.rankSeq) return;
     coinSetDelay('rankDelay', true, String(e.message || e));
@@ -1836,6 +1840,7 @@ async function lazyLoadSignal() {
     lazy.at = Date.now();
     lazyRenderSignal(j);
     r.delay.hidden = !j.delayed;
+    if (j.delayed) r.delay.textContent = staleLabel(j.staleMinutes);
     r.delay.title = j.delayed && j.error ? j.error : '';
   } catch (e) {
     r.delay.hidden = false;

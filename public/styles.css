@@ -1018,3 +1018,22 @@ h1::before {
 .coin-kimchi-detail { color: var(--text-dim); font-size: 12px; }
 .coin-kimchi-time { color: var(--text-dim); font-size: 10.5px; }
 .coin-kimchi-time.warn { color: var(--amber); }
+.lazy-gold-btn { border: 0; font-family: inherit; cursor: pointer; }
+.lazy-gold { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.lazy-gold-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.lazy-mkt { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--border); color: var(--text-dim); }
+.lazy-mkt.open { color: var(--up); border-color: var(--up); }
+.lazy-mkt.closed { color: var(--amber); border-color: var(--amber); }
+.lazy-gold-price { font-size: 24px; font-weight: 700; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.lazy-gold-chg { font-size: 14px; font-weight: 600; }
+.lazy-gold-chg.up { color: var(--up); }
+.lazy-gold-chg.down { color: var(--down); }
+.lazy-gold-src { color: var(--text-dim); font-size: 11px; margin: 4px 0 8px; }
+.lazy-gold-chart { height: 160px; width: 100%; position: relative; }
+.lazy-gold-chart.nodata::after { content: attr(data-msg); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-dim); font-size: 13px; }
+.lazy-gold-ref { margin-top: 10px; background: rgba(255, 255, 255, 0.03); border-radius: 10px; padding: 8px 12px; font-size: 12px; }
+.lazy-gold-ref-title { color: var(--text-dim); font-size: 11px; margin-bottom: 4px; }
+.lazy-token { margin-bottom: 4px; }
+.lazy-token-diff { color: var(--text-dim); font-size: 11px; }
+.lazy-gold-note { color: var(--text-dim); font-size: 11px; margin-top: 4px; }
+.lazy-mkt:empty { display: none; }

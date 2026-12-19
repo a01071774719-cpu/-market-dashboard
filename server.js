@@ -95,6 +95,8 @@ function parseChart(json) {
     exchangeTz: meta.exchangeTimezoneName,
     dayHigh: meta.regularMarketDayHigh,
     dayLow: meta.regularMarketDayLow,
+    tradingStart: meta.currentTradingPeriod && meta.currentTradingPeriod.regular ? meta.currentTradingPeriod.regular.start : null,
+    tradingEnd: meta.currentTradingPeriod && meta.currentTradingPeriod.regular ? meta.currentTradingPeriod.regular.end : null,
     series,
     fetchedAt: Math.floor(Date.now() / 1000),
   };
@@ -1182,6 +1184,24 @@ async function strategySignalHandler(_req, res) {
 }
 app.get('/api/strategy/btc-sma120', strategySignalHandler);
 app.get('/api/coin/signal', strategySignalHandler);
+
+// 금 연동 코인(24시간 거래되는 금): 바이낸스에 실제로 있는 쌍만 돌려준다. (전체 시세 캐시를 같이 씀)
+const GOLD_TOKEN_PAIRS = ['PAXGUSDT', 'XAUTUSDT'];
+app.get('/api/coin/gold-tokens', async (_req, res) => {
+  try {
+    const tk = await coinCached('b:tickers', COIN_TTL.price, loadBinanceTickers);
+    const tokens = GOLD_TOKEN_PAIRS.filter((p) => tk.data[p] && tk.data[p].last > 0).map((p) => ({
+      symbol: p.replace('USDT', ''),
+      pair: p,
+      price: tk.data[p].last,
+      ch24: tk.data[p].open > 0 ? (tk.data[p].last / tk.data[p].open - 1) * 100 : null,
+    }));
+    res.set('Cache-Control', 'no-store');
+    res.json({ available: true, tokens, fetchedAt: tk.at, delayed: tk.delayed, error: tk.error });
+  } catch (e) {
+    coinErr(res, e);
+  }
+});
 
 // 랭킹 표: CoinGecko(시총 순위·7일) + 바이낸스(실시간 가격·24시간 / 확정 일봉)
 async function loadCoinMarkets() {

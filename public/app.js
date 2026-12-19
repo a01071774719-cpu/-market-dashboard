@@ -99,6 +99,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'lazy',
+    title: '게으른 전략',
+    tabLabel: '게으른 전략',
+    custom: 'lazy', // 오늘 할 일 / 목표 구성 / 120일선 거리 / 신호 이력 / 작은 차트
+    items: [],
+  },
+  {
     id: 'premium',
     title: '프리미엄',
     tabLabel: '프리미엄',
@@ -253,6 +260,7 @@ function showTab(tabId) {
     } catch (_) {}
   }
   if (tabId === 'coin') coinOnShow();
+  if (tabId === 'lazy') lazyOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
     for (const item of shown.items) {
@@ -318,6 +326,10 @@ function buildSections() {
 
     if (section.custom === 'feargreed') {
       buildFearGreedPanel(sec);
+      continue;
+    }
+    if (section.custom === 'lazy') {
+      buildLazyPanel(sec);
       continue;
     }
     if (section.custom === 'coin') {
@@ -1602,6 +1614,199 @@ function coinStart() {
   setInterval(coinTick, 10000);
 }
 
+// ==========================================================================
+// 게으른 전략 탭: 코인 탭과 같은 "전략 신호"(/api/strategy/btc-sma120)를 그대로 가져다 쓴다.
+// 여기서는 신호를 새로 계산하지 않고, 받은 값을 보기 좋게 보여 주기만 한다.
+// ==========================================================================
+const lazy = { loaded: false, refs: {}, chart: null, candle: null, sma: null, smaLine: null, hist: [], showAll: false, seq: 0, at: 0 };
+
+function buildLazyPanel(sec) {
+  const wrap = document.createElement('div');
+  wrap.className = 'coin-panel lazy-panel';
+  wrap.innerHTML = `
+    <div class="card coin-signal lazy-today" data-ref="todayCard">
+      <div class="coin-card-top">
+        <span class="coin-signal-label">오늘 할 일</span>
+        <span class="coin-delay" data-ref="delay" hidden>데이터 지연</span>
+      </div>
+      <div class="coin-signal-main lazy-main" data-ref="todayMain">불러오는 중…</div>
+      <div class="lazy-todo" data-ref="todayTodo"></div>
+      <div class="coin-signal-asof" data-ref="todayAsof"></div>
+    </div>
+
+    <div class="card">
+      <div class="coin-card-top"><b>목표 보유 구성</b><span class="coin-rank-sub" data-ref="compNote"></span></div>
+      <div class="lazy-bar" data-ref="bar"></div>
+      <div class="lazy-legend" data-ref="barLegend"></div>
+    </div>
+
+    <div class="card">
+      <div class="coin-card-top"><b>120일선과의 거리</b></div>
+      <div class="coin-stats">
+        <div><span>BTC 종가</span><b data-ref="close">—</b></div>
+        <div><span>120일선</span><b data-ref="sma">—</b></div>
+        <div><span>120일선 대비 이격률</span><b data-ref="gap">—</b></div>
+        <div><span>현재 상태</span><b data-ref="streak">—</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="coin-card-top"><b>신호 이력</b><span class="coin-rank-sub">날짜는 한국시간 마감일(09:00)</span></div>
+      <div class="coin-table-wrap">
+        <table class="coin-table">
+          <thead><tr><th>날짜</th><th>신호</th><th class="r">BTC 종가</th></tr></thead>
+          <tbody data-ref="histBody"></tbody>
+        </table>
+      </div>
+      <button type="button" class="lazy-more" data-ref="moreBtn" hidden>더 보기</button>
+    </div>
+
+    <div class="card">
+      <div class="coin-card-top"><b>BTC 일봉</b><span class="coin-chart-price" data-ref="chartPrice"></span></div>
+      <div class="coin-chart lazy-chart" data-ref="chartBox"></div>
+      <div class="coin-chart-foot">
+        <span class="coin-legend"><i></i> 120일선 (마감된 일봉 기준)</span>
+        <span class="coin-attrib">차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></span>
+      </div>
+    </div>
+
+    <div class="lazy-disclaimer">이 화면은 규칙 신호 안내이며 투자 추천이 아닙니다. 현금 이자는 보유 장소에 따라 다릅니다.</div>`;
+  sec.appendChild(wrap);
+  wrap.querySelectorAll('[data-ref]').forEach((el) => { lazy.refs[el.dataset.ref] = el; });
+
+  const chart = LightweightCharts.createChart(lazy.refs.chartBox, {
+    autoSize: true,
+    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8ba396', fontSize: 11 },
+    grid: { vertLines: { color: 'rgba(34,48,41,0.4)' }, horzLines: { color: 'rgba(34,48,41,0.4)' } },
+    rightPriceScale: { borderColor: '#223029' },
+    timeScale: { borderColor: '#223029', rightOffset: 3 },
+    crosshair: { mode: 0 },
+    handleScroll: false, handleScale: false,
+  });
+  lazy.chart = chart;
+  lazy.candle = chart.addCandlestickSeries({
+    upColor: '#2ebd85', downColor: '#f6465c', borderVisible: false,
+    wickUpColor: '#2ebd85', wickDownColor: '#f6465c', lastValueVisible: false, priceLineVisible: false,
+    priceFormat: { type: 'price', precision: 0, minMove: 1 },
+  });
+  lazy.sma = chart.addLineSeries({
+    color: '#f0b429', lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+    priceFormat: { type: 'price', precision: 0, minMove: 1 },
+  });
+  lazy.refs.moreBtn.addEventListener('click', () => {
+    lazy.showAll = !lazy.showAll;
+    lazyRenderHistory();
+  });
+}
+
+function lazyRenderHistory() {
+  const r = lazy.refs;
+  const list = lazy.showAll ? lazy.hist : lazy.hist.slice(0, 5);
+  r.histBody.innerHTML = list.length
+    ? list.map((h) => `<tr><td>${h.closeDateKst}</td><td class="${h.type === 'buy' ? 'up' : 'down'}"><b>${h.type === 'buy' ? '매수' : '매도'}</b></td><td class="r">${coinFmtUsd(h.close)}</td></tr>`).join('')
+    : '<tr><td colspan="3" class="coin-na">이력이 없습니다</td></tr>';
+  r.moreBtn.hidden = lazy.hist.length <= 5;
+  r.moreBtn.textContent = lazy.showAll ? '접기' : `더 보기 (${lazy.hist.length - 5}개)`;
+}
+
+function lazyRenderSignal(j) {
+  const r = lazy.refs;
+  const up = j.above;
+  r.todayCard.classList.toggle('hold', up);
+  r.todayCard.classList.toggle('cash', !up);
+  const changed = j.streakDays === 1; // 가장 최근 마감 일봉에서 방금 바뀐 경우
+  if (up) {
+    r.todayMain.textContent = '코인 보유 중';
+    r.todayTodo.textContent = changed
+      ? '오늘 할 일: 현금으로 코인 매수 (BTC : ETH = 5 : 5)'
+      : '오늘 할 일: 없음 · 금 + 코인(BTC·ETH) 보유 유지';
+  } else {
+    r.todayMain.textContent = changed ? '코인 매도 신호 · 금 + 현금 보유' : '코인 매도 상태 유지 · 금 + 현금 보유';
+    r.todayTodo.textContent = changed
+      ? '오늘 할 일: 코인(BTC·ETH) 전량 매도 → 현금으로'
+      : '오늘 할 일: 없음 · 금 + 현금 보유 유지';
+  }
+  r.todayAsof.textContent = `${j.closeDateKst} 마감 기준 (한국시간 ${j.closeTimeKst}) · 금·코인 비중 조정(1:2)은 매년 1월 1일에만`;
+
+  // 목표 보유 구성 막대: 위 = 금 1/3 + BTC 1/3 + ETH 1/3, 아래 = 금 1/3 + 현금 2/3
+  const seg = up
+    ? [['금', 1, 'gold'], ['BTC', 1, 'btc'], ['ETH', 1, 'eth']]
+    : [['금', 1, 'gold'], ['현금', 2, 'cash']];
+  r.compNote.textContent = up ? '금 1 : 코인 2' : '금 1 : 현금 2';
+  r.bar.innerHTML = seg.map(([n, w, c]) => `<div class="lazy-seg ${c}" style="flex:${w}">${n} ${w === 1 ? '1/3' : '2/3'}</div>`).join('');
+  r.barLegend.textContent = up
+    ? '코인 2/3는 BTC 1/3 + ETH 1/3 (보유 중에는 비율을 다시 맞추지 않습니다)'
+    : '코인은 전량 매도한 상태라 코인 자리(2/3)는 현금(이자 받는 상태)';
+
+  r.close.textContent = coinFmtUsd(j.close);
+  r.sma.textContent = coinFmtUsd(j.sma120);
+  r.gap.innerHTML = coinPct(j.gapPct);
+  r.streak.textContent = `${up ? '위' : '아래'} ${j.streakDays}일째${j.streakCapped ? ' 이상' : ''}`;
+  lazy.hist = j.history || [];
+  lazyRenderHistory();
+}
+
+async function lazyLoadSignal() {
+  const r = lazy.refs;
+  try {
+    const j = await coinFetch('/api/strategy/btc-sma120');
+    lazy.at = Date.now();
+    lazyRenderSignal(j);
+    r.delay.hidden = !j.delayed;
+    r.delay.title = j.delayed && j.error ? j.error : '';
+  } catch (e) {
+    r.delay.hidden = false;
+    r.delay.title = String(e.message || e);
+    r.todayCard.classList.remove('hold', 'cash');
+    r.todayMain.textContent = '데이터 지연 — 신호를 불러오지 못했습니다';
+    r.todayTodo.textContent = '';
+  }
+}
+
+async function lazyLoadChart() {
+  const seq = ++lazy.seq;
+  const r = lazy.refs;
+  try {
+    const kl = await coinFetch('/api/coin/klines?symbol=BTCUSDT&interval=1d');
+    if (seq !== lazy.seq) return;
+    const rows = kl.rows;
+    lazy.candle.setData(rows.map((x) => ({ time: x[0], open: x[1], high: x[2], low: x[3], close: x[4] })));
+    const sma = (kl.sma120 || []).map((p) => ({ time: p[0], value: p[1] })); // 서버 계산값 그대로
+    lazy.sma.setData(sma);
+    if (lazy.smaLine) lazy.sma.removePriceLine(lazy.smaLine);
+    lazy.smaLine = sma.length
+      ? lazy.sma.createPriceLine({ price: sma[sma.length - 1].value, color: '#f0b429', lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: '120일선' })
+      : null;
+    const last = rows[rows.length - 1];
+    r.chartPrice.textContent = coinFmtUsd(last[4]);
+    lazy.chart.timeScale().setVisibleRange({ from: last[0] - 365 * 86400, to: last[0] + 3 * 86400 });
+    if (kl.delayed) { r.delay.hidden = false; r.delay.title = kl.error || ''; }
+  } catch (e) {
+    r.delay.hidden = false;
+    r.delay.title = String(e.message || e);
+    r.chartPrice.textContent = '데이터 지연';
+  }
+}
+
+function lazyOnShow() {
+  if (!lazy.loaded) {
+    lazy.loaded = true;
+    lazyLoadSignal();
+    lazyLoadChart();
+  } else {
+    lazyTick(true);
+  }
+}
+function lazyTick(force) {
+  if (state.tab !== 'lazy' || document.hidden || !lazy.loaded) return;
+  if (!force && Date.now() - lazy.at < 55000) return;
+  lazyLoadSignal();
+  lazyLoadChart();
+}
+function lazyStart() {
+  setInterval(lazyTick, 60000);
+}
+
 // ---- 시작 ------------------------------------------------------------------
 document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);
 buildTabBar();
@@ -1617,4 +1822,5 @@ setInterval(updateFearGreed, FEARGREED_REFRESH_MS);
 updateNews();
 setInterval(updateNews, NEWS_REFRESH_MS);
 setInterval(updateYieldCurve, NEWS_REFRESH_MS); // 하루 1회 갱신되는 데이터라 자주 돌 필요는 없지만 서버가 캐싱하므로 부담 없음
+lazyStart(); // 게으른 전략 탭 갱신 타이머
 coinStart(); // 코인 탭 갱신 타이머 (코인 탭이 보일 때만 실제로 요청함)

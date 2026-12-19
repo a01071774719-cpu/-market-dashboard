@@ -945,6 +945,317 @@ app.get('/api/news', async (req, res) => {
   }
 });
 
+// ==========================================================================
+// 코인 탭 API  (바이낸스 시세/일봉 + CoinGecko 시가총액 순위)
+// - 브라우저가 외부 사이트를 직접 부르지 않고, 이 서버가 대신 받아 짧게 캐시한다.
+// - 받기에 실패하면 오래된 값을 조용히 주지 않고 delayed:true 를 붙여 준다.
+// - 바이낸스 일부 주소는 미국 서버에서 막힐 수 있어(HTTP 451) 대체 주소로 자동 재시도한다.
+//   (환경변수 BINANCE_API_BASES 로 주소 목록을 바꿀 수 있다. 쉼표로 구분)
+// - CoinGecko 키가 있으면 환경변수 COINGECKO_API_KEY 에 넣는다. (없어도 동작)
+// ==========================================================================
+const BINANCE_BASES = (
+  process.env.BINANCE_API_BASES || 'https://api.binance.com,https://data-api.binance.vision'
+)
+  .split(',')
+  .map((s) => s.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+const COINGECKO_BASE = (process.env.COINGECKO_BASE || 'https://api.coingecko.com/api/v3').replace(/\/$/, '');
+
+const COIN_TTL = {
+  price: 8 * 1000, // 시세: 5~10초
+  daily: 60 * 1000, // 일봉: 1분
+  ranking: 90 * 1000, // 시가총액 순위(CoinGecko 무료 한도 보호)
+};
+
+async function coinGetJson(url, headers) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'market-dashboard/1.0', Accept: 'application/json', ...(headers || {}) },
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// 바이낸스: 주소 목록을 차례로 시도하고, 성공한 주소를 기억해 다음에도 먼저 쓴다.
+let binanceBaseIdx = 0;
+async function binanceGet(pathAndQuery) {
+  let lastErr;
+  for (let i = 0; i < BINANCE_BASES.length; i++) {
+    const idx = (binanceBaseIdx + i) % BINANCE_BASES.length;
+    try {
+      const data = await coinGetJson(BINANCE_BASES[idx] + pathAndQuery);
+      binanceBaseIdx = idx;
+      return data;
+    } catch (e) {
+      lastErr = new Error(`${BINANCE_BASES[idx].replace('https://', '')}: ${e.message}`);
+    }
+  }
+  throw lastErr || new Error('바이낸스 주소 없음');
+}
+
+// 캐시: ttl 안이면 그대로, 지났으면 새로 받는다. 새로 받기 실패 시 이전 값에 delayed:true 를 붙인다.
+const coinCache = new Map(); // key -> { at, data }
+const coinInflight = new Map(); // key -> Promise
+async function coinCached(key, ttlMs, loader) {
+  const hit = coinCache.get(key);
+  if (hit && Date.now() - hit.at < ttlMs) return { data: hit.data, at: hit.at, delayed: false };
+  if (coinInflight.has(key)) return coinInflight.get(key);
+  const p = (async () => {
+    try {
+      const data = await loader();
+      const at = Date.now();
+      coinCache.set(key, { at, data });
+      return { data, at, delayed: false };
+    } catch (e) {
+      if (hit) return { data: hit.data, at: hit.at, delayed: true, error: String((e && e.message) || e) };
+      throw e;
+    } finally {
+      coinInflight.delete(key);
+    }
+  })();
+  coinInflight.set(key, p);
+  return p;
+}
+
+const COIN_SYMBOL_RE = /^[A-Z0-9]{2,15}USDT$/;
+const COIN_INTERVALS = { '1d': 4000, '1w': 1000, '1M': 600 }; // 가져올 최대 봉 수
+
+// 일/주/월봉을 1000개씩 이어서 받는다. 행: [시작(초), 시, 고, 저, 종, 거래량, 마감시각(ms)]
+async function loadBinanceKlines(symbol, interval, total) {
+  let out = [];
+  let endTime = null;
+  while (out.length < total) {
+    const lim = Math.min(1000, total - out.length);
+    const q = `/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${lim}` + (endTime ? `&endTime=${endTime}` : '');
+    const rows = await binanceGet(q);
+    if (!Array.isArray(rows) || !rows.length) break;
+    out = rows.concat(out);
+    endTime = rows[0][0] - 1;
+    if (rows.length < lim) break;
+  }
+  return out.map((r) => [Math.floor(r[0] / 1000), +r[1], +r[2], +r[3], +r[4], +r[5], r[6]]);
+}
+
+function getCoinKlines(symbol, interval) {
+  return coinCached(`k:${symbol}:${interval}`, COIN_TTL.daily, () =>
+    loadBinanceKlines(symbol, interval, COIN_INTERVALS[interval])
+  );
+}
+
+function coinErr(res, e) {
+  res.set('Cache-Control', 'no-store');
+  res.status(502).json({ available: false, delayed: true, error: String((e && e.message) || e) });
+}
+
+// 차트용 캔들 (일/주/월)
+app.get('/api/coin/klines', async (req, res) => {
+  const symbol = String(req.query.symbol || 'BTCUSDT').toUpperCase();
+  const interval = String(req.query.interval || '1d');
+  if (!COIN_SYMBOL_RE.test(symbol) || !COIN_INTERVALS[interval]) {
+    return res.status(400).json({ available: false, error: '잘못된 요청' });
+  }
+  try {
+    const r = await getCoinKlines(symbol, interval);
+    res.set('Cache-Control', 'no-store');
+    res.json({ available: true, symbol, interval, rows: r.data, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+  } catch (e) {
+    coinErr(res, e);
+  }
+});
+
+// 마지막 봉(실시간 갱신용): 최근 2개 봉만, 8초 캐시
+app.get('/api/coin/last', async (req, res) => {
+  const symbol = String(req.query.symbol || 'BTCUSDT').toUpperCase();
+  const interval = String(req.query.interval || '1d');
+  if (!COIN_SYMBOL_RE.test(symbol) || !COIN_INTERVALS[interval]) {
+    return res.status(400).json({ available: false, error: '잘못된 요청' });
+  }
+  try {
+    const r = await coinCached(`last:${symbol}:${interval}`, COIN_TTL.price, async () => {
+      const rows = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=2`);
+      return rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5], x[6]]);
+    });
+    res.set('Cache-Control', 'no-store');
+    res.json({ available: true, symbol, interval, rows: r.data, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+  } catch (e) {
+    coinErr(res, e);
+  }
+});
+
+// 오늘 코인 한 줄: 마감된 일봉만 사용 (진행 중인 오늘 캔들은 뺀다)
+function computeCoinSignal(rows, now) {
+  const closed = rows.filter((r) => r[6] < now); // 마감시각이 지난 봉만
+  const n = closed.length;
+  if (n < 120) throw new Error('일봉이 120개 미만');
+  const ps = [0];
+  for (const r of closed) ps.push(ps[ps.length - 1] + r[4]);
+  const sma = (i) => (ps[i + 1] - ps[i - 119]) / 120; // i번째 봉까지 120개 평균
+  const last = n - 1;
+  const close = closed[last][4];
+  const smaNow = sma(last);
+  const above = close > smaNow;
+  let streak = 0;
+  for (let i = last; i >= 119; i--) {
+    if (closed[i][4] > sma(i) === above) streak++;
+    else break;
+  }
+  const closeMs = closed[last][6] + 1; // 다음 날 00:00 UTC = 한국시간 09:00
+  const kst = new Date(closeMs + 9 * 3600 * 1000).toISOString();
+  return {
+    candleDateUtc: new Date(closed[last][0] * 1000).toISOString().slice(0, 10),
+    closeDateKst: kst.slice(0, 10), // "YYYY-MM-DD 마감 기준" 에 쓰는 날짜
+    closeTimeKst: kst.slice(11, 16), // 항상 09:00
+    close,
+    sma120: smaNow,
+    gapPct: (close / smaNow - 1) * 100,
+    above,
+    signal: above ? 'hold' : 'cash',
+    streakDays: streak,
+    streakCapped: streak >= n - 119, // 받아온 기간 끝까지 같은 상태였다면 true
+  };
+}
+
+app.get('/api/coin/signal', async (_req, res) => {
+  try {
+    const r = await getCoinKlines('BTCUSDT', '1d');
+    const sig = computeCoinSignal(r.data, Date.now());
+    res.set('Cache-Control', 'no-store');
+    res.json({ available: true, ...sig, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+  } catch (e) {
+    coinErr(res, e);
+  }
+});
+
+// 랭킹 표: CoinGecko(시총 순위·7일) + 바이낸스(실시간 가격·24시간 / 확정 일봉)
+async function loadCoinMarkets() {
+  const headers = process.env.COINGECKO_API_KEY ? { 'x-cg-demo-api-key': process.env.COINGECKO_API_KEY } : {};
+  const url =
+    `${COINGECKO_BASE}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1` +
+    '&sparkline=false&price_change_percentage=24h,7d';
+  const arr = await coinGetJson(url, headers);
+  if (!Array.isArray(arr) || !arr.length) throw new Error('CoinGecko 빈 응답');
+  return arr.map((c) => ({
+    rank: c.market_cap_rank,
+    id: c.id,
+    symbol: String(c.symbol || '').toUpperCase(),
+    name: c.name,
+    price: c.current_price,
+    ch24: c.price_change_percentage_24h_in_currency ?? c.price_change_percentage_24h ?? null,
+    ch7d: c.price_change_percentage_7d_in_currency ?? null,
+  }));
+}
+
+// 바이낸스 전체 시세(가벼운 MINI 형식) → { 'BTCUSDT': {last, open} }
+async function loadBinanceTickers() {
+  const arr = await binanceGet('/api/v3/ticker/24hr?type=MINI');
+  const m = {};
+  for (const t of arr) {
+    if (typeof t.symbol === 'string' && t.symbol.endsWith('USDT')) {
+      m[t.symbol] = { last: +t.lastPrice, open: +t.openPrice };
+    }
+  }
+  return m;
+}
+
+// 동시에 너무 많이 부르지 않도록 n개씩 나눠서 실행
+async function coinPool(items, n, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) {
+        const k = i++;
+        out[k] = await fn(items[k]).catch(() => null);
+      }
+    })
+  );
+  return out;
+}
+
+// 마감된 최근 일봉으로 확정 값 계산: 종가, 전일 대비, 7일 전 대비
+async function getConfirmedDaily(symbol, now) {
+  const r = await coinCached(`d9:${symbol}`, COIN_TTL.daily, async () => {
+    const rows = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=1d&limit=10`);
+    return rows.map((x) => [Math.floor(x[0] / 1000), +x[4], x[6]]);
+  });
+  const closed = r.data.filter((x) => x[2] < now);
+  if (closed.length < 8) return null;
+  const c = closed[closed.length - 1];
+  const p1 = closed[closed.length - 2][1];
+  const p7 = closed[closed.length - 8][1];
+  return { price: c[1], ch24: (c[1] / p1 - 1) * 100, ch7d: (c[1] / p7 - 1) * 100, closeMs: c[2] + 1, delayed: r.delayed };
+}
+
+app.get('/api/coin/ranking', async (req, res) => {
+  const limit = [10, 20, 50, 100].includes(+req.query.limit) ? +req.query.limit : 20;
+  const mode = req.query.mode === 'final' ? 'final' : 'live';
+  try {
+    const [mk, tk] = await Promise.all([
+      coinCached('cg:markets', COIN_TTL.ranking, loadCoinMarkets),
+      coinCached('b:tickers', COIN_TTL.price, loadBinanceTickers).catch(() => null),
+    ]);
+    const tickers = tk ? tk.data : {};
+    let delayed = mk.delayed || (tk ? tk.delayed : true); // 바이낸스를 못 받으면 지연으로 표시
+    const now = Date.now();
+    const base = mk.data.slice(0, limit);
+    let rows;
+
+    if (mode === 'live') {
+      rows = base.map((c) => {
+        const pair = c.symbol + 'USDT';
+        const t = tickers[pair];
+        // 같은 심볼의 다른 코인과 헷갈리는 경우를 막기 위해 CoinGecko 가격과 15% 넘게 다르면 쓰지 않는다.
+        const ok = t && t.last > 0 && c.price > 0 && Math.abs(t.last / c.price - 1) < 0.15;
+        return {
+          rank: c.rank, symbol: c.symbol, name: c.name,
+          pair: ok ? pair : null,
+          price: ok ? t.last : c.price,
+          ch24: ok && t.open > 0 ? (t.last / t.open - 1) * 100 : c.ch24,
+          ch7d: c.ch7d,
+        };
+      });
+    } else {
+      const list = await coinPool(base, 8, async (c) => {
+        const pair = c.symbol + 'USDT';
+        const t = tickers[pair];
+        if (!t || !(c.price > 0) || Math.abs(t.last / c.price - 1) >= 0.15) return null;
+        return getConfirmedDaily(pair, now);
+      });
+      rows = base.map((c, i) => {
+        const d = list[i];
+        if (d) {
+          if (d.delayed) delayed = true;
+        }
+        return {
+          rank: c.rank, symbol: c.symbol, name: c.name,
+          pair: d ? c.symbol + 'USDT' : null,
+          price: d ? d.price : null,
+          ch24: d ? d.ch24 : null,
+          ch7d: d ? d.ch7d : null,
+        };
+      });
+    }
+    // 가장 최근에 마감된 일봉의 마감 시각 = 오늘 UTC 0시 = 한국시간 오늘 09:00
+    const closeMs = Math.floor(now / 86400000) * 86400000;
+    const confirmedKst = new Date(closeMs + 9 * 3600 * 1000).toISOString();
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      available: true, mode, limit, rows, delayed,
+      asOf: now,
+      confirmedDateKst: confirmedKst.slice(0, 10),
+      error: mk.error,
+    });
+  } catch (e) {
+    coinErr(res, e);
+  }
+});
+
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해
 // "탭이 안 눌리는 것처럼" 보이는 문제를 막기 위해 정적 파일은 캐시하지 않는다.
 app.use(

@@ -92,6 +92,13 @@ const SECTIONS = [
     ],
   },
   {
+    id: 'coin',
+    title: '코인',
+    tabLabel: '코인',
+    custom: 'coin', // 오늘 코인 한 줄 + BTC 차트 + 랭킹 표 전용 레이아웃
+    items: [],
+  },
+  {
     id: 'premium',
     title: '프리미엄',
     tabLabel: '프리미엄',
@@ -245,6 +252,7 @@ function showTab(tabId) {
       fg.chart.timeScale().fitContent();
     } catch (_) {}
   }
+  if (tabId === 'coin') coinOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
     for (const item of shown.items) {
@@ -310,6 +318,10 @@ function buildSections() {
 
     if (section.custom === 'feargreed') {
       buildFearGreedPanel(sec);
+      continue;
+    }
+    if (section.custom === 'coin') {
+      buildCoinPanel(sec);
       continue;
     }
     if (section.custom === 'linkout') {
@@ -1249,6 +1261,357 @@ function bindControls() {
   }
 }
 
+// ==========================================================================
+// 코인 탭: ① 오늘 코인 한 줄  ② BTC/USDT 일봉 차트  ③ 코인 랭킹 표
+// 데이터는 모두 우리 서버(/api/coin/*)에서 받는다. (브라우저가 바이낸스를 직접 부르지 않음)
+// ==========================================================================
+const coin = {
+  symbol: 'BTCUSDT', // 지금 차트에 보이는 거래쌍
+  interval: '1d', // 1d | 1w | 1M
+  range: '1y', // 1y | 3y | all
+  limit: 20, // 랭킹 표 개수
+  mode: 'live', // live | final
+  chart: null, candle: null, volume: null, sma: null, priceLine: null,
+  rows: [], // 현재 차트에 그린 캔들
+  lastTime: null,
+  loadSeq: 0, rankSeq: 0,
+  loaded: false,
+  rankAt: 0, sigAt: 0,
+  refs: {},
+};
+const COIN_RANGE_DAYS = { '1y': 365, '3y': 1095 };
+
+function coinEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function coinDigits(v) {
+  const a = Math.abs(v);
+  return a >= 1000 ? 2 : a >= 1 ? 3 : a >= 0.01 ? 4 : 6;
+}
+function coinFmtUsd(v) {
+  if (v == null || !isFinite(v)) return '—';
+  const d = coinDigits(v);
+  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function coinPct(v) {
+  if (v == null || !isFinite(v)) return '<span class="coin-na">—</span>';
+  const cls = v > 0 ? 'up' : v < 0 ? 'down' : '';
+  return `<span class="${cls}">${v > 0 ? '+' : ''}${v.toFixed(2)}%</span>`;
+}
+async function coinFetch(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || j.available === false) throw new Error(j.error || `HTTP ${res.status}`);
+  return j;
+}
+function coinTimeText(ms) {
+  const d = new Date(ms);
+  const z = (n) => String(n).padStart(2, '0');
+  return `${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+// "데이터 지연" 배지를 켜고 끈다. (오래된 값을 조용히 보여 주지 않기 위함)
+function coinSetDelay(refName, on, why) {
+  const el = coin.refs[refName];
+  if (!el) return;
+  el.hidden = !on;
+  el.title = on && why ? why : '';
+}
+
+function buildCoinPanel(sec) {
+  const wrap = document.createElement('div');
+  wrap.className = 'coin-panel';
+  wrap.innerHTML = `
+    <div class="card coin-signal" data-ref="sigCard">
+      <div class="coin-card-top">
+        <span class="coin-signal-label">오늘 코인 한 줄</span>
+        <span class="coin-delay" data-ref="sigDelay" hidden>데이터 지연</span>
+      </div>
+      <div class="coin-signal-main" data-ref="sigMain">불러오는 중…</div>
+      <div class="coin-signal-asof" data-ref="sigAsof">마감된 일봉 기준 · BTC 종가 vs 120일 단순이동평균(SMA120)</div>
+      <div class="coin-stats">
+        <div><span>BTC 종가</span><b data-ref="sigClose">—</b></div>
+        <div><span>120일선</span><b data-ref="sigSma">—</b></div>
+        <div><span>120일선 대비 이격률</span><b data-ref="sigGap">—</b></div>
+        <div><span>현재 상태</span><b data-ref="sigStreak">—</b></div>
+      </div>
+    </div>
+
+    <div class="card coin-chart-card">
+      <div class="coin-card-top">
+        <div class="coin-chart-title">
+          <b data-ref="chartTitle">BTC/USDT</b>
+          <span class="coin-chart-price" data-ref="chartPrice">—</span>
+          <span class="coin-delay" data-ref="chartDelay" hidden>데이터 지연</span>
+        </div>
+        <div class="coin-btns">
+          <div class="toggle" data-ref="rangeToggle" role="group" aria-label="차트 기간">
+            <button data-range="1y" class="active">1년</button>
+            <button data-range="3y">3년</button>
+            <button data-range="all">전체</button>
+          </div>
+          <div class="toggle" data-ref="intervalToggle" role="group" aria-label="봉 단위">
+            <button data-interval="1d" class="active">일봉</button>
+            <button data-interval="1w">주봉</button>
+            <button data-interval="1M">월봉</button>
+          </div>
+        </div>
+      </div>
+      <div class="coin-chart" data-ref="chartBox"></div>
+      <div class="coin-chart-foot">
+        <span class="coin-legend"><i></i> 120일선 (마감된 일봉 기준)</span>
+        <span>바이낸스 · 일봉은 UTC 0시(한국시간 09시) 마감 · 마지막 캔들은 약 10초마다 갱신</span>
+        <span class="coin-attrib">차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></span>
+      </div>
+    </div>
+
+    <div class="card coin-rank-card">
+      <div class="coin-card-top">
+        <div class="coin-chart-title"><b>코인 랭킹</b> <span class="coin-rank-sub">시가총액 순</span>
+          <span class="coin-delay" data-ref="rankDelay" hidden>데이터 지연</span></div>
+        <div class="coin-btns">
+          <div class="toggle" data-ref="limitToggle" role="group" aria-label="표시 개수">
+            <button data-limit="10">Top 10</button>
+            <button data-limit="20" class="active">Top 20</button>
+            <button data-limit="50">Top 50</button>
+            <button data-limit="100">Top 100</button>
+          </div>
+          <div class="toggle" data-ref="modeToggle" role="group" aria-label="실시간/확정">
+            <button data-mode="live" class="active">실시간</button>
+            <button data-mode="final">확정</button>
+          </div>
+        </div>
+      </div>
+      <div class="coin-rank-info" data-ref="rankInfo">불러오는 중…</div>
+      <div class="coin-table-wrap">
+        <table class="coin-table">
+          <thead><tr><th>순위</th><th>이름</th><th class="r">가격</th><th class="r">24시간</th><th class="r">7일</th></tr></thead>
+          <tbody data-ref="rankBody"></tbody>
+        </table>
+      </div>
+      <div class="coin-rank-foot">행을 누르면 위 차트가 그 코인으로 바뀝니다. 바이낸스 USDT 거래쌍이 없는 코인은 차트를 볼 수 없습니다.
+        확정 = 마감된 일봉(한국시간 09:00) 기준 값. 순위·7일 등락률(실시간)은 CoinGecko.</div>
+    </div>`;
+  sec.appendChild(wrap);
+  const refs = coin.refs;
+  wrap.querySelectorAll('[data-ref]').forEach((el) => { refs[el.dataset.ref] = el; });
+
+  // 차트 만들기 (이 차트는 확대/이동 가능)
+  const chart = LightweightCharts.createChart(refs.chartBox, {
+    autoSize: true,
+    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8ba396', fontSize: 11 },
+    grid: { vertLines: { color: 'rgba(34,48,41,0.4)' }, horzLines: { color: 'rgba(34,48,41,0.4)' } },
+    rightPriceScale: { borderColor: '#223029', scaleMargins: { top: 0.06, bottom: 0.25 } },
+    timeScale: { borderColor: '#223029', rightOffset: 4 },
+    crosshair: { mode: 0 },
+  });
+  coin.chart = chart;
+  coin.candle = chart.addCandlestickSeries({
+    upColor: '#2ebd85', downColor: '#f6465c', borderVisible: false,
+    wickUpColor: '#2ebd85', wickDownColor: '#f6465c',
+    lastValueVisible: false, priceLineVisible: false,
+  });
+  coin.volume = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '', lastValueVisible: false, priceLineVisible: false });
+  coin.volume.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+  coin.sma = chart.addLineSeries({ color: '#f0b429', lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false });
+
+  // 버튼들
+  const setActive = (box, attr, val) =>
+    box.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset[attr] === String(val)));
+  refs.rangeToggle.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-range]');
+    if (!b) return;
+    coin.range = b.dataset.range;
+    setActive(refs.rangeToggle, 'range', coin.range);
+    coinApplyRange();
+  });
+  refs.intervalToggle.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-interval]');
+    if (!b) return;
+    coin.interval = b.dataset.interval;
+    setActive(refs.intervalToggle, 'interval', coin.interval);
+    coinLoadChart();
+  });
+  refs.limitToggle.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-limit]');
+    if (!b) return;
+    coin.limit = +b.dataset.limit;
+    setActive(refs.limitToggle, 'limit', coin.limit);
+    coinLoadRanking();
+  });
+  refs.modeToggle.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mode]');
+    if (!b) return;
+    coin.mode = b.dataset.mode;
+    setActive(refs.modeToggle, 'mode', coin.mode);
+    coinLoadRanking();
+  });
+  refs.rankBody.addEventListener('click', (e) => {
+    const tr = e.target.closest('tr[data-pair]');
+    if (!tr || !tr.dataset.pair) return;
+    coin.symbol = tr.dataset.pair;
+    refs.rankBody.querySelectorAll('tr').forEach((r) => r.classList.toggle('selected', r === tr));
+    coinLoadChart();
+    refs.chartBox.closest('.coin-chart-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
+// ---- ① 오늘 코인 한 줄 -----------------------------------------------------
+async function coinLoadSignal() {
+  const r = coin.refs;
+  try {
+    const j = await coinFetch('/api/coin/signal');
+    coin.sigAt = Date.now();
+    const hold = j.signal === 'hold';
+    r.sigCard.classList.toggle('hold', hold);
+    r.sigCard.classList.toggle('cash', !hold);
+    r.sigMain.textContent = hold ? '코인 보유' : '규칙상 현금 보유 — BTC가 120일선 아래';
+    r.sigAsof.textContent = `${j.closeDateKst} 마감 기준 (한국시간 ${j.closeTimeKst} · 바이낸스 일봉 UTC ${j.candleDateUtc})`;
+    r.sigClose.textContent = coinFmtUsd(j.close);
+    r.sigSma.textContent = coinFmtUsd(j.sma120);
+    r.sigGap.innerHTML = coinPct(j.gapPct);
+    r.sigStreak.textContent = `${j.above ? '위' : '아래'} ${j.streakDays}일째${j.streakCapped ? ' 이상' : ''}`;
+    coinSetDelay('sigDelay', !!j.delayed, j.error);
+  } catch (e) {
+    coinSetDelay('sigDelay', true, String(e.message || e));
+    r.sigCard.classList.remove('hold', 'cash');
+    r.sigMain.textContent = '데이터 지연 — 신호를 계산하지 못했습니다';
+  }
+}
+
+// ---- ② 차트 ----------------------------------------------------------------
+function coinSetPriceFormat(price) {
+  const d = coinDigits(price);
+  coin.candle.applyOptions({ priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) } });
+  coin.sma.applyOptions({ priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) } });
+}
+function coinUpdatePriceTag(price) {
+  if (coin.priceLine) coin.candle.removePriceLine(coin.priceLine);
+  coin.priceLine = coin.candle.createPriceLine({
+    price, color: '#8ba396', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: '현재가',
+  });
+  coin.refs.chartPrice.textContent = coinFmtUsd(price);
+}
+function coinApplyRange() {
+  if (!coin.chart || !coin.rows.length) return;
+  const ts = coin.chart.timeScale();
+  try {
+    if (coin.range === 'all') ts.fitContent();
+    else {
+      const last = coin.rows[coin.rows.length - 1][0];
+      ts.setVisibleRange({ from: last - COIN_RANGE_DAYS[coin.range] * 86400, to: last + 3 * 86400 });
+    }
+  } catch (_) {
+    ts.fitContent();
+  }
+}
+async function coinLoadChart() {
+  const seq = ++coin.loadSeq;
+  const base = coin.symbol.replace(/USDT$/, '');
+  coin.refs.chartTitle.textContent = `${base}/USDT`;
+  coin.candle.setData([]); coin.volume.setData([]); coin.sma.setData([]);
+  coin.rows = []; coin.lastTime = null;
+  try {
+    const q = (iv) => `/api/coin/klines?symbol=${coin.symbol}&interval=${iv}`;
+    const [kl, dl] = await Promise.all([coinFetch(q(coin.interval)), coin.interval === '1d' ? null : coinFetch(q('1d'))]);
+    if (seq !== coin.loadSeq) return; // 그 사이에 다른 코인을 눌렀다면 버린다
+    const rows = kl.rows;
+    const daily = dl ? dl.rows : rows;
+    coin.rows = rows;
+    coin.lastTime = rows.length ? rows[rows.length - 1][0] : null;
+    coinSetPriceFormat(rows[rows.length - 1][4]);
+    coin.candle.setData(rows.map((r) => ({ time: r[0], open: r[1], high: r[2], low: r[3], close: r[4] })));
+    coin.volume.setData(rows.map((r) => ({ time: r[0], value: r[5], color: r[4] >= r[1] ? 'rgba(46,189,133,0.45)' : 'rgba(246,70,92,0.45)' })));
+    // 120일선: 마감된 일봉만 사용 (진행 중인 오늘 캔들 제외)
+    const closed = daily.filter((r) => r[6] < Date.now());
+    const sma = [];
+    let sum = 0;
+    for (let i = 0; i < closed.length; i++) {
+      sum += closed[i][4];
+      if (i >= 120) sum -= closed[i - 120][4];
+      if (i >= 119) sma.push({ time: closed[i][0], value: sum / 120 });
+    }
+    coin.sma.setData(sma);
+    coinUpdatePriceTag(rows[rows.length - 1][4]);
+    coinApplyRange();
+    coinSetDelay('chartDelay', !!(kl.delayed || (dl && dl.delayed)), kl.error);
+  } catch (e) {
+    if (seq !== coin.loadSeq) return;
+    coin.refs.chartPrice.textContent = '—';
+    coinSetDelay('chartDelay', true, String(e.message || e));
+  }
+}
+// 마지막 캔들을 약 10초마다 갱신
+async function coinLiveTick() {
+  if (!coin.rows.length) return coinLoadChart(); // 처음 못 받았다면 전체를 다시 시도
+  const seq = coin.loadSeq;
+  try {
+    const j = await coinFetch(`/api/coin/last?symbol=${coin.symbol}&interval=${coin.interval}`);
+    if (seq !== coin.loadSeq) return;
+    for (const r of j.rows) {
+      if (r[0] < coin.lastTime) continue;
+      if (r[0] > coin.lastTime && coin.interval === '1d') return coinLoadChart(); // 새 날이 시작됨 → 120일선까지 다시 그림
+      coin.candle.update({ time: r[0], open: r[1], high: r[2], low: r[3], close: r[4] });
+      coin.volume.update({ time: r[0], value: r[5], color: r[4] >= r[1] ? 'rgba(46,189,133,0.45)' : 'rgba(246,70,92,0.45)' });
+      coin.lastTime = r[0];
+      coin.rows[coin.rows.length - 1] = r;
+    }
+    coinUpdatePriceTag(j.rows[j.rows.length - 1][4]);
+    coinSetDelay('chartDelay', !!j.delayed, j.error);
+  } catch (e) {
+    coinSetDelay('chartDelay', true, String(e.message || e));
+  }
+}
+
+// ---- ③ 랭킹 표 -------------------------------------------------------------
+async function coinLoadRanking() {
+  const seq = ++coin.rankSeq;
+  const r = coin.refs;
+  try {
+    const j = await coinFetch(`/api/coin/ranking?limit=${coin.limit}&mode=${coin.mode}`);
+    if (seq !== coin.rankSeq) return;
+    coin.rankAt = Date.now();
+    r.rankBody.innerHTML = j.rows
+      .map(
+        (c) => `<tr data-pair="${c.pair || ''}" class="${c.pair ? '' : 'nopair'}${c.pair === coin.symbol ? ' selected' : ''}"
+          title="${c.pair ? '누르면 차트가 바뀝니다' : '바이낸스 USDT 거래쌍이 없어 차트를 볼 수 없습니다'}">
+          <td>${c.rank}</td>
+          <td><b>${coinEsc(c.symbol)}</b> <span class="coin-name">${coinEsc(c.name)}</span></td>
+          <td class="r">${coinFmtUsd(c.price)}</td><td class="r">${coinPct(c.ch24)}</td><td class="r">${coinPct(c.ch7d)}</td></tr>`
+      )
+      .join('');
+    r.rankInfo.textContent = `확정: ${j.confirmedDateKst} 09:00 KST · 실시간: ${coinTimeText(j.asOf)}` +
+      (coin.mode === 'final' ? ' (지금 표는 확정 값)' : ' (지금 표는 실시간 값)');
+    coinSetDelay('rankDelay', !!j.delayed, j.error);
+  } catch (e) {
+    if (seq !== coin.rankSeq) return;
+    coinSetDelay('rankDelay', true, String(e.message || e));
+    r.rankInfo.textContent = '데이터 지연 — 표를 갱신하지 못했습니다 (아래 값은 이전에 받은 값일 수 있음)';
+  }
+}
+
+// ---- 탭 표시/타이머 --------------------------------------------------------
+function coinOnShow() {
+  if (!coin.loaded) {
+    coin.loaded = true;
+    coinLoadSignal();
+    coinLoadChart();
+    coinLoadRanking();
+  } else {
+    coinApplyRange();
+    coinTick();
+  }
+}
+function coinTick() {
+  if (state.tab !== 'coin' || document.hidden || !coin.loaded) return;
+  const now = Date.now();
+  coinLiveTick();
+  if (coin.mode === 'live' || now - coin.rankAt > 60000) coinLoadRanking(); // 확정 표는 1분에 한 번
+  if (now - coin.sigAt > 60000) coinLoadSignal();
+}
+function coinStart() {
+  setInterval(coinTick, 10000);
+}
+
 // ---- 시작 ------------------------------------------------------------------
 document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);
 buildTabBar();
@@ -1264,3 +1627,4 @@ setInterval(updateFearGreed, FEARGREED_REFRESH_MS);
 updateNews();
 setInterval(updateNews, NEWS_REFRESH_MS);
 setInterval(updateYieldCurve, NEWS_REFRESH_MS); // 하루 1회 갱신되는 데이터라 자주 돌 필요는 없지만 서버가 캐싱하므로 부담 없음
+coinStart(); // 코인 탭 갱신 타이머 (코인 탭이 보일 때만 실제로 요청함)

@@ -150,6 +150,9 @@ const LIVE_THRESHOLD_S = 90; // 데이터가 90초 이내면 "실시간"으로 �
 // mode: 'auto'(지연 시 선물 자동전환) | 'spot'(지수 고정) | 'fut'(선물 고정)
 const state = { mode: 'auto', tab: 'indices', view: 'cards' }; // 기본 탭: 지수, 기본 모드: 자동, 기본 뷰: 시세
 const cards = {}; // key -> { item, el, chart, series, refs, trend? }
+// 원자재 탭의 금(GC=F) 카드가 마지막으로 받은 값. "게으른 전략" 탭의 금 항목이 이 값을 그대로 쓴다.
+// (null = 아직 못 받음, {error} = 받기 실패)
+const goldShared = { v: null };
 
 // ---- 유틸 ------------------------------------------------------------------
 function fmtNumber(v, digits) {
@@ -1111,10 +1114,19 @@ async function updateCandle(key) {
         `(${sign}${fmtNumber(pct, 2)}%)`;
     }
 
+    if (key === 'gold') {
+      goldShared.v = {
+        symbol: conf.symbol, price, prev, diff, pct, digits: conf.digits,
+        marketTime: data.marketTime, tradingStart: data.tradingStart, tradingEnd: data.tradingEnd, at: Date.now(),
+      };
+      lazyRenderGold();
+    }
+
     // --- 신선도 ---
     setFresh(card, data.marketTime ? nowSec() - data.marketTime : null);
     card.refs.updated.textContent = `갱신 ${new Date().toLocaleTimeString('ko-KR')}`;
   } catch (err) {
+    if (key === 'gold') { goldShared.v = { error: String(err.message || err) }; lazyRenderGold(); }
     card.refs.fresh.className = 'freshness error';
     card.refs.freshtext.textContent = '오류';
     card.refs.updated.textContent = String(err.message || err).slice(0, 40);
@@ -1618,7 +1630,7 @@ function coinStart() {
 // 게으른 전략 탭: 코인 탭과 같은 "전략 신호"(/api/strategy/btc-sma120)를 그대로 가져다 쓴다.
 // 여기서는 신호를 새로 계산하지 않고, 받은 값을 보기 좋게 보여 주기만 한다.
 // ==========================================================================
-const lazy = { loaded: false, refs: {}, chart: null, candle: null, sma: null, smaLine: null, hist: [], showAll: false, seq: 0, at: 0 };
+const lazy = { goldOpen: false, gToken: null, gChart: null, gCandle: null, gDailyAt: 0, loaded: false, refs: {}, chart: null, candle: null, sma: null, smaLine: null, hist: [], showAll: false, seq: 0, at: 0 };
 
 function buildLazyPanel(sec) {
   const wrap = document.createElement('div');
@@ -1638,6 +1650,16 @@ function buildLazyPanel(sec) {
       <div class="coin-card-top"><b>목표 보유 구성</b><span class="coin-rank-sub" data-ref="compNote"></span></div>
       <div class="lazy-bar" data-ref="bar"></div>
       <div class="lazy-legend" data-ref="barLegend"></div>
+      <div class="lazy-gold" data-ref="goldPanel" hidden>
+        <div class="lazy-gold-head"><b>금 (선물)</b><span class="lazy-mkt" data-ref="gMkt"></span></div>
+        <div class="lazy-gold-price"><span data-ref="gPrice">불러오는 중…</span><span class="lazy-gold-chg" data-ref="gChange"></span></div>
+        <div class="lazy-gold-src" data-ref="gSrc"></div>
+        <div class="lazy-gold-chart" data-ref="gChartBox"></div>
+        <div class="lazy-gold-ref">
+          <div class="lazy-gold-ref-title">참고: 24시간 거래되는 금 코인</div>
+          <div data-ref="gTokens">불러오는 중…</div>
+        </div>
+      </div>
     </div>
 
     <div class="card">
@@ -1693,6 +1715,14 @@ function buildLazyPanel(sec) {
     color: '#f0b429', lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
     priceFormat: { type: 'price', precision: 0, minMove: 1 },
   });
+  lazy.refs.bar.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-gold-toggle]')) return;
+    lazy.goldOpen = !lazy.goldOpen;
+    const btn = lazy.refs.bar.querySelector('[data-gold-toggle]');
+    if (btn) { btn.textContent = `금 1/3 ${lazy.goldOpen ? '▴' : '▾'}`; btn.setAttribute('aria-expanded', String(lazy.goldOpen)); }
+    lazy.refs.goldPanel.hidden = !lazy.goldOpen;
+    if (lazy.goldOpen) lazyGoldOpened();
+  });
   lazy.refs.moreBtn.addEventListener('click', () => {
     lazy.showAll = !lazy.showAll;
     lazyRenderHistory();
@@ -1733,10 +1763,16 @@ function lazyRenderSignal(j) {
     ? [['금', 1, 'gold'], ['BTC', 1, 'btc'], ['ETH', 1, 'eth']]
     : [['금', 1, 'gold'], ['현금', 2, 'cash']];
   r.compNote.textContent = up ? '금 1 : 코인 2' : '금 1 : 현금 2';
-  r.bar.innerHTML = seg.map(([n, w, c]) => `<div class="lazy-seg ${c}" style="flex:${w}">${n} ${w === 1 ? '1/3' : '2/3'}</div>`).join('');
-  r.barLegend.textContent = up
+  r.bar.innerHTML = seg
+    .map(([n, w, c]) =>
+      n === '금'
+        ? `<button type="button" class="lazy-seg ${c} lazy-gold-btn" style="flex:${w}" data-gold-toggle aria-expanded="${lazy.goldOpen}">금 1/3 ${lazy.goldOpen ? '▴' : '▾'}</button>`
+        : `<div class="lazy-seg ${c}" style="flex:${w}">${n} ${w === 1 ? '1/3' : '2/3'}</div>`
+    )
+    .join('');
+  r.barLegend.textContent = (up
     ? '코인 2/3는 BTC 1/3 + ETH 1/3 (보유 중에는 비율을 다시 맞추지 않습니다)'
-    : '코인은 전량 매도한 상태라 코인 자리(2/3)는 현금(이자 받는 상태)';
+    : '코인은 전량 매도한 상태라 코인 자리(2/3)는 현금(이자 받는 상태)') + ' · 금을 누르면 금 시세가 펼쳐집니다';
 
   r.close.textContent = coinFmtUsd(j.close);
   r.sma.textContent = coinFmtUsd(j.sma120);
@@ -1788,6 +1824,118 @@ async function lazyLoadChart() {
   }
 }
 
+// ---- 금 항목 (펼침) ---------------------------------------------------------
+// 가격/등락률은 원자재 탭의 금(GC=F) 카드가 받은 값을 그대로 쓴다. (같은 값, 새 호출 없음)
+function goldMarket(g) {
+  const now = nowSec();
+  const age = g.marketTime ? now - g.marketTime : null;
+  let closed = false;
+  if (g.tradingStart && g.tradingEnd && (now < g.tradingStart || now > g.tradingEnd)) closed = true; // 거래 시간 밖
+  if (age != null && age > 30 * 60) closed = true; // 30분 넘게 체결이 없으면 장 마감으로 본다
+  return { closed, age };
+}
+
+function lazyRenderGold() {
+  if (!lazy.refs.gPrice) return; // 탭이 아직 만들어지기 전
+  const r = lazy.refs;
+  const g = goldShared.v;
+  if (!g || g.error || g.price == null) {
+    r.gPrice.textContent = g ? '데이터 없음' : '불러오는 중…';
+    r.gChange.textContent = '';
+    r.gMkt.textContent = '';
+    r.gSrc.textContent = g ? '금 선물 시세를 받지 못했습니다 (값을 지어내지 않습니다)' : '';
+    lazyRenderTokens();
+    return;
+  }
+  const m = goldMarket(g);
+  r.gPrice.textContent = '$' + fmtNumber(g.price, g.digits) + ' /oz';
+  const dir = g.diff == null ? 'flat' : g.diff > 0 ? 'up' : g.diff < 0 ? 'down' : 'flat';
+  const sign = g.diff > 0 ? '+' : '';
+  r.gChange.className = `lazy-gold-chg ${dir}`;
+  r.gChange.textContent = g.diff == null ? '등락률 없음' : `${dir === 'up' ? '▲' : dir === 'down' ? '▼' : '—'} ${sign}${fmtNumber(g.diff, g.digits)} (${sign}${fmtNumber(g.pct, 2)}%)`;
+  r.gMkt.textContent = m.closed ? '선물 장 마감 중' : '장 열림';
+  r.gMkt.className = 'lazy-mkt ' + (m.closed ? 'closed' : 'open');
+  r.gSrc.textContent =
+    `금 선물(GC=F, COMEX 근월물 · 현물 아님) · 야후 파이낸스 시세 · 마지막 체결 ${m.age != null ? agoText(m.age) : '시각 모름'}` +
+    ' · 원자재 탭과 같은 값';
+  lazyRenderTokens();
+}
+
+function lazyRenderTokens() {
+  const r = lazy.refs;
+  const t = lazy.gToken;
+  const g = goldShared.v;
+  if (!t) { r.gTokens.textContent = '불러오는 중…'; return; }
+  if (t.error) { r.gTokens.textContent = '데이터 없음 (금 코인 시세를 받지 못했습니다)'; return; }
+  if (!t.tokens.length) { r.gTokens.textContent = '바이낸스에서 거래 중인 금 코인 쌍을 찾지 못했습니다'; return; }
+  const futOk = g && !g.error && g.price > 0;
+  const closed = futOk ? goldMarket(g).closed : false;
+  r.gTokens.innerHTML =
+    t.tokens
+      .map((k) => {
+        const diff = futOk ? (k.price / g.price - 1) * 100 : null;
+        const dtxt = diff == null ? '선물 가격 없음' : `금 선물 대비 ${diff > 0 ? '+' : ''}${diff.toFixed(2)}%`;
+        return `<div class="lazy-token"><b>${coinEsc(k.symbol)}</b> $${fmtNumber(k.price, 2)} <span class="coin-na">· 24시간 ${k.ch24 == null ? '—' : (k.ch24 > 0 ? '+' : '') + k.ch24.toFixed(2) + '%'}</span><div class="lazy-token-diff">${dtxt}</div></div>`;
+      })
+      .join('') +
+    (closed ? '<div class="lazy-gold-note">선물 장이 닫혀 있어 차이가 평소보다 클 수 있습니다.</div>' : '') +
+    '<div class="lazy-gold-note">금 코인은 금 1온스에 연동된 코인(PAXG, XAUT)이며 선물 가격과 차이가 날 수 있습니다.</div>' +
+    (t.delayed ? '<div class="coin-delay">데이터 지연</div>' : '');
+}
+
+async function lazyGoldTokens() {
+  try {
+    const j = await coinFetch('/api/coin/gold-tokens');
+    lazy.gToken = { tokens: j.tokens, delayed: j.delayed };
+  } catch (e) {
+    lazy.gToken = { error: String(e.message || e) };
+  }
+  lazyRenderTokens();
+}
+
+// 작은 일봉 차트: 기존 /api/chart 로 금 선물(GC=F) 일봉을 받는다. (6개월)
+async function lazyGoldChart() {
+  const r = lazy.refs;
+  if (!lazy.gChart) {
+    lazy.gChart = LightweightCharts.createChart(r.gChartBox, {
+      autoSize: true,
+      layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8ba396', fontSize: 11 },
+      grid: { vertLines: { color: 'rgba(34,48,41,0.4)' }, horzLines: { color: 'rgba(34,48,41,0.4)' } },
+      rightPriceScale: { borderColor: '#223029' },
+      timeScale: { borderColor: '#223029', rightOffset: 2 },
+      crosshair: { mode: 0 }, handleScroll: false, handleScale: false,
+    });
+    lazy.gCandle = lazy.gChart.addCandlestickSeries({
+      upColor: '#2ebd85', downColor: '#f6465c', borderVisible: false, wickUpColor: '#2ebd85', wickDownColor: '#f6465c',
+      lastValueVisible: false, priceLineVisible: false, priceFormat: { type: 'price', precision: 0, minMove: 1 },
+    });
+  }
+  try {
+    const res = await fetch('/api/chart?symbol=GC%3DF&range=6mo&interval=1d');
+    const d = await res.json();
+    if (!res.ok || !d.series || !d.series.length) throw new Error(d.error || '일봉 없음');
+    lazy.gCandle.setData(d.series.map((x) => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close })));
+    lazy.gChart.timeScale().fitContent();
+    lazy.gDailyAt = Date.now();
+    r.gChartBox.classList.remove('nodata');
+  } catch (e) {
+    lazy.gCandle.setData([]);
+    r.gChartBox.classList.add('nodata');
+    r.gChartBox.dataset.msg = '차트 데이터 없음';
+  }
+}
+
+function lazyGoldOpened() {
+  lazyRenderGold();
+  lazyGoldTokens();
+  lazyGoldChart();
+}
+function lazyGoldTick() {
+  if (!lazy.goldOpen || state.tab !== 'lazy' || document.hidden) return;
+  lazyGoldTokens();
+  if (Date.now() - lazy.gDailyAt > 5 * 60 * 1000) lazyGoldChart();
+}
+
 function lazyOnShow() {
   if (!lazy.loaded) {
     lazy.loaded = true;
@@ -1805,6 +1953,7 @@ function lazyTick(force) {
 }
 function lazyStart() {
   setInterval(lazyTick, 60000);
+  setInterval(lazyGoldTick, 15000);
 }
 
 // ---- 시작 ------------------------------------------------------------------

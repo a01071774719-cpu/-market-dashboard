@@ -283,9 +283,12 @@ async function fetchJson(url, opts = {}) {
 }
 
 // 야후 KRW=X(달러/원) 현재가를 가져온다. (김치/금치 공용)
-async function getUsdKrw() {
+async function getUsdKrwQuote() {
   const fx = parseChart(await fetchYahooChart('KRW=X', '1d', '5m'));
-  return fx.price;
+  return { price: fx.price, marketTime: fx.marketTime };
+}
+async function getUsdKrw() {
+  return (await getUsdKrwQuote()).price;
 }
 
 // ---- 지수: 인베스팅닷컴 우선 시도 → 실패 시 야후 폴백 ----------------------
@@ -402,13 +405,20 @@ app.get('/api/index', async (req, res) => {
 // 프리미엄(%) = ((업비트원화 / 환율) / 바이낸스달러 - 1) * 100
 app.get('/api/kimchi', async (_req, res) => {
   try {
-    const [upbitArr, binance, krw] = await Promise.all([
+    // 바이낸스는 미국 서버에서 막히면(451) 대체 주소로 자동 재시도하는 공용 함수(binanceGet)를 쓴다.
+    // 24hr(MINI) 응답에 closeTime(기준 시각)이 들어 있어 시각 비교에 쓴다.
+    const [upbitArr, binance, fxq] = await Promise.all([
       fetchJson('https://api.upbit.com/v1/ticker?markets=KRW-BTC'),
-      fetchJson('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT'),
-      getUsdKrw(),
+      binanceGet('/api/v3/ticker/24hr?symbol=BTCUSDT&type=MINI'),
+      getUsdKrwQuote(),
     ]);
+    const krw = fxq.price;
     const upbitKrw = Array.isArray(upbitArr) ? upbitArr[0].trade_price : null;
-    const binanceUsd = binance ? parseFloat(binance.price) : null;
+    const binanceUsd = binance ? parseFloat(binance.lastPrice) : null;
+    // 세 가격의 기준 시각(초): 업비트 체결 시각 / 바이낸스 시세 시각 / 야후 환율 마지막 체결 시각
+    const upbitTime = Array.isArray(upbitArr) && upbitArr[0].timestamp ? Math.floor(upbitArr[0].timestamp / 1000) : null;
+    const binanceTime = binance && binance.closeTime ? Math.floor(binance.closeTime / 1000) : null;
+    const krwTime = fxq.marketTime || null;
     if (!upbitKrw || !binanceUsd || !krw) throw new Error('원시값 누락');
 
     const upbitUsdEquiv = upbitKrw / krw; // 업비트가격을 달러로 환산
@@ -424,6 +434,7 @@ app.get('/api/kimchi', async (_req, res) => {
       binanceKrwEquiv, // 바이낸스 환산가격(원)
       upbitUsdEquiv, // 업비트 환산가격(달러)
       krw, // 적용 환율
+      upbitTime, binanceTime, krwTime, // 세 가격의 기준 시각(초)
       fetchedAt: Math.floor(Date.now() / 1000),
     });
   } catch (e) {

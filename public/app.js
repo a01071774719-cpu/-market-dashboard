@@ -1348,6 +1348,15 @@ function buildCoinPanel(sec) {
       </div>
     </div>
 
+    <div class="card coin-kimchi">
+      <div class="coin-kimchi-row">
+        <span class="coin-signal-label">BTC 김치프리미엄</span>
+        <span class="coin-kimchi-val" data-ref="kpVal">불러오는 중…</span>
+      </div>
+      <div class="coin-kimchi-detail" data-ref="kpDetail"></div>
+      <div class="coin-kimchi-time" data-ref="kpTime"></div>
+    </div>
+
     <div class="card coin-chart-card">
       <div class="coin-card-top">
         <div class="coin-chart-title">
@@ -1591,11 +1600,48 @@ async function coinLoadRanking() {
   }
 }
 
+// ---- BTC 김치프리미엄 한 줄 ------------------------------------------------
+// 기존 프리미엄 탭이 쓰는 /api/kimchi 를 그대로 재사용한다. (업비트 · 바이낸스 · 야후 환율)
+// 계산: (업비트 BTC/KRW ÷ (바이낸스 BTC/USDT × 달러/원) − 1) × 100  — 서버에서 계산해 준 값을 보여 주기만 한다.
+async function coinLoadKimchi() {
+  const r = coin.refs;
+  coin.kpAt = Date.now();
+  try {
+    const j = await coinFetch('/api/kimchi');
+    const p = j.premium;
+    if (p == null || !isFinite(p)) throw new Error('값 없음');
+    r.kpVal.className = 'coin-kimchi-val';
+    r.kpVal.textContent = `${p > 0 ? '+' : ''}${p.toFixed(1)}%`;
+    r.kpDetail.textContent =
+      `업비트 ${fmtNumber(j.upbitKrw, 0)}원 · 바이낸스 $${fmtNumber(j.binanceUsd, 2)} × 환율 ${fmtNumber(j.krw, 2)}원`;
+    // 세 가격의 기준 시각 (초). 서로 많이 다르면(2분 초과) 어떤 값이 오래됐는지 작게 알린다.
+    const t = [['업비트', j.upbitTime], ['바이낸스', j.binanceTime], ['환율(야후)', j.krwTime]];
+    const hm = (sec) => (sec ? coinTimeText(sec * 1000) : '시각 모름');
+    const known = t.filter((x) => x[1]);
+    const spread = known.length ? Math.max(...known.map((x) => x[1])) - Math.min(...known.map((x) => x[1])) : 0;
+    let msg = '기준 시각 · ' + t.map((x) => `${x[0]} ${hm(x[1])}`).join(' · ');
+    if (known.length < 3) msg += ' · ⚠ 일부 시각을 알 수 없음';
+    else if (spread > 120) {
+      const oldest = known.reduce((a, b) => (a[1] <= b[1] ? a : b));
+      msg += ` · ⚠ 기준 시각이 서로 다름 (${oldest[0]}가 ${agoText(nowSec() - oldest[1])} 값)`;
+    }
+    r.kpTime.textContent = msg;
+    r.kpTime.classList.toggle('warn', spread > 120 || known.length < 3);
+  } catch (e) {
+    r.kpVal.className = 'coin-kimchi-val none';
+    r.kpVal.textContent = '데이터 없음';
+    r.kpDetail.textContent = '업비트·바이낸스·환율 중 하나를 받지 못했습니다 (값을 지어내지 않습니다)';
+    r.kpTime.textContent = '';
+    r.kpTime.classList.remove('warn');
+  }
+}
+
 // ---- 탭 표시/타이머 --------------------------------------------------------
 function coinOnShow() {
   if (!coin.loaded) {
     coin.loaded = true;
     coinLoadSignal();
+    coinLoadKimchi();
     coinLoadChart();
     coinLoadRanking();
   } else {
@@ -1609,6 +1655,7 @@ function coinTick() {
   coinLiveTick();
   if (coin.mode === 'live' || now - coin.rankAt > 60000) coinLoadRanking(); // 확정 표는 1분에 한 번
   if (now - coin.sigAt > 60000) coinLoadSignal();
+  if (now - (coin.kpAt || 0) > 20000) coinLoadKimchi(); // 김치프리미엄은 20초마다 (환율·업비트 호출 부담 줄이기)
 }
 function coinStart() {
   setInterval(coinTick, 10000);

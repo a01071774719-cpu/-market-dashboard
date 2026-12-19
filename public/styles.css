@@ -1009,3 +1009,12 @@ h1::before {
 .lazy-panel .coin-table .down b { color: var(--down); }
 @media (max-width: 600px) { .lazy-main { font-size: 22px; } }
 .lazy-panel .card { min-height: 0; cursor: default; }
+
+/* 코인 탭: 김치프리미엄 한 줄 */
+.coin-kimchi { min-height: 0; cursor: default; gap: 4px; padding: 12px 16px; }
+.coin-kimchi-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.coin-kimchi-val { font-size: 22px; font-weight: 700; }
+.coin-kimchi-val.none { font-size: 16px; color: var(--text-dim); }
+.coin-kimchi-detail { color: var(--text-dim); font-size: 12px; }
+.coin-kimchi-time { color: var(--text-dim); font-size: 10.5px; }
+.coin-kimchi-time.warn { color: var(--amber); }

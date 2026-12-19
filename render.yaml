@@ -3,6 +3,7 @@ services:
     name: market-dashboard
     env: node
     plan: free
+    region: singapore # 지역 차단(451) 회피용. 이미 만든 서비스의 지역은 못 바꾸므로 새 서비스로 만들어야 함
     buildCommand: npm install
     startCommand: npm start
     envVars:

@@ -3,7 +3,7 @@ services:
     name: market-dashboard
     env: node
     plan: free
-    region: singapore # 지역 차단(451) 회피용. 이미 만든 서비스의 지역은 못 바꾸므로 새 서비스로 만들어야 함
+    region: frankfurt # 기존 서비스가 싱가포르(바이낸스 차단 의심)라 프랑크푸르트로 변경. 이미 만든 서비스의 지역은 못 바꾸므로 새 서비스로 만들어야 함
     buildCommand: npm install
     startCommand: npm start
     envVars:

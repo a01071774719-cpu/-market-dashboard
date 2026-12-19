@@ -1,5 +1,18 @@
 'use strict';
 
+// 로그인이 풀리면(하루 지나거나 비밀번호가 바뀌면) 시세 주소가 401 을 돌려준다 → 로그인 화면으로 보낸다.
+(function () {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async function (...args) {
+    const res = await nativeFetch(...args);
+    const url = String(typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '');
+    if (res.status === 401 && url.includes('/api/') && !url.includes('/api/auth/')) {
+      location.href = '/login.html';
+    }
+    return res;
+  };
+})();
+
 /* ==========================================================================
  * 시장 동향 대시보드 - 프론트엔드 (섹션 구조)
  * 백엔드 프록시(/api/chart, /api/index, /api/kimchi, /api/goldkimchi)를 통해

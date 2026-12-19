@@ -277,7 +277,13 @@ async function fetchJson(url, opts = {}) {
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(url, { headers, signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      err.retryAfter = +res.headers.get('retry-after') || 0;
+      try { err.body = (await res.text()).replace(/\s+/g, ' ').slice(0, 200); } catch (_) {}
+      throw err;
+    }
     return await res.json();
   } finally {
     clearTimeout(t);
@@ -405,6 +411,7 @@ app.get('/api/index', async (req, res) => {
 
 // ---- 김치프리미엄: 업비트(KRW) vs 바이낸스(USD) BTC 가격차 ------------------
 // 프리미엄(%) = ((업비트원화 / 환율) / 바이낸스달러 - 1) * 100
+let kimchiLast = null; // 마지막으로 성공한 응답 { at, body }
 app.get('/api/kimchi', async (_req, res) => {
   try {
     // 바이낸스는 미국 서버에서 막히면(451) 대체 주소로 자동 재시도하는 공용 함수(binanceGet)를 쓴다.
@@ -428,7 +435,7 @@ app.get('/api/kimchi', async (_req, res) => {
     const premium = (upbitUsdEquiv / binanceUsd - 1) * 100;
 
     res.set('Cache-Control', 'no-store');
-    res.json({
+    const body = {
       available: true,
       premium, // %
       upbitKrw, // 업비트 원화가격
@@ -438,8 +445,15 @@ app.get('/api/kimchi', async (_req, res) => {
       krw, // 적용 환율
       upbitTime, binanceTime, krwTime, // 세 가격의 기준 시각(초)
       fetchedAt: Math.floor(Date.now() / 1000),
-    });
+    };
+    kimchiLast = { at: Date.now(), body };
+    res.json(body);
   } catch (e) {
+    res.set('Cache-Control', 'no-store');
+    // 새로 못 받으면 마지막 성공값을 '몇 분 전 값'으로 표시해 준다. (없으면 오류)
+    if (kimchiLast) {
+      return res.json({ ...kimchiLast.body, delayed: true, staleMinutes: Math.round((Date.now() - kimchiLast.at) / 60000), error: String((e && e.message) || e) });
+    }
     res.status(502).json({ available: false, error: String((e && e.message) || e) });
   }
 });
@@ -977,8 +991,30 @@ const COINGECKO_BASE = (process.env.COINGECKO_BASE || 'https://api.coingecko.com
 const COIN_TTL = {
   price: 8 * 1000, // 시세: 5~10초
   daily: 60 * 1000, // 일봉: 1분
-  ranking: 90 * 1000, // 시가총액 순위(CoinGecko 무료 한도 보호)
+  ranking: 8 * 60 * 1000, // 시가총액 순위: 8분 (CoinGecko 무료 한도 429 방지)
 };
+
+// 마감된 일봉은 하루에 한 번만 바뀐다. 마지막 UTC 0시(한국 09시) 이후에 받은 값이면 계속 쓴다.
+// (함수형 ttl: coinCached 가 호출할 때마다 계산)
+function dailyCloseTtl() {
+  const lastMidnight = Math.floor(Date.now() / 86400000) * 86400000;
+  return Math.max(0, Date.now() - lastMidnight - 60 * 1000);
+}
+
+// 실패 로그: 같은 주소·상태는 1분에 한 번만 남겨 로그가 넘치지 않게 한다.
+const coinLogSeen = new Map();
+function coinLogFail(label, e) {
+  const key = `${label}|${e.status || e.message}`;
+  const t = Date.now();
+  if (t - (coinLogSeen.get(key) || 0) < 60 * 1000) return;
+  coinLogSeen.set(key, t);
+  console.error(
+    `[coin] 외부 호출 실패 ${label} → ${e.status ? 'HTTP ' + e.status : e.message}` +
+      (e.status === 451 ? ' (지역 차단)' : e.status === 429 ? ' (요청 과다)' : e.status === 418 ? ' (IP 일시 차단: 요청 과다 후 밴)' : '') +
+      (e.retryAfter ? ` retry-after=${e.retryAfter}s` : '') +
+      (e.body ? ` body=${e.body}` : '')
+  );
+}
 
 async function coinGetJson(url, headers) {
   const ctrl = new AbortController();
@@ -996,20 +1032,37 @@ async function coinGetJson(url, headers) {
 }
 
 // 바이낸스: 주소 목록을 차례로 시도하고, 성공한 주소를 기억해 다음에도 먼저 쓴다.
+// 451(지역 차단)·418/429(요청 과다)가 난 주소는 잠시 쉬게 해서 같은 실패를 되풀이하거나 밴을 키우지 않는다.
 let binanceBaseIdx = 0;
+const binanceCooldown = new Map(); // base -> { until, status }
+function cooldownMs(e) {
+  if (e.status === 451) return 30 * 60 * 1000;
+  if (e.status === 418 || e.status === 429) return Math.max((e.retryAfter || 0) * 1000, e.status === 418 ? 5 * 60 * 1000 : 60 * 1000);
+  return 0;
+}
 async function binanceGet(pathAndQuery) {
-  let lastErr;
+  const errs = [];
   for (let i = 0; i < BINANCE_BASES.length; i++) {
     const idx = (binanceBaseIdx + i) % BINANCE_BASES.length;
+    const base = BINANCE_BASES[idx];
+    const cd = binanceCooldown.get(base);
+    if (cd && cd.until > Date.now()) {
+      errs.push(`${base.replace('https://', '')}: HTTP ${cd.status} (쉬는 중 ${Math.ceil((cd.until - Date.now()) / 1000)}초)`);
+      continue;
+    }
     try {
-      const data = await coinGetJson(BINANCE_BASES[idx] + pathAndQuery);
+      const data = await coinGetJson(base + pathAndQuery);
       binanceBaseIdx = idx;
+      binanceCooldown.delete(base);
       return data;
     } catch (e) {
-      lastErr = new Error(`${BINANCE_BASES[idx].replace('https://', '')}: ${e.message}`);
+      coinLogFail(base.replace('https://', '') + pathAndQuery.split('?')[0], e);
+      const ms = cooldownMs(e);
+      if (ms) binanceCooldown.set(base, { until: Date.now() + ms, status: e.status });
+      errs.push(`${base.replace('https://', '')}: ${e.message}`);
     }
   }
-  throw lastErr || new Error('바이낸스 주소 없음');
+  throw new Error(errs.join(' / ') || '바이낸스 주소 없음');
 }
 
 // 캐시: ttl 안이면 그대로, 지났으면 새로 받는다. 새로 받기 실패 시 이전 값에 delayed:true 를 붙인다.
@@ -1017,7 +1070,8 @@ const coinCache = new Map(); // key -> { at, data }
 const coinInflight = new Map(); // key -> Promise
 async function coinCached(key, ttlMs, loader) {
   const hit = coinCache.get(key);
-  if (hit && Date.now() - hit.at < ttlMs) return { data: hit.data, at: hit.at, delayed: false };
+  const ttl = typeof ttlMs === 'function' ? ttlMs() : ttlMs;
+  if (hit && Date.now() - hit.at < ttl) return { data: hit.data, at: hit.at, delayed: false };
   if (coinInflight.has(key)) return coinInflight.get(key);
   const p = (async () => {
     try {
@@ -1026,7 +1080,10 @@ async function coinCached(key, ttlMs, loader) {
       coinCache.set(key, { at, data });
       return { data, at, delayed: false };
     } catch (e) {
-      if (hit) return { data: hit.data, at: hit.at, delayed: true, error: String((e && e.message) || e) };
+      if (hit) {
+        // 마지막으로 성공한 값을 그대로 쓰되, 몇 분 전 값인지 함께 알려 준다. (값을 새로 만들지 않는다)
+        return { data: hit.data, at: hit.at, delayed: true, error: String((e && e.message) || e) };
+      }
       throw e;
     } finally {
       coinInflight.delete(key);
@@ -1061,6 +1118,11 @@ function getCoinKlines(symbol, interval) {
   );
 }
 
+// 응답에 붙이는 '몇 분 전 값' 정보 (delayed 일 때만 의미 있음)
+function staleInfo(r) {
+  return r && r.delayed ? { staleMinutes: Math.max(0, Math.round((Date.now() - r.at) / 60000)) } : {};
+}
+
 function coinErr(res, e) {
   res.set('Cache-Control', 'no-store');
   res.status(502).json({ available: false, delayed: true, error: String((e && e.message) || e) });
@@ -1078,7 +1140,7 @@ app.get('/api/coin/klines', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     // 일봉이면 120일선 값도 서버에서 계산해 함께 준다. (차트가 따로 계산하지 않도록)
     const sma120 = interval === '1d' ? calcSma120Series(closedDailyRows(r.data, Date.now())) : undefined;
-    res.json({ available: true, symbol, interval, rows: r.data, sma120, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+    res.json({ available: true, symbol, interval, rows: r.data, sma120, fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1097,7 +1159,7 @@ app.get('/api/coin/last', async (req, res) => {
       return rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5], x[6]]);
     });
     res.set('Cache-Control', 'no-store');
-    res.json({ available: true, symbol, interval, rows: r.data, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+    res.json({ available: true, symbol, interval, rows: r.data, fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1174,10 +1236,11 @@ function computeStrategySignal(rows, now) {
 // 전략 신호 API (코인 탭 신호 카드가 사용). /api/coin/signal 은 예전 주소라 같은 결과를 준다.
 async function strategySignalHandler(_req, res) {
   try {
-    const r = await getCoinKlines('BTCUSDT', '1d');
+    // 마감 일봉 기준이라 하루(한국 09시 마감 직후까지) 캐시해도 안전하다.
+    const r = await coinCached('sig:BTCUSDT:1d', dailyCloseTtl, () => loadBinanceKlines('BTCUSDT', '1d', COIN_INTERVALS['1d']));
     const sig = computeStrategySignal(r.data, Date.now());
     res.set('Cache-Control', 'no-store');
-    res.json({ available: true, ...sig, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+    res.json({ available: true, ...sig, fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1197,19 +1260,28 @@ app.get('/api/coin/gold-tokens', async (_req, res) => {
       ch24: tk.data[p].open > 0 ? (tk.data[p].last / tk.data[p].open - 1) * 100 : null,
     }));
     res.set('Cache-Control', 'no-store');
-    res.json({ available: true, tokens, fetchedAt: tk.at, delayed: tk.delayed, error: tk.error });
+    res.json({ available: true, tokens, fetchedAt: tk.at, delayed: tk.delayed, ...staleInfo(tk), error: tk.error });
   } catch (e) {
     coinErr(res, e);
   }
 });
 
 // 랭킹 표: CoinGecko(시총 순위·7일) + 바이낸스(실시간 가격·24시간 / 확정 일봉)
+let cgCooldownUntil = 0;
 async function loadCoinMarkets() {
+  if (cgCooldownUntil > Date.now()) throw new Error(`HTTP 429 (CoinGecko 쉬는 중 ${Math.ceil((cgCooldownUntil - Date.now()) / 1000)}초)`);
   const headers = process.env.COINGECKO_API_KEY ? { 'x-cg-demo-api-key': process.env.COINGECKO_API_KEY } : {};
   const url =
     `${COINGECKO_BASE}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1` +
     '&sparkline=false&price_change_percentage=24h,7d';
-  const arr = await coinGetJson(url, headers);
+  let arr;
+  try {
+    arr = await coinGetJson(url, headers);
+  } catch (e) {
+    coinLogFail('coingecko /coins/markets', e);
+    if (e.status === 429) cgCooldownUntil = Date.now() + Math.max((e.retryAfter || 0) * 1000, 2 * 60 * 1000);
+    throw e;
+  }
   if (!Array.isArray(arr) || !arr.length) throw new Error('CoinGecko 빈 응답');
   return arr.map((c) => ({
     rank: c.market_cap_rank,
@@ -1356,7 +1428,7 @@ app.get('/api/coin/ranking', async (req, res) => {
     const confirmedKst = new Date(closeMs + 9 * 3600 * 1000).toISOString();
     res.set('Cache-Control', 'no-store');
     res.json({
-      available: true, mode, limit, rows, delayed, rankSource, cgError,
+      available: true, mode, limit, rows, delayed, rankSource, cgError, ...staleInfo(mk),
       asOf: now,
       confirmedDateKst: confirmedKst.slice(0, 10),
       error: mk.error,

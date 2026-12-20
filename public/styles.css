@@ -1073,3 +1073,5 @@ h1::before {
 /* 목표 주수는 빨간색으로 크게 — 이 숫자만 보면 되도록 */
 .alloc-grid b[data-ref="tgt"] { color: #ff4d4f; font-size: 24px; font-weight: 800; }
 .alloc-buy.target { color: #ff4d4f; font-weight: 800; font-size: 17px; }
+.alloc-pick { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 14px; padding: 8px 9px; font-family: inherit; }
+.alloc-pick:focus { outline: none; border-color: var(--accent); }

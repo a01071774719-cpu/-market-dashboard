@@ -1037,3 +1037,32 @@ h1::before {
 .lazy-token-diff { color: var(--text-dim); font-size: 11px; }
 .lazy-gold-note { color: var(--text-dim); font-size: 11px; margin-top: 4px; }
 .lazy-mkt:empty { display: none; }
+
+/* ---------- 자산배분 탭 ---------- */
+.alloc-panel { display: flex; flex-direction: column; gap: 12px; }
+.alloc-top-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.alloc-season { color: var(--text-dim); font-size: 13px; }
+.alloc-panel .card { min-height: 0; cursor: default; }
+.alloc-input-card { gap: 10px; }
+.alloc-total-label { display: flex; flex-direction: column; gap: 6px; color: var(--text-dim); font-size: 13px; }
+.alloc-total { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 22px; font-weight: 700; padding: 10px 12px; width: 100%; font-family: inherit; }
+.alloc-total:focus, .alloc-grid input:focus { outline: none; border-color: var(--accent); }
+.alloc-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
+.alloc-sum { font-size: 14px; line-height: 1.6; }
+.alloc-sum b { color: var(--text); }
+.alloc-note { color: var(--text-dim); font-size: 12px; margin-top: 4px; }
+.alloc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.alloc-row { gap: 10px; padding: 14px; }
+.alloc-row-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.alloc-sub { display: block; color: var(--text-dim); font-size: 12px; margin-top: 2px; }
+.alloc-w { background: var(--accent-soft); color: var(--accent); font-weight: 700; border-radius: 999px; padding: 2px 10px; font-size: 13px; white-space: nowrap; }
+.alloc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px; color: var(--text-dim); }
+.alloc-grid label, .alloc-grid > div { display: flex; flex-direction: column; gap: 4px; }
+.alloc-grid b { color: var(--text); font-size: 16px; }
+.alloc-grid input { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 15px; padding: 7px 9px; width: 100%; font-family: inherit; }
+.alloc-buy { font-size: 16px; font-weight: 700; padding-top: 8px; border-top: 1px solid var(--border); }
+.alloc-buy.up { color: var(--up); }
+.alloc-buy.down { color: var(--down); }
+.alloc-buy.none { color: var(--text-dim); font-weight: 500; font-size: 14px; }
+.alloc-cash { border-style: dashed; }
+.alloc-status { color: var(--text-dim); font-size: 12px; text-align: center; }

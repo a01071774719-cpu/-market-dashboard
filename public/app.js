@@ -106,6 +106,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'alloc',
+    title: '자산배분 (강환국 엄마 버전)',
+    tabLabel: '자산배분',
+    custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
+    items: [],
+  },
+  {
     id: 'premium',
     title: '프리미엄',
     tabLabel: '프리미엄',
@@ -264,6 +271,7 @@ function showTab(tabId) {
   }
   if (tabId === 'coin') coinOnShow();
   if (tabId === 'lazy') lazyOnShow();
+  if (tabId === 'alloc') allocOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
     for (const item of shown.items) {
@@ -337,6 +345,10 @@ function buildSections() {
     }
     if (section.custom === 'coin') {
       buildCoinPanel(sec);
+      continue;
+    }
+    if (section.custom === 'alloc') {
+      buildAllocPanel(sec);
       continue;
     }
     if (section.custom === 'linkout') {
@@ -2008,6 +2020,276 @@ function lazyStart() {
   setInterval(lazyGoldTick, 15000);
 }
 
+
+// ---- 자산배분 탭 (강환국 엄마 버전: 11~4월 / 5~10월) -----------------------------
+// 총 자산(예수금)만 넣으면 ETF별 목표 금액과 주수를 계산한다.
+// 시세는 기존 /api/chart (야후 파이낸스, 코드.KS) 를 그대로 쓴다. 서버 수정 없음.
+// 비중 출처: 마켓위자드스쿨 제3회 동창회 슬라이드 "종합 자산배분"(2026-11-09 촬영).
+const ALLOC_ETFS = {
+  us:    { name: 'TIGER 미국S&P500',            code: '360750', group: '주식 · 미국' },
+  kr:    { name: 'KODEX 200',                   code: '069500', group: '주식 · 한국' },
+  cn:    { name: 'KODEX 차이나CSI300',          code: '283580', group: '주식 · 중국' },
+  kbond: { name: 'RISE KIS 국고채30년Enhanced', code: '385560', group: '채권 · 한국' },
+  ubond: { name: 'PLUS 미국채30년액티브',       code: '464470', group: '채권 · 미국' },
+  gold:  { name: 'ACE KRX금현물',               code: '411060', group: '금' },
+};
+const ALLOC_MODES = {
+  winter: {
+    label: '11~4월',
+    rows: [['us', 100 / 6], ['kr', 100 / 6], ['cn', 100 / 6], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
+    cash: [],
+  },
+  summer: {
+    label: '5~10월',
+    rows: [['us', 25 / 3], ['kr', 25 / 3], ['cn', 25 / 3], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
+    cash: [['달러화', 12.5], ['원화', 12.5]],
+  },
+};
+const ALLOC_LS = 'alloc.v1';
+const alloc = {
+  mode: (() => { const m = new Date().getMonth() + 1; return m >= 5 && m <= 10 ? 'summer' : 'winter'; })(),
+  total: 0,
+  hold: {},          // key -> 보유 주수
+  price: {},         // key -> { v, t, manual }
+  redis: true,       // 남은 돈으로 1주씩 더 사서 비중 맞추기
+  seq: 0, at: 0, loaded: false, refs: {},
+};
+try {
+  const sv = JSON.parse(localStorage.getItem(ALLOC_LS) || 'null');
+  if (sv) {
+    if (ALLOC_MODES[sv.mode]) alloc.mode = sv.mode;
+    if (sv.total > 0) alloc.total = sv.total;
+    if (sv.hold && typeof sv.hold === 'object') alloc.hold = sv.hold;
+    if (typeof sv.redis === 'boolean') alloc.redis = sv.redis;
+  }
+} catch (_) {}
+function allocSave() {
+  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, total: alloc.total, hold: alloc.hold, redis: alloc.redis })); } catch (_) {}
+}
+
+// 순수 계산: rows=[{key,w}], prices={key:price}, budget=ETF에 쓸 수 있는 금액
+// 각 종목 목표금액 = total*w/100 (total 은 호출하는 쪽이 정한 총 자산). 내림으로 주수를 정하고,
+// redis 가 true 면 남은 돈으로 "목표보다 가장 모자란 종목"부터 1주씩 더 산다.
+function allocCalc(rows, prices, total, redis) {
+  const out = rows.map((r) => {
+    const price = prices[r.key];
+    const target = total * r.w / 100;
+    const ok = price > 0;
+    return { key: r.key, w: r.w, price: ok ? price : null, target, shares: ok ? Math.floor(target / price) : 0 };
+  });
+  const budget = out.reduce((a, o) => a + o.target, 0);
+  const spent = () => out.reduce((a, o) => a + (o.price ? o.shares * o.price : 0), 0);
+  if (redis) {
+    for (let guard = 0; guard < 5000; guard++) {
+      const left = budget - spent();
+      let best = null;
+      for (const o of out) {
+        if (!o.price || o.price > left + 1e-9) continue;
+        const gap = o.target - o.shares * o.price; // 클수록 목표에 모자람
+        if (!best || gap > best.gap) best = { o, gap };
+      }
+      if (!best) break;
+      best.o.shares += 1;
+    }
+  }
+  return { rows: out, budget, spent: spent(), left: budget - spent() };
+}
+
+function allocParseNum(str) {
+  const n = parseFloat(String(str == null ? '' : str).replace(/[^\d.]/g, ''));
+  return isFinite(n) ? n : 0;
+}
+function allocWon(v) { return v == null || !isFinite(v) ? '—' : Math.round(v).toLocaleString('ko-KR') + '원'; }
+
+function buildAllocPanel(sec) {
+  const wrap = document.createElement('div');
+  wrap.className = 'coin-panel alloc-panel';
+  wrap.innerHTML = `
+    <div class="alloc-top-controls">
+      <div class="toggle" data-ref="modeToggle" role="group" aria-label="계절 선택">
+        <button data-mode="winter">11~4월</button>
+        <button data-mode="summer">5~10월</button>
+      </div>
+      <span class="alloc-season" data-ref="seasonNote"></span>
+    </div>
+    <div class="card alloc-input-card">
+      <label class="alloc-total-label">총 자산 (예수금) · 원
+        <input class="alloc-total" data-role="total" inputmode="numeric" placeholder="예: 10,000,000" autocomplete="off" />
+      </label>
+      <label class="alloc-check"><input type="checkbox" data-role="redis" /> 남은 돈으로 1주씩 더 사서 비중 맞추기</label>
+      <div class="alloc-sum" data-ref="sum"></div>
+    </div>
+    <div class="alloc-list" data-ref="list"></div>
+    <div class="alloc-status" data-ref="status"></div>
+    <div class="lazy-disclaimer">비중은 강환국 슬라이드(엄마 버전) 기준이며 투자 추천이 아닙니다. 시세는 야후 파이낸스 값으로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 현재가 칸을 직접 고치면 그 값으로 계산합니다.</div>
+  `;
+  sec.appendChild(wrap);
+  wrap.querySelectorAll('[data-ref]').forEach((el) => { alloc.refs[el.dataset.ref] = el; });
+  const r = alloc.refs;
+  const totalEl = wrap.querySelector('[data-role="total"]');
+  const redisEl = wrap.querySelector('[data-role="redis"]');
+  alloc.refs.total = totalEl;
+  totalEl.value = alloc.total > 0 ? alloc.total.toLocaleString('en-US') : '';
+  redisEl.checked = alloc.redis;
+
+  r.modeToggle.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-mode]');
+    if (!b) return;
+    alloc.mode = b.dataset.mode;
+    allocSave();
+    allocBuildRows();
+    allocUpdate();
+  });
+  totalEl.addEventListener('input', () => { alloc.total = allocParseNum(totalEl.value); allocSave(); allocUpdate(); });
+  totalEl.addEventListener('blur', () => { totalEl.value = alloc.total > 0 ? alloc.total.toLocaleString('en-US') : ''; });
+  redisEl.addEventListener('change', () => { alloc.redis = redisEl.checked; allocSave(); allocUpdate(); });
+  r.list.addEventListener('input', (e) => {
+    const inp = e.target.closest('input[data-role]');
+    if (!inp) return;
+    const key = inp.closest('[data-key]').dataset.key;
+    if (inp.dataset.role === 'hold') {
+      const n = Math.floor(allocParseNum(inp.value));
+      if (n > 0) alloc.hold[key] = n; else delete alloc.hold[key];
+      allocSave();
+    } else if (inp.dataset.role === 'price') {
+      const n = allocParseNum(inp.value);
+      if (n > 0) alloc.price[key] = { v: n, manual: true };
+      else alloc.price[key] = { v: null, manual: false }; // 비우면 다음 갱신 때 시세로 복귀
+    }
+    allocUpdate();
+  });
+  allocBuildRows();
+  allocUpdate();
+}
+
+function allocBuildRows() {
+  const r = alloc.refs;
+  const mode = ALLOC_MODES[alloc.mode];
+  r.modeToggle.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === alloc.mode));
+  const m = new Date().getMonth() + 1;
+  const nowMode = m >= 5 && m <= 10 ? 'summer' : 'winter';
+  r.seasonNote.textContent = nowMode === alloc.mode ? '지금 시기' : `지금은 ${ALLOC_MODES[nowMode].label} 시기`;
+  const rowsHtml = mode.rows.map(([key, w]) => {
+    const e = ALLOC_ETFS[key];
+    const h = alloc.hold[key] || '';
+    return `
+    <div class="card alloc-row" data-key="${key}">
+      <div class="alloc-row-top">
+        <div><b>${coinEsc(e.name)}</b><span class="alloc-sub">${coinEsc(e.group)} · ${e.code}</span></div>
+        <span class="alloc-w">${w.toFixed(1)}%</span>
+      </div>
+      <div class="alloc-grid">
+        <label>현재가 (원)<input data-role="price" inputmode="decimal" autocomplete="off" /></label>
+        <label>보유 주수<input data-role="hold" inputmode="numeric" placeholder="0" value="${h}" autocomplete="off" /></label>
+        <div>목표 금액<b data-ref="amt">—</b></div>
+        <div>목표 주수<b data-ref="tgt">—</b></div>
+      </div>
+      <div class="alloc-buy" data-ref="buy"></div>
+    </div>`;
+  }).join('');
+  const cashHtml = mode.cash.map(([name, w], i) => `
+    <div class="card alloc-row alloc-cash" data-cash="${i}">
+      <div class="alloc-row-top">
+        <div><b>${name} 현금</b><span class="alloc-sub">주식 대신 현금으로 보관 (파킹형 ETF 등)</span></div>
+        <span class="alloc-w">${w.toFixed(1)}%</span>
+      </div>
+      <div class="alloc-grid"><div>보관 금액<b data-ref="amt">—</b></div></div>
+    </div>`).join('');
+  r.list.innerHTML = rowsHtml + cashHtml;
+  allocFillPrices(true);
+}
+
+// 현재가 칸 채우기 (포커스 중이거나 사용자가 직접 고친 칸은 건드리지 않는다)
+function allocFillPrices(force) {
+  const r = alloc.refs;
+  r.list.querySelectorAll('.alloc-row[data-key]').forEach((row) => {
+    const inp = row.querySelector('input[data-role="price"]');
+    const p = alloc.price[row.dataset.key];
+    if (document.activeElement === inp) return;
+    if (p && p.v > 0) inp.value = p.v.toLocaleString('en-US');
+    else if (force || (p && p.err)) { inp.value = ''; inp.placeholder = p && p.err ? '직접 입력' : '불러오는 중…'; }
+  });
+}
+
+function allocUpdate() {
+  const r = alloc.refs;
+  if (!r.list) return;
+  const mode = ALLOC_MODES[alloc.mode];
+  const total = alloc.total;
+  const prices = {};
+  for (const [key] of mode.rows) prices[key] = alloc.price[key] && alloc.price[key].v > 0 ? alloc.price[key].v : null;
+  const etfW = mode.rows.reduce((a, [, w]) => a + w, 0);
+  const cashW = mode.cash.reduce((a, [, w]) => a + w, 0);
+  const calc = allocCalc(mode.rows.map(([key, w]) => ({ key, w })), prices, total, alloc.redis);
+  const cashAmt = total * cashW / 100;
+
+  calc.rows.forEach((o) => {
+    const row = r.list.querySelector(`.alloc-row[data-key="${o.key}"]`);
+    if (!row) return;
+    const amt = row.querySelector('[data-ref="amt"]');
+    const tgt = row.querySelector('[data-ref="tgt"]');
+    const buy = row.querySelector('[data-ref="buy"]');
+    amt.textContent = total > 0 ? allocWon(o.target) : '—';
+    if (!(total > 0)) { tgt.textContent = '—'; buy.textContent = ''; buy.className = 'alloc-buy'; return; }
+    if (!o.price) { tgt.textContent = '시세 필요'; buy.textContent = '현재가를 입력하세요'; buy.className = 'alloc-buy none'; return; }
+    tgt.textContent = o.shares.toLocaleString('ko-KR') + '주';
+    const held = alloc.hold[o.key] || 0;
+    const d = o.shares - held;
+    const cost = Math.abs(d) * o.price;
+    if (d > 0) { buy.className = 'alloc-buy up'; buy.textContent = `${d.toLocaleString('ko-KR')}주 매수 · 약 ${allocWon(cost)}`; }
+    else if (d < 0) { buy.className = 'alloc-buy down'; buy.textContent = `${(-d).toLocaleString('ko-KR')}주 매도 · 약 ${allocWon(cost)}`; }
+    else { buy.className = 'alloc-buy none'; buy.textContent = held > 0 ? '유지 (이미 목표 주수)' : '0주'; }
+  });
+  r.list.querySelectorAll('.alloc-cash').forEach((row, i) => {
+    row.querySelector('[data-ref="amt"]').textContent = total > 0 ? allocWon(total * mode.cash[i][1] / 100) : '—';
+  });
+
+  if (!(total > 0)) {
+    r.sum.textContent = '총 자산을 입력하면 주수가 계산됩니다.';
+  } else {
+    const missing = calc.rows.some((o) => !o.price);
+    r.sum.innerHTML =
+      `ETF 매수에 쓰는 금액 약 <b>${allocWon(calc.spent)}</b>` +
+      (cashW > 0 ? ` · 현금으로 둘 금액 <b>${allocWon(cashAmt)}</b>` : '') +
+      ` · 남는 잔돈 <b>${allocWon(calc.left)}</b>` +
+      (missing ? ' <span class="coin-delay">일부 시세 없음</span>' : '') +
+      (Object.keys(alloc.hold).length ? '<div class="alloc-note">보유 주수를 입력한 종목은 "목표 주수 − 보유 주수"로 매수/매도 수량을 보여 줍니다.</div>' : '');
+  }
+  const t = alloc.at ? new Date(alloc.at) : null;
+  const hh = t ? `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : null;
+  const failN = Object.values(alloc.price).filter((x) => x && x.err).length;
+  r.status.textContent = hh
+    ? `시세: 야후 파이낸스 · 마지막 확인 ${hh} · 1분마다 갱신(탭이 열려 있을 때)` + (failN ? ` · ${failN}종목 시세 실패(직접 입력 가능)` : '')
+    : '시세를 불러오는 중…';
+}
+
+async function allocFetchPrices() {
+  const seq = ++alloc.seq;
+  await Promise.all(Object.entries(ALLOC_ETFS).map(async ([key, e]) => {
+    try {
+      const res = await fetch(`/api/chart?symbol=${e.code}.KS&range=5d&interval=1d`);
+      const d = await res.json();
+      if (!res.ok || !(d.price > 0)) throw new Error(d.error || '시세 없음');
+      const p = alloc.price[key];
+      if (!(p && p.manual)) alloc.price[key] = { v: d.price, t: d.marketTime, manual: false };
+    } catch (_) {
+      const p = alloc.price[key];
+      if (!(p && p.v > 0)) alloc.price[key] = { v: null, manual: false, err: true };
+    }
+  }));
+  if (seq !== alloc.seq) return;
+  alloc.at = Date.now();
+  allocFillPrices(false);
+  allocUpdate();
+}
+function allocOnShow() {
+  if (!alloc.loaded) { alloc.loaded = true; allocFetchPrices(); }
+  else if (Date.now() - alloc.at > 55000) allocFetchPrices();
+}
+function allocStart() {
+  setInterval(() => { if (state.tab === 'alloc' && !document.hidden && alloc.loaded && Date.now() - alloc.at > 55000) allocFetchPrices(); }, 30000);
+}
+
 // ---- 시작 ------------------------------------------------------------------
 document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);
 buildTabBar();
@@ -2025,3 +2307,4 @@ setInterval(updateNews, NEWS_REFRESH_MS);
 setInterval(updateYieldCurve, NEWS_REFRESH_MS); // 하루 1회 갱신되는 데이터라 자주 돌 필요는 없지만 서버가 캐싱하므로 부담 없음
 lazyStart(); // 게으른 전략 탭 갱신 타이머
 coinStart(); // 코인 탭 갱신 타이머 (코인 탭이 보일 때만 실제로 요청함)
+allocStart(); // 자산배분 탭 시세 갱신 타이머 (탭이 보일 때만)

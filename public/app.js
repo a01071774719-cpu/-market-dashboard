@@ -2057,6 +2057,7 @@ const ALLOC_LS = 'alloc.v2';
 const alloc = {
   mode: 'mine',
   deposit: 0,        // 예수금
+  totalEval: 0,      // 총 평가금액(보유 종목 합계) 직접 입력값 — 종목별 보유를 안 넣었을 때만 사용
   hold: {},          // key -> 보유 주수
   holdVal: {},       // key -> 보유 평가금액(원) : 직접 입력했을 때만. 있으면 평가금액은 이 값을 쓴다
   price: {},         // key -> { v, t, manual }
@@ -2068,13 +2069,14 @@ try {
   if (sv) {
     if (ALLOC_MODES[sv.mode]) alloc.mode = sv.mode;
     if (sv.deposit > 0) alloc.deposit = sv.deposit;
+    if (sv.totalEval > 0) alloc.totalEval = sv.totalEval;
     if (sv.hold && typeof sv.hold === 'object') alloc.hold = sv.hold;
     if (sv.holdVal && typeof sv.holdVal === 'object') alloc.holdVal = sv.holdVal;
     if (typeof sv.redis === 'boolean') alloc.redis = sv.redis;
   }
 } catch (_) {}
 function allocSave() {
-  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis })); } catch (_) {}
+  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, totalEval: alloc.totalEval, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis })); } catch (_) {}
 }
 
 // 순수 계산: rows=[{key,w}], prices={key:price}, total=총 자산
@@ -2142,10 +2144,13 @@ function buildAllocPanel(sec) {
       <span class="alloc-season" data-ref="seasonNote"></span>
     </div>
     <div class="card alloc-input-card">
+      <label class="alloc-total-label">총 평가금액 (보유 종목 합계) · 원
+        <input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="증권사 앱의 총 평가금액" autocomplete="off" />
+      </label>
       <label class="alloc-total-label">예수금 (남은 현금) · 원
         <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="예: 3,000,000" autocomplete="off" />
       </label>
-      <div class="alloc-hint">아래 종목마다 지금 들고 있는 <b>평가금액</b>(또는 보유 주수)을 넣으면, 총 자산 = 보유 평가금액 합 + 예수금 으로 계산합니다. 보유가 없으면 예수금만 넣으세요.</div>
+      <div class="alloc-hint"><b>총 평가금액 + 예수금 = 총 자산</b>입니다. 총 평가금액만 넣으면 종목별 <b>목표 주수</b>가 나오니 지금 들고 있는 주수와 비교하세요. 종목마다 보유 주수(또는 평가금액)를 넣으면 "몇 주 사고 팔지"를 자동으로 계산하고, 이때 총 평가금액은 종목 합계로 자동 계산됩니다.</div>
       <label class="alloc-check"><input type="checkbox" data-role="redis" /> 남은 돈으로 1주씩 더 사서 비중 맞추기</label>
       <div class="alloc-sum" data-ref="sum"></div>
     </div>
@@ -2157,6 +2162,11 @@ function buildAllocPanel(sec) {
   wrap.querySelectorAll('[data-ref]').forEach((el) => { alloc.refs[el.dataset.ref] = el; });
   const r = alloc.refs;
   const depEl = wrap.querySelector('[data-role="deposit"]');
+  const evalEl = wrap.querySelector('[data-role="eval"]');
+  alloc.refs.evalEl = evalEl;
+  evalEl.value = alloc.totalEval > 0 ? alloc.totalEval.toLocaleString('en-US') : '';
+  evalEl.addEventListener('input', () => { alloc.totalEval = allocParseNum(evalEl.value); allocSave(); allocUpdate(); });
+  evalEl.addEventListener('blur', () => allocUpdate());
   const redisEl = wrap.querySelector('[data-role="redis"]');
   depEl.value = alloc.deposit > 0 ? alloc.deposit.toLocaleString('en-US') : '';
   redisEl.checked = alloc.redis;
@@ -2278,6 +2288,20 @@ function allocUpdate() {
     held[key] = allocHeld(key);
     if (held[key].val == null) unknown = true; else holdTotal += held[key].val;
   });
+  const anyHeld = keyRows.some(({ key }) => held[key].any);
+  const allHeld = keyRows.filter((x) => !x.extra).every(({ key }) => held[key].any);
+  // 총 평가금액을 직접 넣었으면 그 값이 우선. 안 넣고 종목별 보유만 넣었으면 종목 합계를 쓴다.
+  const typedEval = alloc.totalEval > 0;
+  if (typedEval) holdTotal = alloc.totalEval;
+  // 종목별 보유를 다 넣지 않았으면(총 평가금액만, 또는 일부만) 보유가 없는 종목은 목표 주수만 보여 준다
+  const evalOnly = typedEval && !allHeld;
+  const autoSum = !typedEval && anyHeld; // 총 평가금액 칸을 종목 합계로 자동 표시
+  const ev = r.evalEl;
+  if (ev) {
+    ev.readOnly = false;
+    ev.classList.toggle('alloc-auto', autoSum);
+    if (document.activeElement !== ev) ev.value = typedEval ? alloc.totalEval.toLocaleString('en-US') : (autoSum && holdTotal > 0 ? Math.round(holdTotal).toLocaleString('en-US') : '');
+  }
   const total = holdTotal + alloc.deposit;
   const cashW = mode.cash.reduce((a, [, w]) => a + w, 0);
   const cashAmt = total * cashW / 100;
@@ -2297,6 +2321,7 @@ function allocUpdate() {
     if (!(total > 0)) { tgt.textContent = '—'; buy.textContent = ''; buy.className = 'alloc-buy'; return; }
     if (!o.price) { tgt.textContent = '시세 필요'; buy.textContent = '현재가를 입력하세요'; buy.className = 'alloc-buy none'; return; }
     tgt.textContent = o.shares.toLocaleString('ko-KR') + '주';
+    if (evalOnly && !hv.any) { buy.className = 'alloc-buy none'; buy.textContent = `목표 ${o.shares.toLocaleString('ko-KR')}주 보유 (지금 주수와 비교)`; return; }
     const sh = hv.sh || 0;
     const d = o.shares - sh;
     const cost = Math.abs(d) * o.price;
@@ -2310,13 +2335,15 @@ function allocUpdate() {
   allocFillHold();
 
   if (!(total > 0)) {
-    r.sum.textContent = '예수금(또는 보유 평가금액)을 입력하면 주수가 계산됩니다.';
+    r.sum.textContent = '총 평가금액과 예수금을 입력하면 주수가 계산됩니다.';
   } else {
     const after = alloc.deposit + sellTotal - buyTotal;
     r.sum.innerHTML =
-      `총 자산 <b>${allocWon(total)}</b> <span class="alloc-note">(보유 평가 ${allocWon(holdTotal)} + 예수금 ${allocWon(alloc.deposit)})</span>` +
-      `<br>사야 할 금액 <b>${allocWon(buyTotal)}</b> · 팔아서 생기는 금액 <b>${allocWon(sellTotal)}</b>` +
-      `<br>거래 후 현금 약 <b>${allocWon(after)}</b>` + (cashW > 0 ? ` <span class="alloc-note">(이 중 현금 비중 목표 ${allocWon(cashAmt)})</span>` : '') +
+      `총 자산 <b>${allocWon(total)}</b> <span class="alloc-note">(총 평가금액 ${allocWon(holdTotal)} + 예수금 ${allocWon(alloc.deposit)})</span>` +
+      (evalOnly
+        ? `<br>종목별 <b>목표 주수</b>를 아래에서 확인하세요. 지금 주수와의 차이가 사고팔 주수입니다.` + (cashW > 0 ? ` <span class="alloc-note">(현금 비중 목표 ${allocWon(cashAmt)})</span>` : '')
+        : `<br>사야 할 금액 <b>${allocWon(buyTotal)}</b> · 팔아서 생기는 금액 <b>${allocWon(sellTotal)}</b>` +
+          `<br>거래 후 현금 약 <b>${allocWon(after)}</b>` + (cashW > 0 ? ` <span class="alloc-note">(이 중 현금 비중 목표 ${allocWon(cashAmt)})</span>` : '')) +
       (unknown || calc.rows.some((o) => !o.price) ? ' <span class="coin-delay">일부 시세 없음</span>' : '');
   }
   const t = alloc.at ? new Date(alloc.at) : null;

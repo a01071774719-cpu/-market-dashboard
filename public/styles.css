@@ -1069,3 +1069,4 @@ h1::before {
 .alloc-hint { color: var(--text-dim); font-size: 12px; line-height: 1.5; }
 .alloc-hint b { color: var(--text); }
 .alloc-extra { border-color: var(--amber); border-style: dashed; }
+.alloc-auto { opacity: 0.7; }

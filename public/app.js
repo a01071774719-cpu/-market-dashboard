@@ -107,7 +107,7 @@ const SECTIONS = [
   },
   {
     id: 'alloc',
-    title: '자산배분 (강환국 엄마 버전)',
+    title: '자산배분',
     tabLabel: '자산배분',
     custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
     items: [],
@@ -2038,7 +2038,7 @@ const ALLOC_ETFS = {
 // 5~10월 "원화/달러화 현금" 칸에 넣을 수 있는 파킹형 ETF 후보 (야후에서 시세가 확인된 것만).
 // 총보수·분배 방식은 2026-07~10월 자료 기준이라 달라졌을 수 있다. 추천이 아니라 비교용 후보 목록이다.
 const ALLOC_CASH = {
-  krw: { label: '원화 현금', def: '459580', list: [
+  krw: { label: '원화 현금', def: '423160', list: [
     ['459580', 'KODEX CD금리액티브(합성)', '월분배 · 총보수 0.02%'],
     ['423160', 'KODEX KOFR금리액티브(합성)', '분배형 · 총보수 0.05%'],
     ['449170', 'TIGER KOFR금리액티브(합성)', '총보수 0.03%'],
@@ -2069,12 +2069,12 @@ const ALLOC_MODES = {
     cash: [],
   },
   winter: {
-    label: '엄마 11~4월',
+    label: '11~4월 50',
     rows: [['us', 100 / 6], ['kr', 100 / 6], ['cn', 100 / 6], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
     cash: [],
   },
   summer: {
-    label: '엄마 5~10월',
+    label: '5~10월 25',
     rows: [['us', 25 / 3], ['kr', 25 / 3], ['cn', 25 / 3], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
     cash: [['usd', 12.5], ['krw', 12.5]],
   },
@@ -2088,7 +2088,7 @@ const alloc = {
   holdVal: {},       // key -> 보유 평가금액(원) : 직접 입력했을 때만. 있으면 평가금액은 이 값을 쓴다
   price: {},         // key -> { v, t, manual }
   redis: true,       // 남은 돈으로 1주씩 더 사서 비중 맞추기
-  cashSel: { krw: '459580', usd: '456610' }, // 현금 칸에 고른 ETF 종목코드 ('' = 선택 안 함, 금액만 표시)
+  cashSel: { krw: '423160', usd: '456610' }, // 현금 칸에 고른 ETF 종목코드 ('' = 선택 안 함, 금액만 표시)
   seq: 0, at: 0, loaded: false, refs: {},
 };
 try {
@@ -2100,13 +2100,13 @@ try {
     if (sv.hold && typeof sv.hold === 'object') alloc.hold = sv.hold;
     if (sv.holdVal && typeof sv.holdVal === 'object') alloc.holdVal = sv.holdVal;
     if (typeof sv.redis === 'boolean') alloc.redis = sv.redis;
-    if (sv.cashSel && typeof sv.cashSel === 'object') {
+    if (sv.cashVer === 2 && sv.cashSel && typeof sv.cashSel === 'object') {
       for (const k of ['krw', 'usd']) if (typeof sv.cashSel[k] === 'string' && /^(\d{6})?$/.test(sv.cashSel[k])) alloc.cashSel[k] = sv.cashSel[k];
     }
   }
 } catch (_) {}
 function allocSave() {
-  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, totalEval: alloc.totalEval, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis, cashSel: alloc.cashSel })); } catch (_) {}
+  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, totalEval: alloc.totalEval, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis, cashSel: alloc.cashSel, cashVer: 2 })); } catch (_) {}
 }
 
 // 순수 계산: rows=[{key,w}], prices={key:price}, total=총 자산
@@ -2176,8 +2176,8 @@ function buildAllocPanel(sec) {
     <div class="alloc-top-controls">
       <div class="toggle" data-ref="modeToggle" role="group" aria-label="구성 선택">
         <button data-mode="mine">내 구성</button>
-        <button data-mode="winter">엄마 11~4월</button>
-        <button data-mode="summer">엄마 5~10월</button>
+        <button data-mode="winter">11~4월 50</button>
+        <button data-mode="summer">5~10월 25</button>
       </div>
       <span class="alloc-season" data-ref="seasonNote"></span>
     </div>
@@ -2194,7 +2194,7 @@ function buildAllocPanel(sec) {
     </div>
     <div class="alloc-list" data-ref="list"></div>
     <div class="alloc-status" data-ref="status"></div>
-    <div class="lazy-disclaimer">비중은 사용자가 정한 구성(내 구성)과 강환국 슬라이드(엄마 버전) 기준이며 투자 추천이 아닙니다. 시세는 야후 파이낸스 값으로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 현재가 칸을 직접 고치면 그 값으로 계산합니다. 입력한 값은 이 기기 브라우저에만 저장됩니다.</div>
+    <div class="lazy-disclaimer">비중은 사용자가 정한 구성(내 구성)과 강환국 슬라이드 기준이며 투자 추천이 아닙니다. 시세는 야후 파이낸스 값으로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 현재가 칸을 직접 고치면 그 값으로 계산합니다. 입력한 값은 이 기기 브라우저에만 저장됩니다.</div>
   `;
   sec.appendChild(wrap);
   wrap.querySelectorAll('[data-ref]').forEach((el) => { alloc.refs[el.dataset.ref] = el; });
@@ -2271,7 +2271,7 @@ function allocBuildRows() {
   r.modeToggle.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === alloc.mode));
   const m = new Date().getMonth() + 1;
   const nowMode = m >= 5 && m <= 10 ? 'summer' : 'winter';
-  r.seasonNote.textContent = alloc.mode === 'mine' ? mode.note : (nowMode === alloc.mode ? '엄마 버전 · 지금 시기' : `엄마 버전 · 지금은 ${ALLOC_MODES[nowMode].label} 시기`);
+  r.seasonNote.textContent = alloc.mode === 'mine' ? mode.note : (nowMode === alloc.mode ? '지금 시기 (주식 비중 ' + (nowMode === 'winter' ? '50' : '25') + '%)' : `지금은 ${ALLOC_MODES[nowMode].label} 시기`);
   const keyRows = allocRowKeys();
   const rowsHtml = keyRows.map(({ key, w, extra, slot }) => {
     const e = allocInfo(key);

@@ -2021,12 +2021,14 @@ function lazyStart() {
 }
 
 
-// ---- 자산배분 탭 (강환국 엄마 버전: 11~4월 / 5~10월) -----------------------------
-// 총 자산(예수금)만 넣으면 ETF별 목표 금액과 주수를 계산한다.
+// ---- 자산배분 탭 (내 구성 / 강환국 엄마 버전 11~4월·5~10월) ---------------------
+// 예수금과 보유 종목(평가금액 또는 주수)을 넣으면 총 자산 = 보유 평가금액 합 + 예수금 으로 잡고,
+// 목표 비중대로 ETF별 목표 주수와 "몇 주 사고 팔지"를 계산한다. (예수금만 넣으면 첫 매수 계산)
 // 시세는 기존 /api/chart (야후 파이낸스, 코드.KS) 를 그대로 쓴다. 서버 수정 없음.
-// 비중 출처: 마켓위자드스쿨 제3회 동창회 슬라이드 "종합 자산배분"(2026-11-09 촬영).
+// 엄마 버전 비중 출처: 마켓위자드스쿨 제3회 동창회 슬라이드 "종합 자산배분"(2026-11-09 촬영).
 const ALLOC_ETFS = {
-  us:    { name: 'TIGER 미국S&P500',            code: '360750', group: '주식 · 미국' },
+  nas:   { name: 'KODEX 미국나스닥100',         code: '379810', group: '주식 · 미국(나스닥100)' },
+  us:    { name: 'TIGER 미국S&P500',            code: '360750', group: '주식 · 미국(S&P500)' },
   kr:    { name: 'KODEX 200',                   code: '069500', group: '주식 · 한국' },
   cn:    { name: 'KODEX 차이나CSI300',          code: '283580', group: '주식 · 중국' },
   kbond: { name: 'RISE KIS 국고채30년Enhanced', code: '385560', group: '채권 · 한국' },
@@ -2034,22 +2036,29 @@ const ALLOC_ETFS = {
   gold:  { name: 'ACE KRX금현물',               code: '411060', group: '금' },
 };
 const ALLOC_MODES = {
+  mine: {
+    label: '내 구성',
+    note: '지금 쓰는 구성 (주식 50 · 미국 장기채 20 · 금 30)',
+    rows: [['nas', 17], ['kr', 17], ['cn', 16], ['ubond', 20], ['gold', 30]],
+    cash: [],
+  },
   winter: {
-    label: '11~4월',
+    label: '엄마 11~4월',
     rows: [['us', 100 / 6], ['kr', 100 / 6], ['cn', 100 / 6], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
     cash: [],
   },
   summer: {
-    label: '5~10월',
+    label: '엄마 5~10월',
     rows: [['us', 25 / 3], ['kr', 25 / 3], ['cn', 25 / 3], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
     cash: [['달러화', 12.5], ['원화', 12.5]],
   },
 };
-const ALLOC_LS = 'alloc.v1';
+const ALLOC_LS = 'alloc.v2';
 const alloc = {
-  mode: (() => { const m = new Date().getMonth() + 1; return m >= 5 && m <= 10 ? 'summer' : 'winter'; })(),
-  total: 0,
+  mode: 'mine',
+  deposit: 0,        // 예수금
   hold: {},          // key -> 보유 주수
+  holdVal: {},       // key -> 보유 평가금액(원) : 직접 입력했을 때만. 있으면 평가금액은 이 값을 쓴다
   price: {},         // key -> { v, t, manual }
   redis: true,       // 남은 돈으로 1주씩 더 사서 비중 맞추기
   seq: 0, at: 0, loaded: false, refs: {},
@@ -2058,18 +2067,19 @@ try {
   const sv = JSON.parse(localStorage.getItem(ALLOC_LS) || 'null');
   if (sv) {
     if (ALLOC_MODES[sv.mode]) alloc.mode = sv.mode;
-    if (sv.total > 0) alloc.total = sv.total;
+    if (sv.deposit > 0) alloc.deposit = sv.deposit;
     if (sv.hold && typeof sv.hold === 'object') alloc.hold = sv.hold;
+    if (sv.holdVal && typeof sv.holdVal === 'object') alloc.holdVal = sv.holdVal;
     if (typeof sv.redis === 'boolean') alloc.redis = sv.redis;
   }
 } catch (_) {}
 function allocSave() {
-  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, total: alloc.total, hold: alloc.hold, redis: alloc.redis })); } catch (_) {}
+  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis })); } catch (_) {}
 }
 
-// 순수 계산: rows=[{key,w}], prices={key:price}, budget=ETF에 쓸 수 있는 금액
-// 각 종목 목표금액 = total*w/100 (total 은 호출하는 쪽이 정한 총 자산). 내림으로 주수를 정하고,
-// redis 가 true 면 남은 돈으로 "목표보다 가장 모자란 종목"부터 1주씩 더 산다.
+// 순수 계산: rows=[{key,w}], prices={key:price}, total=총 자산
+// 각 종목 목표금액 = total*w/100. 내림으로 주수를 정하고, redis 가 true 면 남은 돈으로
+// "목표보다 가장 모자란 종목"부터 1주씩 더 산다. (w=0 인 줄은 목표 0주)
 function allocCalc(rows, prices, total, redis) {
   const out = rows.map((r) => {
     const price = prices[r.key];
@@ -2084,7 +2094,7 @@ function allocCalc(rows, prices, total, redis) {
       const left = budget - spent();
       let best = null;
       for (const o of out) {
-        if (!o.price || o.price > left + 1e-9) continue;
+        if (!(o.w > 0) || !o.price || o.price > left + 1e-9) continue;
         const gap = o.target - o.shares * o.price; // 클수록 목표에 모자람
         if (!best || gap > best.gap) best = { o, gap };
       }
@@ -2100,36 +2110,55 @@ function allocParseNum(str) {
   return isFinite(n) ? n : 0;
 }
 function allocWon(v) { return v == null || !isFinite(v) ? '—' : Math.round(v).toLocaleString('ko-KR') + '원'; }
+function allocPriceOf(key) { const p = alloc.price[key]; return p && p.v > 0 ? p.v : null; }
+// 보유: 평가금액을 직접 넣었으면 그 값, 아니면 주수×현재가. sh 는 매수/매도 수량 계산에 쓰는 주수.
+function allocHeld(key) {
+  const price = allocPriceOf(key);
+  const hv = alloc.holdVal[key];
+  if (hv > 0) return { val: hv, sh: price ? Math.round(hv / price) : null, any: true };
+  const sh = alloc.hold[key] || 0;
+  return { val: price ? sh * price : (sh ? null : 0), sh, any: sh > 0 };
+}
+function allocRowKeys() {
+  const mode = ALLOC_MODES[alloc.mode];
+  const keys = mode.rows.map(([k, w]) => ({ key: k, w, extra: false }));
+  for (const k of Object.keys(ALLOC_ETFS)) {
+    if (keys.some((x) => x.key === k)) continue;
+    if ((alloc.hold[k] || 0) > 0 || (alloc.holdVal[k] || 0) > 0) keys.push({ key: k, w: 0, extra: true }); // 이 구성에 없는 보유 종목 = 목표 0 (정리)
+  }
+  return keys;
+}
 
 function buildAllocPanel(sec) {
   const wrap = document.createElement('div');
   wrap.className = 'coin-panel alloc-panel';
   wrap.innerHTML = `
     <div class="alloc-top-controls">
-      <div class="toggle" data-ref="modeToggle" role="group" aria-label="계절 선택">
-        <button data-mode="winter">11~4월</button>
-        <button data-mode="summer">5~10월</button>
+      <div class="toggle" data-ref="modeToggle" role="group" aria-label="구성 선택">
+        <button data-mode="mine">내 구성</button>
+        <button data-mode="winter">엄마 11~4월</button>
+        <button data-mode="summer">엄마 5~10월</button>
       </div>
       <span class="alloc-season" data-ref="seasonNote"></span>
     </div>
     <div class="card alloc-input-card">
-      <label class="alloc-total-label">총 자산 (예수금) · 원
-        <input class="alloc-total" data-role="total" inputmode="numeric" placeholder="예: 10,000,000" autocomplete="off" />
+      <label class="alloc-total-label">예수금 (남은 현금) · 원
+        <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="예: 3,000,000" autocomplete="off" />
       </label>
+      <div class="alloc-hint">아래 종목마다 지금 들고 있는 <b>평가금액</b>(또는 보유 주수)을 넣으면, 총 자산 = 보유 평가금액 합 + 예수금 으로 계산합니다. 보유가 없으면 예수금만 넣으세요.</div>
       <label class="alloc-check"><input type="checkbox" data-role="redis" /> 남은 돈으로 1주씩 더 사서 비중 맞추기</label>
       <div class="alloc-sum" data-ref="sum"></div>
     </div>
     <div class="alloc-list" data-ref="list"></div>
     <div class="alloc-status" data-ref="status"></div>
-    <div class="lazy-disclaimer">비중은 강환국 슬라이드(엄마 버전) 기준이며 투자 추천이 아닙니다. 시세는 야후 파이낸스 값으로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 현재가 칸을 직접 고치면 그 값으로 계산합니다.</div>
+    <div class="lazy-disclaimer">비중은 사용자가 정한 구성(내 구성)과 강환국 슬라이드(엄마 버전) 기준이며 투자 추천이 아닙니다. 시세는 야후 파이낸스 값으로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 현재가 칸을 직접 고치면 그 값으로 계산합니다. 입력한 값은 이 기기 브라우저에만 저장됩니다.</div>
   `;
   sec.appendChild(wrap);
   wrap.querySelectorAll('[data-ref]').forEach((el) => { alloc.refs[el.dataset.ref] = el; });
   const r = alloc.refs;
-  const totalEl = wrap.querySelector('[data-role="total"]');
+  const depEl = wrap.querySelector('[data-role="deposit"]');
   const redisEl = wrap.querySelector('[data-role="redis"]');
-  alloc.refs.total = totalEl;
-  totalEl.value = alloc.total > 0 ? alloc.total.toLocaleString('en-US') : '';
+  depEl.value = alloc.deposit > 0 ? alloc.deposit.toLocaleString('en-US') : '';
   redisEl.checked = alloc.redis;
 
   r.modeToggle.addEventListener('click', (e) => {
@@ -2140,23 +2169,33 @@ function buildAllocPanel(sec) {
     allocBuildRows();
     allocUpdate();
   });
-  totalEl.addEventListener('input', () => { alloc.total = allocParseNum(totalEl.value); allocSave(); allocUpdate(); });
-  totalEl.addEventListener('blur', () => { totalEl.value = alloc.total > 0 ? alloc.total.toLocaleString('en-US') : ''; });
+  depEl.addEventListener('input', () => { alloc.deposit = allocParseNum(depEl.value); allocSave(); allocUpdate(); });
+  depEl.addEventListener('blur', () => { depEl.value = alloc.deposit > 0 ? alloc.deposit.toLocaleString('en-US') : ''; });
   redisEl.addEventListener('change', () => { alloc.redis = redisEl.checked; allocSave(); allocUpdate(); });
   r.list.addEventListener('input', (e) => {
     const inp = e.target.closest('input[data-role]');
     if (!inp) return;
     const key = inp.closest('[data-key]').dataset.key;
-    if (inp.dataset.role === 'hold') {
+    const role = inp.dataset.role;
+    if (role === 'hold') {
       const n = Math.floor(allocParseNum(inp.value));
       if (n > 0) alloc.hold[key] = n; else delete alloc.hold[key];
+      delete alloc.holdVal[key]; // 주수를 직접 넣으면 평가금액은 주수×현재가로 다시 계산
       allocSave();
-    } else if (inp.dataset.role === 'price') {
+    } else if (role === 'val') {
+      const n = Math.round(allocParseNum(inp.value));
+      if (n > 0) alloc.holdVal[key] = n; else delete alloc.holdVal[key];
+      delete alloc.hold[key];
+      allocSave();
+    } else if (role === 'price') {
       const n = allocParseNum(inp.value);
-      if (n > 0) alloc.price[key] = { v: n, manual: true };
-      else alloc.price[key] = { v: null, manual: false }; // 비우면 다음 갱신 때 시세로 복귀
+      alloc.price[key] = n > 0 ? { v: n, manual: true } : { v: null, manual: false }; // 비우면 다음 갱신 때 시세로 복귀
     }
     allocUpdate();
+  });
+  r.list.addEventListener('focusout', (e) => {
+    const inp = e.target.closest('input[data-role]');
+    if (inp && inp.dataset.role !== 'hold') allocUpdate(); // 포커스가 빠지면 천 단위 쉼표로 정리
   });
   allocBuildRows();
   allocUpdate();
@@ -2168,19 +2207,20 @@ function allocBuildRows() {
   r.modeToggle.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.mode === alloc.mode));
   const m = new Date().getMonth() + 1;
   const nowMode = m >= 5 && m <= 10 ? 'summer' : 'winter';
-  r.seasonNote.textContent = nowMode === alloc.mode ? '지금 시기' : `지금은 ${ALLOC_MODES[nowMode].label} 시기`;
-  const rowsHtml = mode.rows.map(([key, w]) => {
+  r.seasonNote.textContent = alloc.mode === 'mine' ? mode.note : (nowMode === alloc.mode ? '엄마 버전 · 지금 시기' : `엄마 버전 · 지금은 ${ALLOC_MODES[nowMode].label} 시기`);
+  const rowsHtml = allocRowKeys().map(({ key, w, extra }) => {
     const e = ALLOC_ETFS[key];
-    const h = alloc.hold[key] || '';
     return `
-    <div class="card alloc-row" data-key="${key}">
+    <div class="card alloc-row${extra ? ' alloc-extra' : ''}" data-key="${key}">
       <div class="alloc-row-top">
-        <div><b>${coinEsc(e.name)}</b><span class="alloc-sub">${coinEsc(e.group)} · ${e.code}</span></div>
+        <div><b>${coinEsc(e.name)}</b><span class="alloc-sub">${coinEsc(e.group)} · ${e.code}${extra ? ' · 이 구성에 없음 → 전량 정리' : ''}</span></div>
         <span class="alloc-w">${w.toFixed(1)}%</span>
       </div>
       <div class="alloc-grid">
         <label>현재가 (원)<input data-role="price" inputmode="decimal" autocomplete="off" /></label>
-        <label>보유 주수<input data-role="hold" inputmode="numeric" placeholder="0" value="${h}" autocomplete="off" /></label>
+        <label>보유 주수<input data-role="hold" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
+        <label>보유 평가금액 (원)<input data-role="val" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
+        <div>현재 비중<b data-ref="cur">—</b></div>
         <div>목표 금액<b data-ref="amt">—</b></div>
         <div>목표 주수<b data-ref="tgt">—</b></div>
       </div>
@@ -2197,6 +2237,7 @@ function allocBuildRows() {
     </div>`).join('');
   r.list.innerHTML = rowsHtml + cashHtml;
   allocFillPrices(true);
+  allocFillHold();
 }
 
 // 현재가 칸 채우기 (포커스 중이거나 사용자가 직접 고친 칸은 건드리지 않는다)
@@ -2210,50 +2251,73 @@ function allocFillPrices(force) {
     else if (force || (p && p.err)) { inp.value = ''; inp.placeholder = p && p.err ? '직접 입력' : '불러오는 중…'; }
   });
 }
+// 보유 주수·평가금액 칸 동기화 (입력 중인 칸은 건드리지 않는다)
+function allocFillHold() {
+  const r = alloc.refs;
+  r.list.querySelectorAll('.alloc-row[data-key]').forEach((row) => {
+    const key = row.dataset.key;
+    const hEl = row.querySelector('input[data-role="hold"]');
+    const vEl = row.querySelector('input[data-role="val"]');
+    const h = allocHeld(key);
+    if (document.activeElement !== hEl) hEl.value = alloc.hold[key] > 0 ? String(alloc.hold[key]) : (h.sh > 0 ? '≈' + h.sh : '');
+    if (document.activeElement !== vEl) vEl.value = h.val > 0 ? Math.round(h.val).toLocaleString('en-US') : '';
+  });
+}
 
 function allocUpdate() {
   const r = alloc.refs;
   if (!r.list) return;
   const mode = ALLOC_MODES[alloc.mode];
-  const total = alloc.total;
+  const keyRows = allocRowKeys();
   const prices = {};
-  for (const [key] of mode.rows) prices[key] = alloc.price[key] && alloc.price[key].v > 0 ? alloc.price[key].v : null;
-  const etfW = mode.rows.reduce((a, [, w]) => a + w, 0);
+  keyRows.forEach(({ key }) => { prices[key] = allocPriceOf(key); });
+  const held = {};
+  let holdTotal = 0;
+  let unknown = false;
+  keyRows.forEach(({ key }) => {
+    held[key] = allocHeld(key);
+    if (held[key].val == null) unknown = true; else holdTotal += held[key].val;
+  });
+  const total = holdTotal + alloc.deposit;
   const cashW = mode.cash.reduce((a, [, w]) => a + w, 0);
-  const calc = allocCalc(mode.rows.map(([key, w]) => ({ key, w })), prices, total, alloc.redis);
   const cashAmt = total * cashW / 100;
+  const calc = allocCalc(keyRows.map(({ key, w }) => ({ key, w })), prices, total, alloc.redis);
 
+  let buyTotal = 0, sellTotal = 0;
   calc.rows.forEach((o) => {
     const row = r.list.querySelector(`.alloc-row[data-key="${o.key}"]`);
     if (!row) return;
+    const cur = row.querySelector('[data-ref="cur"]');
     const amt = row.querySelector('[data-ref="amt"]');
     const tgt = row.querySelector('[data-ref="tgt"]');
     const buy = row.querySelector('[data-ref="buy"]');
+    const hv = held[o.key];
+    cur.textContent = total > 0 && hv.val != null ? (hv.val / total * 100).toFixed(1) + '%' : '—';
     amt.textContent = total > 0 ? allocWon(o.target) : '—';
     if (!(total > 0)) { tgt.textContent = '—'; buy.textContent = ''; buy.className = 'alloc-buy'; return; }
     if (!o.price) { tgt.textContent = '시세 필요'; buy.textContent = '현재가를 입력하세요'; buy.className = 'alloc-buy none'; return; }
     tgt.textContent = o.shares.toLocaleString('ko-KR') + '주';
-    const held = alloc.hold[o.key] || 0;
-    const d = o.shares - held;
+    const sh = hv.sh || 0;
+    const d = o.shares - sh;
     const cost = Math.abs(d) * o.price;
-    if (d > 0) { buy.className = 'alloc-buy up'; buy.textContent = `${d.toLocaleString('ko-KR')}주 매수 · 약 ${allocWon(cost)}`; }
-    else if (d < 0) { buy.className = 'alloc-buy down'; buy.textContent = `${(-d).toLocaleString('ko-KR')}주 매도 · 약 ${allocWon(cost)}`; }
-    else { buy.className = 'alloc-buy none'; buy.textContent = held > 0 ? '유지 (이미 목표 주수)' : '0주'; }
+    if (d > 0) { buyTotal += cost; buy.className = 'alloc-buy up'; buy.textContent = `${d.toLocaleString('ko-KR')}주 매수 · 약 ${allocWon(cost)}`; }
+    else if (d < 0) { sellTotal += cost; buy.className = 'alloc-buy down'; buy.textContent = `${(-d).toLocaleString('ko-KR')}주 매도 · 약 ${allocWon(cost)}`; }
+    else { buy.className = 'alloc-buy none'; buy.textContent = sh > 0 ? '유지 (이미 목표 주수)' : '0주'; }
   });
   r.list.querySelectorAll('.alloc-cash').forEach((row, i) => {
     row.querySelector('[data-ref="amt"]').textContent = total > 0 ? allocWon(total * mode.cash[i][1] / 100) : '—';
   });
+  allocFillHold();
 
   if (!(total > 0)) {
-    r.sum.textContent = '총 자산을 입력하면 주수가 계산됩니다.';
+    r.sum.textContent = '예수금(또는 보유 평가금액)을 입력하면 주수가 계산됩니다.';
   } else {
-    const missing = calc.rows.some((o) => !o.price);
+    const after = alloc.deposit + sellTotal - buyTotal;
     r.sum.innerHTML =
-      `ETF 매수에 쓰는 금액 약 <b>${allocWon(calc.spent)}</b>` +
-      (cashW > 0 ? ` · 현금으로 둘 금액 <b>${allocWon(cashAmt)}</b>` : '') +
-      ` · 남는 잔돈 <b>${allocWon(calc.left)}</b>` +
-      (missing ? ' <span class="coin-delay">일부 시세 없음</span>' : '') +
-      (Object.keys(alloc.hold).length ? '<div class="alloc-note">보유 주수를 입력한 종목은 "목표 주수 − 보유 주수"로 매수/매도 수량을 보여 줍니다.</div>' : '');
+      `총 자산 <b>${allocWon(total)}</b> <span class="alloc-note">(보유 평가 ${allocWon(holdTotal)} + 예수금 ${allocWon(alloc.deposit)})</span>` +
+      `<br>사야 할 금액 <b>${allocWon(buyTotal)}</b> · 팔아서 생기는 금액 <b>${allocWon(sellTotal)}</b>` +
+      `<br>거래 후 현금 약 <b>${allocWon(after)}</b>` + (cashW > 0 ? ` <span class="alloc-note">(이 중 현금 비중 목표 ${allocWon(cashAmt)})</span>` : '') +
+      (unknown || calc.rows.some((o) => !o.price) ? ' <span class="coin-delay">일부 시세 없음</span>' : '');
   }
   const t = alloc.at ? new Date(alloc.at) : null;
   const hh = t ? `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : null;

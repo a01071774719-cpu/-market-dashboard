@@ -107,9 +107,16 @@ const SECTIONS = [
   },
   {
     id: 'alloc',
-    title: '자산배분',
-    tabLabel: '자산배분',
+    title: '자산배분 · ISA·연금저축 (원화)',
+    tabLabel: '배분 원화',
     custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
+    items: [],
+  },
+  {
+    id: 'allocus',
+    title: '자산배분 · 달러 직접투자 (미국 ETF)',
+    tabLabel: '배분 달러',
+    custom: 'allocus', // 같은 계산기, 미국 상장 ETF를 달러로 직접 사는 구성
     items: [],
   },
   {
@@ -271,7 +278,8 @@ function showTab(tabId) {
   }
   if (tabId === 'coin') coinOnShow();
   if (tabId === 'lazy') lazyOnShow();
-  if (tabId === 'alloc') allocOnShow();
+  if (tabId === 'alloc') ALLOC_KR.onShow();
+  if (tabId === 'allocus') ALLOC_US.onShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
     for (const item of shown.items) {
@@ -348,7 +356,11 @@ function buildSections() {
       continue;
     }
     if (section.custom === 'alloc') {
-      buildAllocPanel(sec);
+      ALLOC_KR.buildPanel(sec);
+      continue;
+    }
+    if (section.custom === 'allocus') {
+      ALLOC_US.buildPanel(sec);
       continue;
     }
     if (section.custom === 'linkout') {
@@ -2026,7 +2038,8 @@ function lazyStart() {
 // 목표 비중대로 ETF별 목표 주수와 "몇 주 사고 팔지"를 계산한다. (예수금만 넣으면 첫 매수 계산)
 // 시세는 기존 /api/chart (야후 파이낸스, 코드.KS) 를 그대로 쓴다. 서버 수정 없음.
 // 엄마 버전 비중 출처: 마켓위자드스쿨 제3회 동창회 슬라이드 "종합 자산배분"(2026-11-09 촬영).
-const ALLOC_ETFS = {
+// 같은 코드로 '원화(ISA·연금)' 탭과 '달러(직접투자)' 탭 두 개를 만든다. 설정(CFG)만 다르다.
+const ETFS_KR = {
   nas:   { name: 'KODEX 미국나스닥100',         code: '379810', group: '주식 · 미국(나스닥100)' },
   us:    { name: 'TIGER 미국S&P500',            code: '360750', group: '주식 · 미국(S&P500)' },
   kr:    { name: 'KODEX 200',                   code: '069500', group: '주식 · 한국' },
@@ -2037,7 +2050,7 @@ const ALLOC_ETFS = {
 };
 // 5~10월 "원화/달러화 현금" 칸에 넣을 수 있는 파킹형 ETF 후보 (야후에서 시세가 확인된 것만).
 // 총보수·분배 방식은 2026-07~10월 자료 기준이라 달라졌을 수 있다. 추천이 아니라 비교용 후보 목록이다.
-const ALLOC_CASH = {
+const CASH_KR = {
   krw: { label: '원화 현금', def: '423160', list: [
     ['459580', 'KODEX CD금리액티브(합성)', '월분배 · 총보수 0.02%'],
     ['423160', 'KODEX KOFR금리액티브(합성)', '분배형 · 총보수 0.05%'],
@@ -2051,17 +2064,7 @@ const ALLOC_CASH = {
     ['455960', 'RISE 미국달러SOFR금리액티브(합성)', '환율 영향'],
   ] },
 };
-// 키가 'c:종목코드' 인 것은 파킹형 ETF. (보유 주수는 종목코드로 저장하므로 ETF를 바꿔도 섞이지 않는다)
-function allocInfo(key) {
-  if (ALLOC_ETFS[key]) return ALLOC_ETFS[key];
-  const code = String(key).slice(2);
-  for (const slot of Object.values(ALLOC_CASH)) {
-    const f = slot.list.find((x) => x[0] === code);
-    if (f) return { name: f[1], code, group: '현금 대용 · 파킹형' };
-  }
-  return { name: '파킹형 ETF ' + code, code, group: '현금 대용 · 직접 입력' };
-}
-const ALLOC_MODES = {
+const MODES_KR = {
   mine: {
     label: '내 구성',
     note: '지금 쓰는 구성 (주식 50 · 미국 장기채 20 · 금 30)',
@@ -2079,16 +2082,59 @@ const ALLOC_MODES = {
     cash: [['usd', 12.5], ['krw', 12.5]],
   },
 };
-const ALLOC_LS = 'alloc.v2';
+
+const ETFS_US = {
+  us:   { name: 'Vanguard S&P 500 ETF',                  code: 'VOO',  group: '주식 · 미국(S&P500)' },
+  kr:   { name: 'iShares MSCI South Korea ETF',          code: 'EWY',  group: '주식 · 한국' },
+  cn:   { name: 'Xtrackers Harvest CSI 300 China A',     code: 'ASHR', group: '주식 · 중국' },
+  ubond:{ name: 'iShares 20+ Year Treasury Bond ETF',    code: 'TLT',  group: '채권 · 미국 장기채' },
+  gold: { name: 'SPDR Gold MiniShares',                  code: 'GLDM', group: '금' },
+};
+// 한국 국고채30년은 미국 상장 ETF가 없어, 채권 25%를 미국 장기채(TLT) 한 종목으로 합쳤다.
+const CASH_US = {
+  usd: { label: '달러 현금', def: 'SGOV', list: [
+    ['SGOV', 'iShares 0-3 Month Treasury Bond ETF', '월분배 · 총보수 0.09%'],
+    ['BIL',  'SPDR 1-3 Month T-Bill ETF',            '월분배 · 총보수 0.1356%'],
+    ['SHV',  'iShares Short Treasury Bond ETF',      '월분배 · 총보수 0.15%'],
+    ['USFR', 'WisdomTree Floating Rate Treasury ETF','월분배 · 총보수 0.15%'],
+  ] },
+};
+const MODES_US = {
+  winter: {
+    label: '11~4월 50',
+    rows: [['us', 100 / 6], ['kr', 100 / 6], ['cn', 100 / 6], ['ubond', 25], ['gold', 25]],
+    cash: [],
+  },
+  summer: {
+    label: '5~10월 25',
+    rows: [['us', 25 / 3], ['kr', 25 / 3], ['cn', 25 / 3], ['ubond', 25], ['gold', 25]],
+    cash: [['usd', 25]],
+  },
+};
+function allocMake(CFG) {
+const ALLOC_ETFS = CFG.etfs;
+const ALLOC_CASH = CFG.cash;
+// 키가 'c:종목코드' 인 것은 파킹형 ETF. (보유 주수는 종목코드로 저장하므로 ETF를 바꿔도 섞이지 않는다)
+function allocInfo(key) {
+  if (ALLOC_ETFS[key]) return ALLOC_ETFS[key];
+  const code = String(key).slice(2);
+  for (const slot of Object.values(ALLOC_CASH)) {
+    const f = slot.list.find((x) => x[0] === code);
+    if (f) return { name: f[1], code, group: '현금 대용 · 파킹형' };
+  }
+  return { name: '파킹형 ETF ' + code, code, group: '현금 대용 · 직접 입력' };
+}
+const ALLOC_MODES = CFG.modes;
+const ALLOC_LS = CFG.ls;
 const alloc = {
-  mode: 'mine',
+  mode: CFG.defMode,
   deposit: 0,        // 예수금
   totalEval: 0,      // 총 평가금액(보유 종목 합계) 직접 입력값 — 종목별 보유를 안 넣었을 때만 사용
   hold: {},          // key -> 보유 주수
   holdVal: {},       // key -> 보유 평가금액(원) : 직접 입력했을 때만. 있으면 평가금액은 이 값을 쓴다
   price: {},         // key -> { v, t, manual }
   redis: true,       // 남은 돈으로 1주씩 더 사서 비중 맞추기
-  cashSel: { krw: '423160', usd: '456610' }, // 현금 칸에 고른 ETF 종목코드 ('' = 선택 안 함, 금액만 표시)
+  cashSel: Object.assign({}, CFG.cashSel), // 현금 칸에 고른 ETF 종목코드 ('' = 선택 안 함, 금액만 표시)
   seq: 0, at: 0, loaded: false, refs: {},
 };
 try {
@@ -2101,7 +2147,7 @@ try {
     if (sv.holdVal && typeof sv.holdVal === 'object') alloc.holdVal = sv.holdVal;
     if (typeof sv.redis === 'boolean') alloc.redis = sv.redis;
     if (sv.cashVer === 2 && sv.cashSel && typeof sv.cashSel === 'object') {
-      for (const k of ['krw', 'usd']) if (typeof sv.cashSel[k] === 'string' && /^(\d{6})?$/.test(sv.cashSel[k])) alloc.cashSel[k] = sv.cashSel[k];
+      for (const k of Object.keys(CFG.cashSel)) if (typeof sv.cashSel[k] === 'string' && (sv.cashSel[k] === '' || CFG.codeRe.test(sv.cashSel[k]))) alloc.cashSel[k] = sv.cashSel[k];
     }
   }
 } catch (_) {}
@@ -2141,7 +2187,7 @@ function allocParseNum(str) {
   const n = parseFloat(String(str == null ? '' : str).replace(/[^\d.]/g, ''));
   return isFinite(n) ? n : 0;
 }
-function allocWon(v) { return v == null || !isFinite(v) ? '—' : Math.round(v).toLocaleString('ko-KR') + '원'; }
+function allocWon(v) { return v == null || !isFinite(v) ? '—' : CFG.fmt(v); }
 function allocPriceOf(key) { const p = alloc.price[key]; return p && p.v > 0 ? p.v : null; }
 // 보유: 평가금액을 직접 넣었으면 그 값, 아니면 주수×현재가. sh 는 매수/매도 수량 계산에 쓰는 주수.
 function allocHeld(key) {
@@ -2175,18 +2221,16 @@ function buildAllocPanel(sec) {
   wrap.innerHTML = `
     <div class="alloc-top-controls">
       <div class="toggle" data-ref="modeToggle" role="group" aria-label="구성 선택">
-        <button data-mode="mine">내 구성</button>
-        <button data-mode="winter">11~4월 50</button>
-        <button data-mode="summer">5~10월 25</button>
+        ${Object.keys(CFG.modes).map((k) => `<button data-mode="${k}">${CFG.modes[k].label}</button>`).join('')}
       </div>
       <span class="alloc-season" data-ref="seasonNote"></span>
     </div>
     <div class="card alloc-input-card">
-      <label class="alloc-total-label">총 평가금액 (보유 종목 합계) · 원
-        <input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="증권사 앱의 총 평가금액" autocomplete="off" />
+      <label class="alloc-total-label">총 평가금액 (보유 종목 합계) · ${CFG.unit}
+        <input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="${CFG.phEval}" autocomplete="off" />
       </label>
-      <label class="alloc-total-label">예수금 (남은 현금) · 원
-        <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="예: 3,000,000" autocomplete="off" />
+      <label class="alloc-total-label">예수금 (남은 현금) · ${CFG.unit}
+        <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="${CFG.phDep}" autocomplete="off" />
       </label>
       <div class="alloc-hint"><b>총 평가금액 + 예수금 = 총 자산</b>입니다. 총 평가금액만 넣으면 종목별 <b>목표 주수</b>가 나오니 지금 들고 있는 주수와 비교하세요. 종목마다 보유 주수(또는 평가금액)를 넣으면 "몇 주 사고 팔지"를 자동으로 계산하고, 이때 총 평가금액은 종목 합계로 자동 계산됩니다.</div>
       <label class="alloc-check"><input type="checkbox" data-role="redis" /> 남은 돈으로 1주씩 더 사서 비중 맞추기</label>
@@ -2194,7 +2238,7 @@ function buildAllocPanel(sec) {
     </div>
     <div class="alloc-list" data-ref="list"></div>
     <div class="alloc-status" data-ref="status"></div>
-    <div class="lazy-disclaimer">비중은 사용자가 정한 구성(내 구성)과 강환국 슬라이드 기준이며 투자 추천이 아닙니다. 시세는 야후 파이낸스 값으로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 현재가 칸을 직접 고치면 그 값으로 계산합니다. 입력한 값은 이 기기 브라우저에만 저장됩니다.</div>
+    <div class="lazy-disclaimer">${CFG.disclaimer} 시세는 야후 파이낸스 값으로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 현재가 칸을 직접 고치면 그 값으로 계산합니다. 입력한 값은 이 기기 브라우저에만 저장됩니다.</div>
   `;
   sec.appendChild(wrap);
   wrap.querySelectorAll('[data-ref]').forEach((el) => { alloc.refs[el.dataset.ref] = el; });
@@ -2246,8 +2290,8 @@ function buildAllocPanel(sec) {
     if (!sel) return;
     const slot = sel.dataset.slot;
     if (sel.value === '__custom') {
-      const code = (window.prompt('종목코드 6자리를 입력하세요 (예: 459580)', '') || '').trim();
-      if (!/^\d{6}$/.test(code)) { allocBuildRows(); return; }
+      const code = (window.prompt(CFG.promptMsg, '') || '').trim().toUpperCase();
+      if (!CFG.codeRe.test(code)) { allocBuildRows(); return; }
       alloc.cashSel[slot] = code;
     } else {
       alloc.cashSel[slot] = sel.value;
@@ -2282,7 +2326,7 @@ function allocBuildRows() {
       const known = def.list.some((x) => x[0] === cur);
       const opts = def.list.map(([c, n, note]) => `<option value="${c}"${c === cur ? ' selected' : ''}>${coinEsc(n)} (${c})</option>`).join('') +
         (!known && cur ? `<option value="${cur}" selected>직접 입력 (${cur})</option>` : '') +
-        '<option value="">선택 안 함 (금액만)</option><option value="__custom">종목코드 직접 입력…</option>';
+        '<option value="">선택 안 함 (금액만)</option><option value="__custom">${CFG.customLabel}</option>';
       const note = (def.list.find((x) => x[0] === cur) || [])[2] || '';
       picker = `<select class="alloc-pick" data-slot="${slot}" aria-label="${def.label} ETF 선택">${opts}</select>` + (note ? `<span class="alloc-sub">${coinEsc(note)}</span>` : '');
     }
@@ -2294,9 +2338,9 @@ function allocBuildRows() {
       </div>
       ${picker}
       <div class="alloc-grid">
-        <label>현재가 (원)<input data-role="price" inputmode="decimal" autocomplete="off" /></label>
+        <label>현재가 (${CFG.unit})<input data-role="price" inputmode="decimal" autocomplete="off" /></label>
         <label>보유 주수<input data-role="hold" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
-        <label>보유 평가금액 (원)<input data-role="val" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
+        <label>보유 평가금액 (${CFG.unit})<input data-role="val" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
         <div>현재 비중<b data-ref="cur">—</b></div>
         <div>목표 금액<b data-ref="amt">—</b></div>
         <div>목표 주수<b data-ref="tgt">—</b></div>
@@ -2306,7 +2350,7 @@ function allocBuildRows() {
   }).join('');
   const cashHtml = (keyRows.slots || []).map(({ slot, w }) => {
     const def = ALLOC_CASH[slot];
-    const opts = def.list.map(([c, n]) => `<option value="${c}">${coinEsc(n)} (${c})</option>`).join('') + '<option value="" selected>선택 안 함 (금액만)</option><option value="__custom">종목코드 직접 입력…</option>';
+    const opts = def.list.map(([c, n]) => `<option value="${c}">${coinEsc(n)} (${c})</option>`).join('') + '<option value="" selected>선택 안 함 (금액만)</option><option value="__custom">${CFG.customLabel}</option>';
     return `
     <div class="card alloc-row alloc-cash" data-cash="${slot}">
       <div class="alloc-row-top">
@@ -2329,7 +2373,7 @@ function allocFillPrices(force) {
     const inp = row.querySelector('input[data-role="price"]');
     const p = alloc.price[row.dataset.key];
     if (document.activeElement === inp) return;
-    if (p && p.v > 0) inp.value = p.v.toLocaleString('en-US');
+    if (p && p.v > 0) inp.value = p.v.toLocaleString('en-US', { maximumFractionDigits: 2 });
     else if (force || (p && p.err)) { inp.value = ''; inp.placeholder = p && p.err ? '직접 입력' : '불러오는 중…'; }
   });
 }
@@ -2435,7 +2479,7 @@ async function allocFetchPrices() {
   await Promise.all([...keys].map(async (key) => {
     const e = allocInfo(key);
     try {
-      const res = await fetch(`/api/chart?symbol=${e.code}.KS&range=5d&interval=1d`);
+      const res = await fetch(`/api/chart?symbol=${e.code}${CFG.suffix}&range=5d&interval=1d`);
       const d = await res.json();
       if (!res.ok || !(d.price > 0)) throw new Error(d.error || '시세 없음');
       const p = alloc.price[key];
@@ -2455,8 +2499,29 @@ function allocOnShow() {
   else if (Date.now() - alloc.at > 55000) allocFetchPrices();
 }
 function allocStart() {
-  setInterval(() => { if (state.tab === 'alloc' && !document.hidden && alloc.loaded && Date.now() - alloc.at > 55000) allocFetchPrices(); }, 30000);
+  setInterval(() => { if (state.tab === CFG.id && !document.hidden && alloc.loaded && Date.now() - alloc.at > 55000) allocFetchPrices(); }, 30000);
 }
+  return { buildPanel: buildAllocPanel, onShow: allocOnShow, start: allocStart };
+}
+
+const ALLOC_KR = allocMake({
+  id: 'alloc', ls: 'alloc.v2', suffix: '.KS', unit: '원', defMode: 'mine',
+  fmt: (v) => Math.round(v).toLocaleString('ko-KR') + '원',
+  phEval: '증권사 앱의 총 평가금액', phDep: '예: 3,000,000',
+  codeRe: /^\d{6}$/, promptMsg: '종목코드 6자리를 입력하세요 (예: 459580)', customLabel: '종목코드 직접 입력…',
+  disclaimer: '비중은 사용자가 정한 구성(내 구성)과 강환국 슬라이드 기준이며 투자 추천이 아닙니다. ISA·연금저축·퇴직연금처럼 국내 상장 ETF로 투자할 때 쓰는 구성입니다.',
+  cashSel: { krw: '423160', usd: '456610' },
+  etfs: ETFS_KR, cash: CASH_KR, modes: MODES_KR,
+});
+const ALLOC_US = allocMake({
+  id: 'allocus', ls: 'alloc.us.v1', suffix: '', unit: '달러', defMode: 'winter',
+  fmt: (v) => '$' + Math.round(v).toLocaleString('en-US'),
+  phEval: '증권사 앱의 총 평가금액 ($)', phDep: '예: 10,000',
+  codeRe: /^[A-Z][A-Z.]{0,5}$/, promptMsg: '미국 ETF 티커를 입력하세요 (예: SGOV)', customLabel: '티커 직접 입력…',
+  disclaimer: '달러로 미국 상장 ETF를 직접 사는 구성입니다. 강환국 11~4월·5~10월 비중을 미국 티커로 옮긴 것으로, 종목 선택은 사용자 확인용 초안이며 투자 추천이 아닙니다. 시세는 야후 파이낸스(달러)로 지연될 수 있으니 주문 전 증권사 앱의 현재가를 확인하세요. 입력한 값은 이 기기 브라우저에만 저장됩니다.',
+  cashSel: { usd: 'SGOV' },
+  etfs: ETFS_US, cash: CASH_US, modes: MODES_US,
+});
 
 // ---- 시작 ------------------------------------------------------------------
 document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);
@@ -2475,4 +2540,4 @@ setInterval(updateNews, NEWS_REFRESH_MS);
 setInterval(updateYieldCurve, NEWS_REFRESH_MS); // 하루 1회 갱신되는 데이터라 자주 돌 필요는 없지만 서버가 캐싱하므로 부담 없음
 lazyStart(); // 게으른 전략 탭 갱신 타이머
 coinStart(); // 코인 탭 갱신 타이머 (코인 탭이 보일 때만 실제로 요청함)
-allocStart(); // 자산배분 탭 시세 갱신 타이머 (탭이 보일 때만)
+ALLOC_KR.start(); ALLOC_US.start(); // 자산배분 탭 시세 갱신 타이머 (탭이 보일 때만)

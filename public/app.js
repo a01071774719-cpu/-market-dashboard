@@ -2321,7 +2321,7 @@ function allocUpdate() {
     if (!(total > 0)) { tgt.textContent = '—'; buy.textContent = ''; buy.className = 'alloc-buy'; return; }
     if (!o.price) { tgt.textContent = '시세 필요'; buy.textContent = '현재가를 입력하세요'; buy.className = 'alloc-buy none'; return; }
     tgt.textContent = o.shares.toLocaleString('ko-KR') + '주';
-    if (evalOnly && !hv.any) { buy.className = 'alloc-buy none'; buy.textContent = `목표 ${o.shares.toLocaleString('ko-KR')}주 보유 (지금 주수와 비교)`; return; }
+    if (evalOnly && !hv.any) { buy.className = 'alloc-buy target'; buy.textContent = `목표 ${o.shares.toLocaleString('ko-KR')}주 보유 (지금 주수와 비교)`; return; }
     const sh = hv.sh || 0;
     const d = o.shares - sh;
     const cost = Math.abs(d) * o.price;

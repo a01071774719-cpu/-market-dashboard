@@ -1070,3 +1070,6 @@ h1::before {
 .alloc-hint b { color: var(--text); }
 .alloc-extra { border-color: var(--amber); border-style: dashed; }
 .alloc-auto { opacity: 0.7; }
+/* 목표 주수는 빨간색으로 크게 — 이 숫자만 보면 되도록 */
+.alloc-grid b[data-ref="tgt"] { color: #ff4d4f; font-size: 24px; font-weight: 800; }
+.alloc-buy.target { color: #ff4d4f; font-weight: 800; font-size: 17px; }

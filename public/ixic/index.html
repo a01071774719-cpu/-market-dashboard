@@ -88,7 +88,7 @@ function draw(){
  const candleMode=bw>=1.0;
  // 종가 선: 1984-10 이전 항상, 축소 시 전체
  const lineStart=candleMode?i0:i0, lineEnd=candleMode?Math.min(i1,cutIdx):i1;
- if(lineEnd>=lineStart){ctx.strokeStyle=dark()?'#ccc':'#222';ctx.lineWidth=candleMode?1.4:1.1;ctx.beginPath();
+ if(lineEnd>=lineStart){ctx.strokeStyle='#8a8f98';ctx.lineWidth=candleMode?1.4:1.1;ctx.beginPath();
   for(let i=lineStart;i<=lineEnd;i++){const x=xOf(i),yy=y(D[i][4]);i===lineStart?ctx.moveTo(x,yy):ctx.lineTo(x,yy)}ctx.stroke()}
  if(candleMode){for(let i=Math.max(i0,cutIdx);i<=i1;i++)candle(i,D[i][4]>=D[i][1]?RED:BLUE)}
  MA.forEach(([n,col,wd,dash],k)=>{

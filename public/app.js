@@ -1452,27 +1452,7 @@ function buildCoinPanel(sec) {
       </div>
     </div>
 
-    <div class="card coin-rank-card">
-      <div class="coin-card-top">
-        <div class="coin-chart-title"><b>코인 랭킹</b> <span class="coin-rank-sub">시가총액 순 Top 10</span>
-          <span class="coin-delay" data-ref="rankDelay" hidden>데이터 지연</span></div>
-        <div class="coin-btns">
-          <div class="toggle" data-ref="modeToggle" role="group" aria-label="실시간/확정">
-            <button data-mode="live" class="active">실시간</button>
-            <button data-mode="final">확정</button>
-          </div>
-        </div>
-      </div>
-      <div class="coin-rank-info" data-ref="rankInfo">불러오는 중…</div>
-      <div class="coin-table-wrap">
-        <table class="coin-table">
-          <thead><tr><th>순위</th><th>이름</th><th class="r">가격</th><th class="r">24시간</th><th class="r">7일</th></tr></thead>
-          <tbody data-ref="rankBody"></tbody>
-        </table>
-      </div>
-      <div class="coin-rank-foot">행을 누르면 위 차트가 그 코인으로 바뀝니다. 바이낸스 USDT 거래쌍이 없는 코인은 차트를 볼 수 없습니다.
-        확정 = 마감된 일봉(한국시간 09:00) 기준 값. 순위·7일 등락률(실시간)은 CoinGecko.</div>
-    </div>`;
+`;
   sec.appendChild(wrap);
   const refs = coin.refs;
   wrap.querySelectorAll('[data-ref]').forEach((el) => { refs[el.dataset.ref] = el; });
@@ -1512,21 +1492,6 @@ function buildCoinPanel(sec) {
     coin.interval = b.dataset.interval;
     setActive(refs.intervalToggle, 'interval', coin.interval);
     coinLoadChart();
-  });
-  refs.modeToggle.addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-mode]');
-    if (!b) return;
-    coin.mode = b.dataset.mode;
-    setActive(refs.modeToggle, 'mode', coin.mode);
-    coinLoadRanking();
-  });
-  refs.rankBody.addEventListener('click', (e) => {
-    const tr = e.target.closest('tr[data-pair]');
-    if (!tr || !tr.dataset.pair) return;
-    coin.symbol = tr.dataset.pair;
-    refs.rankBody.querySelectorAll('tr').forEach((r) => r.classList.toggle('selected', r === tr));
-    coinLoadChart();
-    refs.chartBox.closest('.coin-chart-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 }
 
@@ -1713,7 +1678,6 @@ function coinOnShow() {
     coinLoadSignal();
     coinLoadKimchi();
     coinLoadChart();
-    coinLoadRanking();
   } else {
     coinApplyRange();
     coinTick();
@@ -1723,7 +1687,6 @@ function coinTick() {
   if (state.tab !== 'coin' || document.hidden || !coin.loaded) return;
   const now = Date.now();
   coinLiveTick();
-  if (coin.mode === 'live' || now - coin.rankAt > 60000) coinLoadRanking(); // 확정 표는 1분에 한 번
   if (now - coin.sigAt > 60000) coinLoadSignal();
   if (now - (coin.kpAt || 0) > 20000) coinLoadKimchi(); // 김치프리미엄은 20초마다 (환율·업비트 호출 부담 줄이기)
 }
@@ -1770,9 +1733,8 @@ function buildLazyPanel(sec) {
     <div class="card">
       <div class="coin-card-top"><b>120일선과의 거리</b></div>
       <div class="coin-stats">
-        <div><span>BTC 종가</span><b data-ref="close">—</b></div>
+        <div><span>BTC 현재 가격</span><b data-ref="close">—</b></div>
         <div><span>120일선</span><b data-ref="sma">—</b></div>
-        <div><span>120일선 대비 이격률</span><b data-ref="gap">—</b></div>
         <div><span>현재 상태</span><b data-ref="streak">—</b></div>
       </div>
     </div>
@@ -1879,12 +1841,23 @@ function lazyRenderSignal(j) {
     ? '코인 2/3는 BTC 1/3 + ETH 1/3 (보유 중에는 비율을 다시 맞추지 않습니다)'
     : '코인은 전량 매도한 상태라 코인 자리(2/3)는 현금(이자 받는 상태)') + ' · 금을 누르면 금 시세가 펼쳐집니다';
 
-  r.close.textContent = coinFmtUsd(j.close);
   r.sma.textContent = coinFmtUsd(j.sma120);
-  r.gap.innerHTML = coinPct(j.gapPct);
+  lazyLoadNowPrice();
   r.streak.textContent = `${up ? '위' : '아래'} ${j.streakDays}일째${j.streakCapped ? ' 이상' : ''}`;
   lazy.hist = j.history || [];
   lazyRenderHistory();
+}
+
+// BTC 현재 가격(진행 중인 오늘 캔들의 마지막 값). 120일선은 확정 일봉 기준이라 따로 표시한다.
+async function lazyLoadNowPrice() {
+  const r = lazy.refs;
+  try {
+    const j = await coinFetch('/api/coin/last?symbol=BTCUSDT&interval=1d');
+    const row = j.rows[j.rows.length - 1];
+    r.close.textContent = coinFmtUsd(row[4]) + (j.source === 'yahoo' ? ' (야후)' : '');
+  } catch (e) {
+    r.close.textContent = '받지 못함';
+  }
 }
 
 async function lazyLoadSignal() {

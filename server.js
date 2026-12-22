@@ -1878,6 +1878,105 @@ app.get('/api/btc-live', async (_req, res) => {
   res.status(c.status).json(c.body);
 });
 
+// ---------------------------------------------------------------------------
+// 미국 지수 차트 공통(S&P 500 과 같은 규칙, 야후 종목만 다름): 나스닥 종합(^IXIC).
+//   과거 자료: data/<key>-base.json ([날짜,시가,고가,저가,종가], 이평선은 서버가 계산) + 접속 때 야후에서 이어받기(메모리 캐시)
+//   확정 봉: 미국 장 마감 뒤 한국시간 06:30 이후에만 붙고, 장중 값이 든 마지막 줄은 저장하지 않는다.
+//   /api/<key>-live : 오늘 진행 중 봉(화면에서만 덮어 그림). 야후 파싱·확정 규칙은 S&P 와 같은 함수를 쓴다.
+//   야후가 막히면 값을 만들어 내지 않고 확정 봉까지만 보낸다(응답 헤더 X-<KEY>-Tail-Error, /api/<key>-live 는 502).
+// ---------------------------------------------------------------------------
+function usIndexChart({ key, symbol, baseFile }) {
+  const KEY = key.toUpperCase();
+  const file = path.join(__dirname, 'data', baseFile);
+  let base = null;
+  let cache = null;
+  let pending = null;
+  const loadBase = () => base || (base = JSON.parse(fs.readFileSync(file, 'utf8')));
+
+  async function refresh() {
+    const b = loadBase();
+    const baseLast = b[b.length - 1][0];
+    const nowMs = Date.now();
+    const gapDays = Math.ceil((nowMs - Date.parse(baseLast + 'T00:00:00Z')) / 86400000);
+    const range = gapDays <= 80 ? '3mo' : gapDays <= 350 ? '1y' : gapDays <= 1800 ? '5y' : 'max';
+    let tail = [];
+    let tailError = null;
+    try {
+      tail = sp500ParseYahoo(await fetchYahooChart(symbol, range, '1d'), baseLast, nowMs);
+    } catch (e) {
+      tailError = String((e && e.message) || e);
+      console.error(`[${key}] 야후 이어받기 실패:`, tailError);
+      if (cache) tail = cache.tail;
+    }
+    const rows = sp500WithMa(b.concat(tail), 0);
+    const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
+    cache = {
+      at: tailError ? nowMs - SP500_TTL_MS + 2 * 60 * 1000 : nowMs,
+      tail,
+      json,
+      gz: zlib.gzipSync(json),
+      lastDate: rows[rows.length - 1][0],
+      tailError,
+    };
+    return cache;
+  }
+  async function get() {
+    if (cache && Date.now() - cache.at < SP500_TTL_MS) return cache;
+    if (!pending) pending = refresh().finally(() => { pending = null; });
+    return pending;
+  }
+  app.get(`/${key}/data.json`, async (req, res) => {
+    try {
+      const c = await get();
+      res.set('Content-Type', 'application/json; charset=utf-8');
+      res.set('Cache-Control', 'public, max-age=300');
+      res.set(`X-${KEY}-Last-Date`, c.lastDate);
+      if (c.tailError) res.set(`X-${KEY}-Tail-Error`, encodeURIComponent(c.tailError));
+      res.set('Vary', 'Accept-Encoding');
+      if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+        res.set('Content-Encoding', 'gzip');
+        return res.send(c.gz);
+      }
+      res.send(c.json);
+    } catch (e) {
+      res.status(502).json({ error: String((e && e.message) || e) });
+    }
+  });
+
+  let liveCache = null;
+  let livePending = null;
+  async function liveRefresh() {
+    const nowMs = Date.now();
+    try {
+      const body = spxLiveParse(await fetchYahooChart(symbol, '5d', '1d'), nowMs);
+      if (cache && body.date > cache.lastDate && nowMs >= Date.parse(body.date + 'T21:30:00Z')) cache.at = 0;
+      liveCache = { at: nowMs, ttl: SPX_LIVE_TTL_MS, status: 200, body };
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      const m = /Yahoo HTTP (\d+)/.exec(msg);
+      const upstreamStatus = m ? Number(m[1]) : null;
+      console.error(`[${key}-live] 실패:`, msg);
+      liveCache = {
+        at: nowMs,
+        ttl: SPX_LIVE_ERR_TTL_MS,
+        status: 502,
+        body: { error: msg, upstreamStatus, reason: (e && e.reason) || (upstreamStatus ? 'http' : 'network'), fetchedAt: Math.floor(nowMs / 1000) },
+      };
+    }
+    return liveCache;
+  }
+  app.get(`/api/${key}-live`, async (_req, res) => {
+    let c = liveCache;
+    if (!c || Date.now() - c.at >= c.ttl) {
+      if (!livePending) livePending = liveRefresh().finally(() => { livePending = null; });
+      c = await livePending;
+    }
+    res.set('Cache-Control', 'no-store');
+    res.status(c.status).json(c.body);
+  });
+}
+usIndexChart({ key: 'ixic', symbol: '^IXIC', baseFile: 'ixic-base.json' }); // 나스닥 종합
+
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해
 // "탭이 안 눌리는 것처럼" 보이는 문제를 막기 위해 정적 파일은 캐시하지 않는다.
 app.use(

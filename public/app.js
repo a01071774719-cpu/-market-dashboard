@@ -1457,12 +1457,6 @@ function buildCoinPanel(sec) {
   const wrap = document.createElement('div');
   wrap.className = 'coin-panel';
   wrap.innerHTML = `
-    <div class="card coin-prices" data-ref="priceCard">
-      <div class="coin-card-top"><b>비트코인 · 이더리움 현재가</b><span class="coin-rank-sub" data-ref="pNote">불러오는 중…</span></div>
-      <div class="cp-row"><span class="cp-name">BTC</span><span class="cp-krw" data-ref="pBtcKrw">—</span><span class="cp-chg" data-ref="pBtcChg"></span><span class="cp-usd" data-ref="pBtcUsd"></span></div>
-      <div class="cp-row"><span class="cp-name">ETH</span><span class="cp-krw" data-ref="pEthKrw">—</span><span class="cp-chg" data-ref="pEthChg"></span><span class="cp-usd" data-ref="pEthUsd"></span></div>
-    </div>
-
     <div class="card coin-signal" data-ref="sigCard">
       <div class="coin-card-top">
         <span class="coin-signal-label">오늘 코인 한 줄</span>
@@ -1477,6 +1471,12 @@ function buildCoinPanel(sec) {
         <div><span>120일선 대비 이격률</span><b data-ref="sigGap">—</b></div>
         <div><span>현재 상태</span><b data-ref="sigStreak">—</b></div>
       </div>
+    </div>
+
+    <div class="card coin-prices" data-ref="priceCard">
+      <div class="coin-card-top"><b>비트코인 · 이더리움 현재가</b><span class="coin-rank-sub" data-ref="pNote">불러오는 중…</span></div>
+      <div class="cp-row"><span class="cp-name">BTC</span><span class="cp-usd" data-ref="pBtcUsd">—</span><span class="cp-chg" data-ref="pBtcChg"></span><span class="cp-krw" data-ref="pBtcKrw"></span></div>
+      <div class="cp-row"><span class="cp-name">ETH</span><span class="cp-usd" data-ref="pEthUsd">—</span><span class="cp-chg" data-ref="pEthChg"></span><span class="cp-krw" data-ref="pEthKrw"></span></div>
     </div>
 
     <div class="card coin-kimchi">
@@ -1769,11 +1769,11 @@ async function coinLoadPrices(force) {
       const d = j[k] || {};
       if (krwEl) krwEl.textContent = d.krw ? `${fmtNumber(d.krw, 0)}원` : '원화 가격 없음';
       cpChg(chgEl, d.krwChangePct);
-      if (usdEl) usdEl.textContent = d.usd ? `$${fmtNumber(d.usd, d.usd < 1000 ? 2 : 0)}${d.usdSource === 'yahoo' ? ' (야후)' : ''}` : '';
+      if (usdEl) usdEl.textContent = d.usd ? `$${fmtNumber(d.usd, d.usd < 1000 ? 2 : 0)}${d.usdSource === 'yahoo' ? ' (야후)' : ''}` : '달러 가격 없음';
     };
     one('BTC', cr.pBtcKrw, cr.pBtcChg, cr.pBtcUsd);
     one('ETH', cr.pEthKrw, cr.pEthChg, cr.pEthUsd);
-    if (cr.pNote) cr.pNote.textContent = '원화 업비트 · 등락률은 전일 대비' + (j.delayed ? ' · 데이터 지연' : '');
+    if (cr.pNote) cr.pNote.textContent = '달러 바이낸스 · 원화 업비트 · 등락률은 원화 전일 대비' + (j.delayed ? ' · 데이터 지연' : '');
     if (lazy.refs && lazy.refs.ethNow) {
       const e = j.ETH || {};
       lazy.refs.ethNow.textContent = e.usd ? `$${fmtNumber(e.usd, 0)}${e.krw ? ` · ${fmtNumber(e.krw, 0)}원` : ''}` : e.krw ? `${fmtNumber(e.krw, 0)}원` : '—';

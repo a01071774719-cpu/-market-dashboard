@@ -1093,12 +1093,12 @@ h1::before {
 }
 .charts-frame[hidden] { display: none; }
 
-/* 코인 탭 맨 위 현재가 카드 */
+/* 코인 탭 현재가 카드 (달러 먼저, 원화 뒤) */
 .coin-prices .cp-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--border); }
 .coin-prices .cp-row:first-of-type { border-top: 0; }
 .coin-prices .cp-name { font-weight: 700; width: 36px; }
-.coin-prices .cp-krw { font-size: 19px; font-weight: 700; }
+.coin-prices .cp-usd { font-size: 19px; font-weight: 700; }
 .coin-prices .cp-chg { font-size: 13px; }
 .coin-prices .cp-chg.up { color: #2ebd85; }
 .coin-prices .cp-chg.down { color: #f6465c; }
-.coin-prices .cp-usd { font-size: 13px; color: #8ba396; margin-left: auto; }
+.coin-prices .cp-krw { font-size: 14px; color: #8ba396; margin-left: auto; }

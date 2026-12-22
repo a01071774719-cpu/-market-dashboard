@@ -1587,7 +1587,7 @@ function spxLiveParse(json, nowMs, opt) {
   const reg = (m.currentTradingPeriod && m.currentTradingPeriod.regular) || null;
   const marketTime = (m.regularMarketTime || ts[i]) * 1000;
   const today = fmt.format(new Date(nowMs));
-  const inSession = !!reg && nowMs >= reg.start * 1000 && nowMs < reg.end * 1000 + ((opt && opt.endExtraMs) || 0) && date === today;
+  const inSession = !!reg && nowMs >= reg.start * 1000 && (opt && opt.endAt ? nowMs < Date.parse(date + opt.endAt) : nowMs < reg.end * 1000 + ((opt && opt.endExtraMs) || 0)) && date === today;
   const body = {
     date,
     open: r2(q.open[i]),
@@ -1888,8 +1888,8 @@ app.get('/api/btc-live', async (_req, res) => {
 //   /api/<key>-live : 오늘 진행 중 봉(화면에서만 덮어 그림). 야후 파싱·확정 규칙은 S&P 와 같은 함수를 쓴다.
 //   야후가 막히면 값을 만들어 내지 않고 확정 봉까지만 보낸다(응답 헤더 X-<KEY>-Tail-Error, /api/<key>-live 는 502).
 // ---------------------------------------------------------------------------
-function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmAt = 'T21:30:00Z', endExtraMs = 0 }) {
-  const opt = { fmt: tz === 'America/New_York' ? etDateFmt : new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }), confirmAt, endExtraMs };
+function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmAt = 'T21:30:00Z', endExtraMs = 0, endAt = null }) {
+  const opt = { fmt: tz === 'America/New_York' ? etDateFmt : new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }), confirmAt, endExtraMs, endAt };
   const KEY = key.toUpperCase();
   const file = path.join(__dirname, 'data', baseFile);
   let base = null;
@@ -1982,6 +1982,9 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
 usIndexChart({ key: 'ixic', symbol: '^IXIC', baseFile: 'ixic-base.json' }); // 나스닥 종합
 // 코스피: 날짜는 한국시간, 확정 봉은 장 마감(15:30) 30분 뒤인 한국시간 16:00(= 해당일 07:00 UTC) 이후에만 붙인다.
 usIndexChart({ key: 'kospi', symbol: '^KS11', baseFile: 'kospi-base.json', tz: 'Asia/Seoul', confirmAt: 'T07:00:00Z', endExtraMs: 30 * 60 * 1000 });
+// 금: 과거는 인베스팅 현물(XAU/USD, 2026-12-21까지), 새 봉은 야후 금 선물(GC=F). 선물은 뉴욕 17:00 에 마감하는데 야후는 정규장을 하루 종일로 적으므로
+//   장중 구간은 그날 22:00 UTC 까지, 확정 봉은 그날 23:00 UTC(= 한국시간 다음날 08:00) 이후에만 붙인다. 날짜는 뉴욕 기준.
+usIndexChart({ key: 'gold', symbol: 'GC=F', baseFile: 'gold-base.json', confirmAt: 'T23:00:00Z', endAt: 'T22:00:00Z' });
 // (야후는 코스피 정규장 끝을 15:00 으로 적지만 실제 마감은 15:30 이라, 그 30분 동안도 장중으로 본다)
 
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해

@@ -1686,6 +1686,30 @@ function btcParseCsv(text, afterDate, nowMs) {
   return rows.filter((row, i) => i === 0 || row[0] !== rows[i - 1][0]);
 }
 
+// 코인베이스 BTC-USD 일봉(UTC) → 확정 행. 야후가 비운 날을 채우는 용도. 응답: [시각(초), 저가, 고가, 시가, 종가, 거래량]
+const BTC_COINBASE_URL = process.env.BTC_COINBASE_URL || 'https://api.exchange.coinbase.com/products/BTC-USD/candles';
+async function btcCoinbaseRows(fromDate, toDate, nowMs) {
+  const start = new Date(Date.parse(fromDate + 'T00:00:00Z')).toISOString();
+  const end = new Date(Date.parse(toDate + 'T00:00:00Z') + 86400000).toISOString();
+  const res = await fetch(`${BTC_COINBASE_URL}?granularity=86400&start=${start}&end=${end}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error('Coinbase HTTP ' + res.status);
+  const arr = await res.json();
+  if (!Array.isArray(arr)) throw new Error('Coinbase 응답 형식 이상');
+  const rows = [];
+  for (const c of arr) {
+    const [t, l, h, o, cl] = c;
+    if (![t, l, h, o, cl].every((v) => typeof v === 'number' && isFinite(v)) || [l, h, o, cl].some((v) => v <= 0)) continue;
+    const date = utcDay(t * 1000);
+    if (nowMs < Date.parse(date + 'T00:00:00Z') + BTC_CONFIRM_DELAY_MS) continue; // 확정 전
+    rows.push([date, r2(o), r2(h), r2(l), r2(cl)]);
+  }
+  rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  return rows;
+}
+
 async function btcRefresh() {
   const base = btcLoadBase();
   const baseLast = base[base.length - 1][0];
@@ -1693,6 +1717,7 @@ async function btcRefresh() {
   let tail = [];
   let tailError = null;
   let csvError = null;
+  let coinbaseError = null;
   let source = 'yahoo';
   try {
     const p1 = Math.floor(Date.parse(baseLast + 'T00:00:00Z') / 1000) - 2 * 86400;
@@ -1701,26 +1726,40 @@ async function btcRefresh() {
     tailError = String((e && e.message) || e);
     console.error('[btc] 야후 이어받기 실패:', tailError);
   }
-  // 야후가 실패했거나, 어제(UTC) 확정 봉이 야후에 비어 있으면 드라이브 CSV 로 빠진 줄을 채운다.
-  const expected = utcDay(nowMs - BTC_CONFIRM_DELAY_MS);
-  const lastNow = tail.length ? tail[tail.length - 1][0] : baseLast;
-  const hasHole = tail.length ? tail.some((r, i) => i && Date.parse(r[0]) - Date.parse(tail[i - 1][0]) > 86400000) || Date.parse(tail[0][0]) - Date.parse(baseLast) > 86400000 : lastNow < expected;
-  if (tailError || hasHole || lastNow < expected) {
+  // 빠진 확정 봉(야후가 실패했거나 어느 날 칸을 비워 둔 경우)을 채운다. 순서: 야후 → 코인베이스 → 드라이브 CSV.
+  // 야후는 매번 처음부터 다시 받으므로, 야후가 나중에 그 날을 채우면 자동으로 야후 값으로 바뀐다.
+  const expectedLast = utcDay(nowMs - BTC_CONFIRM_DELAY_MS); // 지금 확정돼 있어야 하는 마지막 UTC일
+  const missingDates = () => {
+    const have = new Set(tail.map((r) => r[0]));
+    const out = [];
+    for (let t = Date.parse(baseLast + 'T00:00:00Z') + 86400000; utcDay(t) <= expectedLast; t += 86400000) if (!have.has(utcDay(t))) out.push(utcDay(t));
+    return out;
+  };
+  const filled = []; // "날짜:출처" — 응답 헤더 X-BTC-Filled 로 알려 준다
+  let missing = missingDates();
+  if (missing.length) {
+    try {
+      const got = await btcCoinbaseRows(missing[0], missing[missing.length - 1], nowMs);
+      for (const r of got) if (missing.includes(r[0])) { tail.push(r); filled.push(r[0] + ':coinbase'); }
+    } catch (e) {
+      coinbaseError = String((e && e.message) || e);
+      console.error('[btc] 코인베이스 대체 이어받기 실패:', coinbaseError);
+    }
+    missing = (tail.sort((a, b) => (a[0] < b[0] ? -1 : 1)), missingDates());
+  }
+  if (missing.length) {
     try {
       const res = await fetch(BTC_CSV_URL, { redirect: 'follow', signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error('CSV HTTP ' + res.status);
-      const csvRows = btcParseCsv(await res.text(), baseLast, nowMs);
       const have = new Set(tail.map((r) => r[0]));
-      const extra = csvRows.filter((r) => !have.has(r[0]));
-      if (extra.length) {
-        tail = tail.concat(extra).sort((a, b) => (a[0] < b[0] ? -1 : 1));
-        source = tailError ? 'csv' : 'yahoo+csv';
-      }
+      for (const r of btcParseCsv(await res.text(), baseLast, nowMs)) if (!have.has(r[0])) { tail.push(r); filled.push(r[0] + ':csv'); }
+      tail.sort((a, b) => (a[0] < b[0] ? -1 : 1));
     } catch (e) {
       csvError = String((e && e.message) || e);
       console.error('[btc] CSV 대체 이어받기 실패:', csvError);
     }
   }
+  if (filled.length) source = tailError ? 'fallback' : 'yahoo+fallback';
   if (tailError && !tail.length && btcCache) tail = btcCache.tail; // 둘 다 못 받았으면 이전에 받은 값을 유지
   const rows = sp500WithMa(base.concat(tail), 0);
   const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
@@ -1733,6 +1772,8 @@ async function btcRefresh() {
     lastDate: rows[rows.length - 1][0],
     tailError,
     csvError,
+    coinbaseError,
+    filled,
     source,
   };
   return btcCache;
@@ -1760,6 +1801,8 @@ app.get('/btc/data.json', async (req, res) => {
     res.set('X-BTC-Source', c.source);
     if (c.tailError) res.set('X-BTC-Tail-Error', encodeURIComponent(c.tailError));
     if (c.csvError) res.set('X-BTC-Csv-Error', encodeURIComponent(c.csvError));
+    if (c.coinbaseError) res.set('X-BTC-Coinbase-Error', encodeURIComponent(c.coinbaseError));
+    if (c.filled && c.filled.length) res.set('X-BTC-Filled', c.filled.join(','));
     if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
       res.set('Content-Encoding', 'gzip');
       res.set('Vary', 'Accept-Encoding');

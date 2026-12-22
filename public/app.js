@@ -1373,6 +1373,21 @@ function coinTimeText(ms) {
 function staleLabel(min) {
   return min == null ? '데이터 지연' : min < 1 ? '1분 이내 값(지연)' : `${min}분 전 값`;
 }
+// 값이 바이낸스가 아니라 야후에서 왔을 때 붙이는 안내 문구
+const COIN_YAHOO_NOTE = '야후 값(바이낸스 연결 안 됨)';
+function coinFromYahoo(j) { return !!(j && j.source === 'yahoo'); }
+
+function coinSourceBadge(kl, dl) {
+  const el = coin.refs.chartDelay;
+  if (!el) return;
+  const y = coinFromYahoo(kl) || coinFromYahoo(dl);
+  if (!y) return;
+  const delayed = !el.hidden;
+  el.hidden = false;
+  el.textContent = COIN_YAHOO_NOTE + (kl && kl.holes ? ` · 빠진 날 ${kl.holes}일` : '') + (delayed ? ' · ' + el.textContent : '');
+  el.title = (el.title ? el.title + ' / ' : '') + '바이낸스를 못 받아 야후 BTC-USD 등의 값으로 그리는 중입니다. 거래량은 표시하지 않습니다.';
+}
+
 function coinSetDelay(refName, on, why, staleMin) {
   const el = coin.refs[refName];
   if (!el) return;
@@ -1525,7 +1540,7 @@ async function coinLoadSignal() {
     r.sigCard.classList.toggle('hold', hold);
     r.sigCard.classList.toggle('cash', !hold);
     r.sigMain.textContent = hold ? '코인 보유' : '규칙상 현금 보유 — BTC가 120일선 아래';
-    r.sigAsof.textContent = `${j.closeDateKst} 마감 기준 (한국시간 ${j.closeTimeKst} · 바이낸스 일봉 UTC ${j.candleDateUtc})`;
+    r.sigAsof.textContent = `${j.closeDateKst} 마감 기준 (한국시간 ${j.closeTimeKst} · ${coinFromYahoo(j) ? '야후 일봉(바이낸스 연결 안 됨)' : '바이낸스 일봉'} UTC ${j.candleDateUtc})`;
     r.sigClose.textContent = coinFmtUsd(j.close);
     r.sigSma.textContent = coinFmtUsd(j.sma120);
     r.sigGap.innerHTML = coinPct(j.gapPct);
@@ -1595,6 +1610,7 @@ async function coinLoadChart() {
     coinUpdatePriceTag(rows[rows.length - 1][4]);
     coinApplyRange();
     coinSetDelay('chartDelay', !!(kl.delayed || (dl && dl.delayed)), kl.error, kl.staleMinutes);
+    coinSourceBadge(kl, dl);
   } catch (e) {
     if (seq !== coin.loadSeq) return;
     coin.refs.chartPrice.textContent = '—';
@@ -1618,6 +1634,7 @@ async function coinLiveTick() {
     }
     coinUpdatePriceTag(j.rows[j.rows.length - 1][4]);
     coinSetDelay('chartDelay', !!j.delayed, j.error, j.staleMinutes);
+    coinSourceBadge(j, null);
   } catch (e) {
     coinSetDelay('chartDelay', true, String(e.message || e));
   }
@@ -1642,7 +1659,8 @@ async function coinLoadRanking() {
       .join('');
     r.rankInfo.textContent = `확정: ${j.confirmedDateKst} 09:00 KST · 실시간: ${coinTimeText(j.asOf)}` +
       (coin.mode === 'final' ? ' (지금 표는 확정 값)' : ' (지금 표는 실시간 값)') +
-      (j.rankSource === 'binance-volume' ? ' · ⚠ 시가총액 순위를 못 받아 바이낸스 거래대금 순으로 표시 중' : '');
+      (j.rankSource === 'binance-volume' ? ' · ⚠ 시가총액 순위를 못 받아 바이낸스 거래대금 순으로 표시 중' : '') +
+      (j.priceSource === 'coingecko' ? ' · ⚠ 바이낸스 시세를 못 받아 코인게코 가격 표시 중(순위·가격 모두 코인게코)' : '');
     coinSetDelay('rankDelay', !!j.delayed, j.error, j.staleMinutes);
   } catch (e) {
     if (seq !== coin.rankSeq) return;
@@ -1665,7 +1683,7 @@ async function coinLoadKimchi() {
     r.kpVal.className = 'coin-kimchi-val';
     r.kpVal.textContent = `${p > 0 ? '+' : ''}${p.toFixed(1)}%`;
     r.kpDetail.textContent =
-      `업비트 ${fmtNumber(j.upbitKrw, 0)}원 · 바이낸스 $${fmtNumber(j.binanceUsd, 2)} × 환율 ${fmtNumber(j.krw, 2)}원`;
+      `업비트 ${fmtNumber(j.upbitKrw, 0)}원 · ${j.binanceSource === 'yahoo' ? '야후 BTC-USD(바이낸스 연결 안 됨)' : '바이낸스'} $${fmtNumber(j.binanceUsd, 2)} × 환율 ${fmtNumber(j.krw, 2)}원`;
     // 세 가격의 기준 시각 (초). 서로 많이 다르면(2분 초과) 어떤 값이 오래됐는지 작게 알린다.
     const t = [['업비트', j.upbitTime], ['바이낸스', j.binanceTime], ['환율(야후)', j.krwTime]];
     const hm = (sec) => (sec ? coinTimeText(sec * 1000) : '시각 모름');
@@ -1967,14 +1985,15 @@ function lazyRenderTokens() {
       })
       .join('') +
     (closed ? '<div class="lazy-gold-note">선물 장이 닫혀 있어 차이가 평소보다 클 수 있습니다.</div>' : '') +
-    '<div class="lazy-gold-note">금 코인은 금 1온스에 연동된 코인(PAXG, XAUT)이며 선물 가격과 차이가 날 수 있습니다.</div>' +
+    '<div class="lazy-gold-note">금 코인은 금 1온스에 연동된 코인(XAUT)이며 선물 가격과 차이가 날 수 있습니다.</div>' +
+    (t.source === 'yahoo' ? '<div class="lazy-gold-note">바이낸스 연결 안 됨 — 야후 값입니다(24시간 등락 없음).</div>' : '') +
     (t.delayed ? '<div class="coin-delay">데이터 지연</div>' : '');
 }
 
 async function lazyGoldTokens() {
   try {
     const j = await coinFetch('/api/coin/gold-tokens');
-    lazy.gToken = { tokens: j.tokens, delayed: j.delayed };
+    lazy.gToken = { tokens: j.tokens, delayed: j.delayed, source: j.source };
   } catch (e) {
     lazy.gToken = { error: String(e.message || e) };
   }

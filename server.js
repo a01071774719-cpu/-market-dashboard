@@ -417,15 +417,29 @@ app.get('/api/index', async (req, res) => {
 // ---- 김치프리미엄: 업비트(KRW) vs 바이낸스(USD) BTC 가격차 ------------------
 // 프리미엄(%) = ((업비트원화 / 환율) / 바이낸스달러 - 1) * 100
 let kimchiLast = null; // 마지막으로 성공한 응답 { at, body }
+async function binanceBtcPrice() {
+  try {
+    return { data: await binanceGet('/api/v3/ticker/24hr?symbol=BTCUSDT&type=MINI'), source: 'binance' };
+  } catch (e) {
+    try {
+      const m = (await fetchYahooChart('BTC-USD', '1d', '1d')).chart.result[0].meta;
+      if (!(typeof m.regularMarketPrice === 'number' && m.regularMarketPrice > 0)) throw new Error('야후 현재가 없음');
+      return { data: { lastPrice: String(m.regularMarketPrice), closeTime: (m.regularMarketTime || 0) * 1000 }, source: 'yahoo' };
+    } catch (e2) {
+      throw e;
+    }
+  }
+}
 app.get('/api/kimchi', async (_req, res) => {
   try {
     // 바이낸스는 미국 서버에서 막히면(451) 대체 주소로 자동 재시도하는 공용 함수(binanceGet)를 쓴다.
     // 24hr(MINI) 응답에 closeTime(기준 시각)이 들어 있어 시각 비교에 쓴다.
-    const [upbitArr, binance, fxq] = await Promise.all([
+    const [upbitArr, binanceRes, fxq] = await Promise.all([
       fetchJson('https://api.upbit.com/v1/ticker?markets=KRW-BTC'),
-      binanceGet('/api/v3/ticker/24hr?symbol=BTCUSDT&type=MINI'),
+      binanceBtcPrice(),
       getUsdKrwQuote(),
     ]);
+    const binance = binanceRes.data;
     const krw = fxq.price;
     const upbitKrw = Array.isArray(upbitArr) ? upbitArr[0].trade_price : null;
     const binanceUsd = binance ? parseFloat(binance.lastPrice) : null;
@@ -449,6 +463,7 @@ app.get('/api/kimchi', async (_req, res) => {
       upbitUsdEquiv, // 업비트 환산가격(달러)
       krw, // 적용 환율
       upbitTime, binanceTime, krwTime, // 세 가격의 기준 시각(초)
+      binanceSource: binanceRes.source, // 'binance' | 'yahoo'(바이낸스가 막혀 야후 BTC-USD 로 대신)
       fetchedAt: Math.floor(Date.now() / 1000),
     };
     kimchiLast = { at: Date.now(), body };
@@ -1029,7 +1044,13 @@ async function coinGetJson(url, headers) {
       headers: { 'User-Agent': 'market-dashboard/1.0', Accept: 'application/json', ...(headers || {}) },
       signal: ctrl.signal,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      const ra = parseInt(res.headers.get('retry-after') || '', 10);
+      if (ra > 0) err.retryAfter = ra;
+      throw err;
+    }
     return await res.json();
   } finally {
     clearTimeout(t);
@@ -1042,6 +1063,8 @@ let binanceBaseIdx = 0;
 const binanceCooldown = new Map(); // base -> { until, status }
 function cooldownMs(e) {
   if (e.status === 451) return 30 * 60 * 1000;
+  if (e.status === 403) return 10 * 60 * 1000; // 접속 거부도 곧바로 되풀이하지 않는다(그 사이는 야후 대체)
+  if (!e.status) return 30 * 1000; // 시간 초과·연결 실패
   if (e.status === 418 || e.status === 429) return Math.max((e.retryAfter || 0) * 1000, e.status === 418 ? 30 * 60 * 1000 : 60 * 1000);
   return 0;
 }
@@ -1117,10 +1140,110 @@ async function loadBinanceKlines(symbol, interval, total) {
   return out.map((r) => [Math.floor(r[0] / 1000), +r[1], +r[2], +r[3], +r[4], +r[5], r[6]]);
 }
 
+// ---- 바이낸스가 막혔을 때의 야후 대체 -------------------------------------
+// 바이낸스를 먼저 시도하고, 실패하면 야후(<코인>-USD)로 같은 모양의 행을 만들어 준다. 값을 만들어 내지는 않는다.
+//  · 야후가 빈 날(null)은 건너뛴다. 비트코인 일봉은 비트코인 차트 자료(btcGet)로 빈 날을 메운다.
+//  · 야후 거래량은 바이낸스와 단위가 달라(달러 기준 합산) 쓰지 않는다 → 거래량 0.
+//  · 응답에는 source:'yahoo' 를 붙여 화면이 "야후 값"이라고 알리게 한다.
+const YF_COIN_IV = { '1d': '1d', '1w': '1wk', '1M': '1mo' };
+const yfCoinSymbol = (pair) => pair.replace(/USDT$/, '') + '-USD';
+function tagSource(rows, source, extra) {
+  Object.defineProperty(rows, 'source', { value: source, enumerable: false });
+  if (extra) for (const [k, v] of Object.entries(extra)) Object.defineProperty(rows, k, { value: v, enumerable: false });
+  return rows;
+}
+function yfCoinRows(json, interval) {
+  const r = json.chart.result[0];
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const out = [];
+  (r.timestamp || []).forEach((t, i) => {
+    const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+    if (![o, h, l, c].every((v) => typeof v === 'number' && isFinite(v))) return;
+    let start = t;
+    if (interval === '1d') start = Math.floor(t / 86400) * 86400;
+    let closeMs;
+    if (interval === '1d') closeMs = start * 1000 + 86400000 - 1;
+    else if (interval === '1w') {
+      const d = new Date(t * 1000);
+      start = Math.floor(t / 86400) * 86400 - ((d.getUTCDay() + 6) % 7) * 86400; // 그 주 월요일 0시(UTC)
+      closeMs = start * 1000 + 7 * 86400000 - 1;
+    } else {
+      const d = new Date(t * 1000);
+      start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000;
+      closeMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - 1;
+    }
+    out.push([start, o, h, l, c, 0, closeMs]);
+  });
+  // 같은 봉이 두 번 나오면(야후가 진행 중 봉을 두 줄로 줄 때) 마지막 것만 남긴다
+  const dedup = [];
+  for (const row of out) {
+    if (dedup.length && dedup[dedup.length - 1][0] === row[0]) dedup[dedup.length - 1] = row;
+    else dedup.push(row);
+  }
+  return dedup;
+}
+async function fillBtcDailyHoles(rows) {
+  let holes = 0;
+  try {
+    await btcGet();
+    const btc = JSON.parse(btcCache.json);
+    const have = new Set(rows.map((r) => new Date(r[0] * 1000).toISOString().slice(0, 10)));
+    const add = [];
+    const first = new Date(rows[0][0] * 1000).toISOString().slice(0, 10);
+    const lastClosed = utcDay(Date.now()); // 오늘(진행 중)은 제외
+    for (const b of btc) {
+      if (b[0] < first || b[0] >= lastClosed || have.has(b[0])) continue;
+      const st = Date.parse(b[0] + 'T00:00:00Z') / 1000;
+      add.push([st, b[1], b[2], b[3], b[4], 0, st * 1000 + 86400000 - 1]);
+    }
+    if (add.length) rows = rows.concat(add).sort((a, b) => a[0] - b[0]);
+  } catch (_) { /* 비트코인 차트 자료를 못 쓰면 빈 날은 그대로 둔다 */ }
+  for (let i = 1; i < rows.length; i++) if (rows[i][0] - rows[i - 1][0] > 86400) holes += Math.round((rows[i][0] - rows[i - 1][0]) / 86400) - 1;
+  return { rows, holes };
+}
+async function loadYahooKlines(symbol, interval, total) {
+  const iv = YF_COIN_IV[interval];
+  const nowSec = Math.floor(Date.now() / 1000);
+  const range = interval === '1d' ? { period1: nowSec - (total + 5) * 86400, period2: nowSec + 86400 } : 'max';
+  let rows = yfCoinRows(await fetchYahooChart(yfCoinSymbol(symbol), range, iv), interval);
+  if (!rows.length) throw new Error('야후에 자료 없음');
+  let holes = 0;
+  if (interval === '1d' && symbol === 'BTCUSDT') ({ rows, holes } = await fillBtcDailyHoles(rows));
+  else if (interval === '1d') for (let i = 1; i < rows.length; i++) if (rows[i][0] - rows[i - 1][0] > 86400) holes += Math.round((rows[i][0] - rows[i - 1][0]) / 86400) - 1;
+  if (rows.length > total) rows = rows.slice(-total);
+  return tagSource(rows, 'yahoo', { holes });
+}
+async function loadKlines(symbol, interval, total) {
+  try {
+    return tagSource(await loadBinanceKlines(symbol, interval, total), 'binance');
+  } catch (e) {
+    try {
+      const rows = await loadYahooKlines(symbol, interval, total);
+      coinLogFail(`야후 대체 ${symbol} ${interval}`, new Error('바이낸스 실패 → 야후 값 사용 중: ' + String(e.message || e).slice(0, 120)));
+      return rows;
+    } catch (e2) {
+      throw new Error(`바이낸스 실패(${String(e.message || e).slice(0, 160)}) + 야후 실패(${String((e2 && e2.message) || e2).slice(0, 80)})`);
+    }
+  }
+}
+async function loadLastBars(symbol, interval) {
+  try {
+    const rows = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=2`);
+    return tagSource(rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5], x[6]]), 'binance');
+  } catch (e) {
+    try {
+      const range = interval === '1d' ? '5d' : interval === '1w' ? '3mo' : '1y';
+      const rows = yfCoinRows(await fetchYahooChart(yfCoinSymbol(symbol), range, YF_COIN_IV[interval]), interval).slice(-2);
+      if (!rows.length) throw new Error('야후에 자료 없음');
+      return tagSource(rows, 'yahoo');
+    } catch (e2) {
+      throw new Error(`바이낸스 실패(${String(e.message || e).slice(0, 160)}) + 야후 실패(${String((e2 && e2.message) || e2).slice(0, 80)})`);
+    }
+  }
+}
+
 function getCoinKlines(symbol, interval) {
-  return coinCached(`k:${symbol}:${interval}`, COIN_TTL.daily, () =>
-    loadBinanceKlines(symbol, interval, COIN_INTERVALS[interval])
-  );
+  return coinCached(`k:${symbol}:${interval}`, COIN_TTL.daily, () => loadKlines(symbol, interval, COIN_INTERVALS[interval]));
 }
 
 // 응답에 붙이는 '몇 분 전 값' 정보 (delayed 일 때만 의미 있음)
@@ -1145,7 +1268,7 @@ app.get('/api/coin/klines', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     // 일봉이면 120일선 값도 서버에서 계산해 함께 준다. (차트가 따로 계산하지 않도록)
     const sma120 = interval === '1d' ? calcSma120Series(closedDailyRows(r.data, Date.now())) : undefined;
-    res.json({ available: true, symbol, interval, rows: r.data, sma120, fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
+    res.json({ available: true, symbol, interval, rows: r.data, sma120, source: r.data.source || 'binance', holes: r.data.holes || 0, fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1159,12 +1282,9 @@ app.get('/api/coin/last', async (req, res) => {
     return res.status(400).json({ available: false, error: '잘못된 요청' });
   }
   try {
-    const r = await coinCached(`last:${symbol}:${interval}`, COIN_TTL.price, async () => {
-      const rows = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=2`);
-      return rows.map((x) => [Math.floor(x[0] / 1000), +x[1], +x[2], +x[3], +x[4], +x[5], x[6]]);
-    });
+    const r = await coinCached(`last:${symbol}:${interval}`, COIN_TTL.price, () => loadLastBars(symbol, interval));
     res.set('Cache-Control', 'no-store');
-    res.json({ available: true, symbol, interval, rows: r.data, fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
+    res.json({ available: true, symbol, interval, rows: r.data, source: r.data.source || 'binance', fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1199,6 +1319,10 @@ function computeStrategySignal(rows, now) {
   const closed = closedDailyRows(rows, now);
   const n = closed.length;
   if (n < SMA_DAYS) throw new Error('일봉이 120개 미만');
+  // 최근 구간에 빠진 날이 있으면 120일선이 어긋나므로 계산하지 않는다(야후 대체 자료에서 생길 수 있음)
+  for (let i = Math.max(1, n - SMA_DAYS - 1); i < n; i++) {
+    if (closed[i][0] - closed[i - 1][0] !== 86400) throw new Error(`일봉에 빠진 날이 있어 신호를 계산하지 않음(${new Date(closed[i - 1][0] * 1000).toISOString().slice(0, 10)} 다음)`);
+  }
   const smaSeries = calcSma120Series(closed); // smaSeries[k] 는 closed[k + 119] 의 120일선
   const off = SMA_DAYS - 1;
   const aboveAt = (i) => closed[i][4] > smaSeries[i - off][1];
@@ -1242,10 +1366,10 @@ function computeStrategySignal(rows, now) {
 async function strategySignalHandler(_req, res) {
   try {
     // 마감 일봉 기준이라 하루(한국 09시 마감 직후까지) 캐시해도 안전하다.
-    const r = await coinCached('sig:BTCUSDT:1d', dailyCloseTtl, () => loadBinanceKlines('BTCUSDT', '1d', COIN_INTERVALS['1d']));
+    const r = await coinCached('sig:BTCUSDT:1d', dailyCloseTtl, () => loadKlines('BTCUSDT', '1d', COIN_INTERVALS['1d']));
     const sig = computeStrategySignal(r.data, Date.now());
     res.set('Cache-Control', 'no-store');
-    res.json({ available: true, ...sig, fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
+    res.json({ available: true, ...sig, source: r.data.source || 'binance', fetchedAt: r.at, delayed: r.delayed, ...staleInfo(r), error: r.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1254,10 +1378,28 @@ app.get('/api/strategy/btc-sma120', strategySignalHandler);
 app.get('/api/coin/signal', strategySignalHandler);
 
 // 금 연동 코인(24시간 거래되는 금): 바이낸스에 실제로 있는 쌍만 돌려준다. (전체 시세 캐시를 같이 씀)
-const GOLD_TOKEN_PAIRS = ['PAXGUSDT', 'XAUTUSDT'];
+const GOLD_TOKEN_PAIRS = ['XAUTUSDT']; // 거래량이 더 많은 쪽 하나만(2026-12-23 사용자 선택)
 app.get('/api/coin/gold-tokens', async (_req, res) => {
   try {
-    const tk = await coinCached('b:tickers', COIN_TTL.price, loadBinanceTickers);
+    let tk = null;
+    try {
+      tk = await coinCached('b:tickers', COIN_TTL.price, loadBinanceTickers);
+    } catch (e) {
+      // 바이낸스 시세가 없으면 야후(PAXG-USD, XAUT-USD) 현재가로 대신한다. 24시간 등락은 기준이 달라 비워 둔다.
+      const got = await coinCached('y:gold-tokens', COIN_TTL.price, async () => {
+        const out = [];
+        for (const p of GOLD_TOKEN_PAIRS) {
+          try {
+            const m = (await fetchYahooChart(yfCoinSymbol(p), '1d', '1d')).chart.result[0].meta;
+            if (typeof m.regularMarketPrice === 'number' && m.regularMarketPrice > 0) out.push({ symbol: p.replace('USDT', ''), pair: p, price: m.regularMarketPrice, ch24: null });
+          } catch (_) { /* 이 코인은 건너뜀 */ }
+        }
+        if (!out.length) throw e;
+        return out;
+      });
+      res.set('Cache-Control', 'no-store');
+      return res.json({ available: true, tokens: got.data, source: 'yahoo', fetchedAt: got.at, delayed: got.delayed, ...staleInfo(got), error: got.error });
+    }
     const tokens = GOLD_TOKEN_PAIRS.filter((p) => tk.data[p] && tk.data[p].last > 0).map((p) => ({
       symbol: p.replace('USDT', ''),
       pair: p,
@@ -1265,7 +1407,7 @@ app.get('/api/coin/gold-tokens', async (_req, res) => {
       ch24: tk.data[p].open > 0 ? (tk.data[p].last / tk.data[p].open - 1) * 100 : null,
     }));
     res.set('Cache-Control', 'no-store');
-    res.json({ available: true, tokens, fetchedAt: tk.at, delayed: tk.delayed, ...staleInfo(tk), error: tk.error });
+    res.json({ available: true, tokens, source: 'binance', fetchedAt: tk.at, delayed: tk.delayed, ...staleInfo(tk), error: tk.error });
   } catch (e) {
     coinErr(res, e);
   }
@@ -1350,8 +1492,15 @@ async function coinPool(items, n, fn) {
 // 마감된 최근 일봉으로 확정 값 계산: 종가, 전일 대비, 7일 전 대비
 async function getClosedDaily(symbol, now) {
   const r = await coinCached(`d9:${symbol}`, COIN_TTL.daily, async () => {
-    const rows = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=1d&limit=10`);
-    return rows.map((x) => [Math.floor(x[0] / 1000), +x[4], x[6]]);
+    try {
+      const rows = await binanceGet(`/api/v3/klines?symbol=${symbol}&interval=1d&limit=10`);
+      return rows.map((x) => [Math.floor(x[0] / 1000), +x[4], x[6]]);
+    } catch (e) {
+      // 바이낸스가 막히면 야후 일봉으로 대신(야후에 없는 코인이면 이 줄은 비게 된다)
+      const rows = yfCoinRows(await fetchYahooChart(yfCoinSymbol(symbol), '1mo', '1d'), '1d').slice(-10);
+      if (!rows.length) throw e;
+      return rows.map((x) => [x[0], x[4], x[6]]);
+    }
   });
   return { closed: r.data.filter((x) => x[2] < now), delayed: r.delayed };
 }
@@ -1389,7 +1538,8 @@ app.get('/api/coin/ranking', async (req, res) => {
       mk = { data: fb.data, at: fb.at, delayed: fb.delayed, error: cgError };
       rankSource = 'binance-volume';
     }
-    let delayed = mk.delayed || (tk ? tk.delayed : true); // 바이낸스를 못 받으면 지연으로 표시
+    const priceSource = tk ? 'binance' : 'coingecko'; // 바이낸스 시세를 못 받으면 코인게코 가격을 쓴다(화면에 표시)
+    let delayed = mk.delayed || (tk ? tk.delayed : false);
     const base = mk.data.slice(0, limit);
     let rows;
 
@@ -1401,7 +1551,7 @@ app.get('/api/coin/ranking', async (req, res) => {
         const ok = t && t.last > 0 && c.price > 0 && Math.abs(t.last / c.price - 1) < 0.15;
         return {
           rank: c.rank, symbol: c.symbol, name: c.name,
-          pair: ok ? pair : null,
+          pair: ok || !tk ? pair : null, // 바이낸스 시세가 없을 땐 차트(야후 대체)를 열 수 있게 둔다
           price: ok ? t.last : c.price,
           ch24: ok && t.open > 0 ? (t.last / t.open - 1) * 100 : c.ch24,
           ch7d: c.ch7d,
@@ -1411,7 +1561,7 @@ app.get('/api/coin/ranking', async (req, res) => {
       const list = await coinPool(base, 8, async (c) => {
         const pair = c.symbol + 'USDT';
         const t = tickers[pair];
-        if (!t || !(c.price > 0) || Math.abs(t.last / c.price - 1) >= 0.15) return null;
+        if (tk && (!t || !(c.price > 0) || Math.abs(t.last / c.price - 1) >= 0.15)) return null;
         return getConfirmedDaily(pair, now);
       });
       rows = base.map((c, i) => {
@@ -1433,7 +1583,7 @@ app.get('/api/coin/ranking', async (req, res) => {
     const confirmedKst = new Date(closeMs + 9 * 3600 * 1000).toISOString();
     res.set('Cache-Control', 'no-store');
     res.json({
-      available: true, mode, limit, rows, delayed, rankSource, cgError, ...staleInfo(mk),
+      available: true, mode, limit, rows, delayed, rankSource, priceSource, cgError, ...staleInfo(mk),
       asOf: now,
       confirmedDateKst: confirmedKst.slice(0, 10),
       error: mk.error,

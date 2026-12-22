@@ -1426,6 +1426,7 @@ function buildCoinPanel(sec) {
       <div class="coin-signal-asof" data-ref="sigAsof">마감된 일봉 기준 · BTC 종가 vs 120일 단순이동평균(SMA120)</div>
       <div class="coin-stats">
         <div><span>BTC 종가</span><b data-ref="sigClose">—</b></div>
+        <div><span>BTC 현재가</span><b data-ref="sigNow">—</b></div>
         <div><span>120일선</span><b data-ref="sigSma">—</b></div>
         <div><span>120일선 대비 이격률</span><b data-ref="sigGap">—</b></div>
         <div><span>현재 상태</span><b data-ref="sigStreak">—</b></div>
@@ -1512,6 +1513,19 @@ function buildCoinPanel(sec) {
   });
 }
 
+// 신호 카드의 현재가(진행 중인 오늘 캔들의 마지막 값). 신호 판단은 위의 종가 기준이다.
+async function coinLoadSigNow() {
+  const el = coin.refs.sigNow;
+  if (!el) return;
+  try {
+    const j = await coinFetch('/api/coin/last?symbol=BTCUSDT&interval=1d');
+    const row = j.rows[j.rows.length - 1];
+    el.textContent = coinFmtUsd(row[4]) + (j.source === 'yahoo' ? ' (야후)' : '');
+  } catch (e) {
+    el.textContent = '받지 못함';
+  }
+}
+
 // ---- ① 오늘 코인 한 줄 -----------------------------------------------------
 async function coinLoadSignal() {
   const r = coin.refs;
@@ -1524,6 +1538,7 @@ async function coinLoadSignal() {
     r.sigMain.textContent = hold ? '코인 보유' : '규칙상 현금 보유 — BTC가 120일선 아래';
     r.sigAsof.textContent = `${j.closeDateKst} 마감 기준 (한국시간 ${j.closeTimeKst} · ${coinFromYahoo(j) ? '야후 일봉(바이낸스 연결 안 됨)' : '바이낸스 일봉'} UTC ${j.candleDateUtc})`;
     r.sigClose.textContent = coinFmtUsd(j.close);
+    coinLoadSigNow();
     r.sigSma.textContent = coinFmtUsd(j.sma120);
     r.sigGap.innerHTML = coinPct(j.gapPct);
     r.sigStreak.textContent = `${j.above ? '위' : '아래'} ${j.streakDays}일째${j.streakCapped ? ' 이상' : ''}`;

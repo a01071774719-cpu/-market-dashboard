@@ -92,7 +92,7 @@ function draw(){
   for(let i=lineStart;i<=lineEnd;i++){const x=xOf(i),yy=y(D[i][4]);i===lineStart?ctx.moveTo(x,yy):ctx.lineTo(x,yy)}ctx.stroke()}
  if(candleMode){for(let i=Math.max(i0,cutIdx);i<=i1;i++)candle(i,D[i][4]>=D[i][1]?RED:BLUE)}
  MA.forEach(([n,col,wd,dash],k)=>{
-  ctx.strokeStyle=(n===5&&dark())?'#ddd':col;ctx.lineWidth=wd;ctx.setLineDash(dash);ctx.beginPath();let st=false;
+  ctx.strokeStyle=(n===5&&dark())?'#fff':col;ctx.lineWidth=wd;ctx.setLineDash(dash);ctx.beginPath();let st=false;
   for(let i=i0;i<=i1;i++){const v=D[i][5+k];if(v==null)continue;const x=xOf(i),yy=y(v);if(!st){ctx.moveTo(x,yy);st=true}else ctx.lineTo(x,yy)}
   ctx.stroke();ctx.setLineDash([]);
  });

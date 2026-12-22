@@ -779,29 +779,19 @@ function buildYieldCurvePanel(container) {
   panel.innerHTML = `
     <div class="card-head">
       <div>
-        <div class="card-name">미국 국채 수익률 곡선</div>
+        <div class="card-name">미국 장단기 금리차 (10년 − 2년)</div>
         <div class="card-sub" data-ref="ycDate">불러오는 중…</div>
       </div>
     </div>
     <div class="yield-curve-chart-wrap" data-ref="ycChartWrap">
-      <svg class="yield-curve-svg" viewBox="0 0 640 260" preserveAspectRatio="none" data-ref="ycSvg"></svg>
+      <svg class="yield-curve-svg" viewBox="0 0 640 260" preserveAspectRatio="xMidYMid meet" data-ref="ycSvg"></svg>
       <div class="yc-tooltip" data-ref="ycTooltip" hidden></div>
     </div>
     <div class="yield-curve-spread" data-ref="ycSpread"></div>
-    <div class="yield-curve-source">출처: 미국 재무부(Treasury.gov) 공식 일일 수익률 곡선</div>
-    <div class="card-hint">클릭하면 크게 보기 🔍</div>
+    <div class="yield-curve-source">출처: FRED T10Y2Y (미국 재무부 일일 수익률 기준) · 최근 2년</div>
   `;
   container.appendChild(panel);
   yieldCurve.refs = collectRefs(panel);
-
-  // 그래프 배경 클릭 → 확대 모달. 점/선 위 클릭은 툴팁용이라 모달을 열지 않는다.
-  yieldCurve.refs.ycChartWrap.addEventListener('click', (e) => {
-    if (e.target.closest('.yc-point, .yc-line')) return;
-    openYieldCurveModal();
-  });
-  attachYieldCurveTooltip(yieldCurve.refs.ycSvg, yieldCurve.refs.ycTooltip, yieldCurve.refs.ycChartWrap);
-
-  buildYieldCurveModal();
   updateYieldCurve();
 }
 
@@ -939,35 +929,62 @@ async function updateYieldCurve() {
   const refs = yieldCurve.refs;
   if (!refs.ycSvg) return;
   try {
-    const res = await fetch('/api/treasury-yield-curve');
+    const res = await fetch('/api/t10y2y');
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-
-    const svgMarkup = buildYieldCurveSvg(data.maturities, data.latest.curve);
-    const dateText = `기준일 ${data.latest.date} (전 영업일 종가)`;
-    let spreadHtml;
-    if (data.spread10y2y != null) {
-      const inverted = data.spread10y2y < 0;
-      const sign = data.spread10y2y >= 0 ? '+' : '';
-      spreadHtml =
-        `10년물-2년물 스프레드: <strong class="${inverted ? 'yc-spread-inverted' : ''}">${sign}${data.spread10y2y.toFixed(2)}%p</strong>` +
-        (inverted ? ' (장단기 금리 역전)' : '');
-    } else {
-      spreadHtml = '스프레드 계산 불가';
+    const rows = data.rows;
+    if (!rows || rows.length < 2) throw new Error('데이터 없음');
+    const W = 640, H = 260, L = 40, R = 8, T = 10, B = 24;
+    const vals = rows.map((r) => r[1]);
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+    const pad = (hi - lo) * 0.08 || 0.1; lo -= pad; hi += pad;
+    const x = (i) => L + ((W - L - R) * i) / (rows.length - 1);
+    const y = (v) => T + ((H - T - B) * (hi - v)) / (hi - lo);
+    const pts = rows.map((r, i) => `${x(i).toFixed(1)},${y(r[1]).toFixed(1)}`).join(' ');
+    // 눈금: 0.5%p 간격
+    let grid = '';
+    for (let v = Math.ceil(lo * 2) / 2; v <= hi; v += 0.5) {
+      const yy = y(v).toFixed(1);
+      grid += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="${Math.abs(v) < 1e-9 ? '#888' : '#8884'}" stroke-width="${Math.abs(v) < 1e-9 ? 1.2 : 0.6}" ${Math.abs(v) < 1e-9 ? 'stroke-dasharray="4 3"' : ''}/>` +
+        `<text x="${L - 4}" y="${(+yy + 3).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity="0.7">${v.toFixed(1)}</text>`;
     }
-
-    // 작은 카드 뷰
-    refs.ycSvg.innerHTML = svgMarkup;
-    refs.ycDate.textContent = dateText;
-    refs.ycSpread.innerHTML = spreadHtml;
-
-    // 확대 모달 (열려있지 않아도 동기화해 둔다 — 다음에 열 때 최신 데이터가 바로 보이도록)
-    const mRefs = yieldCurve.modalRefs;
-    if (mRefs.ycModalSvg) {
-      mRefs.ycModalSvg.innerHTML = svgMarkup;
-      mRefs.ycModalDate.textContent = dateText;
-      mRefs.ycModalSpread.innerHTML = spreadHtml;
+    // 날짜 눈금: 6개월 간격(달이 바뀌는 첫 거래일 중 1·7월)
+    let xl = '';
+    rows.forEach((r, i) => {
+      const m = r[0].slice(5, 7), prev = i ? rows[i - 1][0].slice(5, 7) : '';
+      if ((m === '01' || m === '07') && m !== prev) xl += `<text x="${x(i).toFixed(1)}" y="${H - 6}" font-size="10" text-anchor="middle" fill="currentColor" opacity="0.7">${r[0].slice(0, 7)}</text>`;
+    });
+    // 0 아래(역전) 구간을 붉게 칠한다
+    const y0 = y(0).toFixed(1);
+    const area = `M${x(0).toFixed(1)},${y0} ` + rows.map((r, i) => `L${x(i).toFixed(1)},${y(Math.min(r[1], 0)).toFixed(1)}`).join(' ') + ` L${x(rows.length - 1).toFixed(1)},${y0} Z`;
+    refs.ycSvg.innerHTML = grid + `<path d="${area}" fill="#f6465c" opacity="0.18"/>` +
+      `<polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-linejoin="round"/>` + xl +
+      `<line data-ref="ycCross" x1="0" x2="0" y1="${T}" y2="${H - B}" stroke="#888" stroke-width="0.8" visibility="hidden"/>`;
+    const last = rows[rows.length - 1];
+    refs.ycDate.textContent = `기준일 ${last[0]}${data.tailError ? ' · 최근 일부 갱신 못 함' : ''}`;
+    const inverted = last[1] < 0;
+    refs.ycSpread.innerHTML =
+      `10년물−2년물: <strong class="${inverted ? 'yc-spread-inverted' : ''}">${last[1] >= 0 ? '+' : ''}${last[1].toFixed(2)}%p</strong>` +
+      (inverted ? ' (장단기 금리 역전)' : '');
+    // 터치/마우스로 날짜별 값 보기
+    const wrap = refs.ycChartWrap, tip = refs.ycTooltip, cross = refs.ycSvg.querySelector('[data-ref="ycCross"]');
+    const show = (ev) => {
+      const rect = refs.ycSvg.getBoundingClientRect();
+      const px = ((ev.clientX - rect.left) / rect.width) * W;
+      const i = Math.max(0, Math.min(rows.length - 1, Math.round(((px - L) / (W - L - R)) * (rows.length - 1))));
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible');
+      tip.hidden = false;
+      tip.textContent = `${rows[i][0]}  ${rows[i][1] >= 0 ? '+' : ''}${rows[i][1].toFixed(2)}%p`;
+      tip.style.left = Math.min(Math.max(ev.clientX - wrap.getBoundingClientRect().left, 60), wrap.clientWidth - 60) + 'px';
+      tip.style.top = '4px';
+    };
+    if (!wrap._t10) {
+      wrap._t10 = true;
+      wrap.addEventListener('pointermove', (ev) => wrap._show && wrap._show(ev));
+      wrap.addEventListener('pointerdown', (ev) => wrap._show && wrap._show(ev));
+      wrap.addEventListener('pointerleave', () => { tip.hidden = true; const c = refs.ycSvg.querySelector('[data-ref="ycCross"]'); if (c) c.setAttribute('visibility', 'hidden'); });
     }
+    wrap._show = show;
   } catch (e) {
     refs.ycDate.textContent = `조회 실패: ${String((e && e.message) || e).slice(0, 60)}`;
   }

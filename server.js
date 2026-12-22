@@ -272,6 +272,48 @@ app.get('/api/treasury-yield-curve', async (_req, res) => {
   }
 });
 
+
+// GET /api/t10y2y — 미국 장단기 금리차(10년−2년, FRED T10Y2Y 와 같은 값). 최근 약 2년.
+//  · 과거는 저장소 파일(data/t10y2y-base.json: 드라이브 T10Y2Y.csv, FRED 자료)
+//  · 그 이후 날짜는 이미 쓰는 재무부 일일 수익률(10년−2년)로 이어 붙인다. FRED 도 재무부 값으로 같은 계산을 한다.
+//  · 겹치는 날짜는 두 값을 비교해 차이(overlapMaxDiff)를 알려 준다.
+let t10y2yBase = null;
+app.get('/api/t10y2y', async (_req, res) => {
+  try {
+    if (!t10y2yBase) t10y2yBase = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 't10y2y-base.json'), 'utf8'));
+    const base = t10y2yBase;
+    const baseMap = new Map(base.map((r) => [r[0], r[1]]));
+    let tail = [], tailError = null, overlapMaxDiff = null, overlapN = 0;
+    try {
+      const rows = await getYieldCurveRows();
+      for (const r of rows) {
+        const a = r.values['10y'], b = r.values['2y'];
+        if (a == null || b == null) continue;
+        const d = new Date(r.date).toISOString().slice(0, 10);
+        const v = Math.round((a - b) * 100) / 100;
+        if (baseMap.has(d)) {
+          overlapN++;
+          overlapMaxDiff = Math.max(overlapMaxDiff || 0, Math.abs(baseMap.get(d) - v));
+        } else if (d > base[base.length - 1][0]) tail.push([d, v]);
+      }
+      tail.sort((x, y) => (x[0] < y[0] ? -1 : 1));
+    } catch (e) {
+      tailError = String((e && e.message) || e);
+    }
+    const all = base.concat(tail);
+    const lastD = all[all.length - 1][0];
+    const cut = new Date(Date.parse(lastD + 'T00:00:00Z') - 2 * 365 * 86400e3).toISOString().slice(0, 10);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      rows: all.filter((r) => r[0] >= cut), lastDate: lastD, last: all[all.length - 1][1],
+      tailCount: tail.length, tailError, overlapN, overlapMaxDiff,
+      source: 'FRED T10Y2Y(드라이브 자료) + 재무부 일일 수익률',
+    });
+  } catch (e) {
+    res.status(502).json({ error: String((e && e.message) || e) });
+  }
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // ---- 공통 JSON fetch 헬퍼 --------------------------------------------------

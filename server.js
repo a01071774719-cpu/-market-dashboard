@@ -29,9 +29,14 @@ const HOSTS = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
 async function fetchYahooChart(symbol, range, interval) {
   let lastErr;
   for (const host of HOSTS) {
+    // range 가 {period1,period2}(초) 객체면 기간을 직접 지정한다(range=max 는 일봉이 아니라 월봉으로 줄여 주기 때문).
+    const rangeQs =
+      range && typeof range === 'object'
+        ? `period1=${range.period1}&period2=${range.period2}`
+        : `range=${encodeURIComponent(range)}`;
     const url =
       `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}` +
-      `?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}` +
+      `?${rangeQs}&interval=${encodeURIComponent(interval)}` +
       `&includePrePost=true`;
     try {
       const res = await fetch(url, { headers: YH_HEADERS });
@@ -1621,6 +1626,210 @@ app.get('/api/spx-live', async (_req, res) => {
   if (!c || Date.now() - c.at >= c.ttl) {
     if (!spxLivePending) spxLivePending = spxLiveRefresh().finally(() => { spxLivePending = null; });
     c = await spxLivePending;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.status(c.status).json(c.body);
+});
+
+// ---------------------------------------------------------------------------
+// 비트코인 차트: 과거 자료는 저장소 정적 파일(data/btc-base.json, 야후 BTC-USD 일봉 2014-09-17~),
+// 그 이후는 접속 때 야후에서 이어받아 합친다(메모리 캐시). 일봉은 UTC 기준(한국시간 오전 9시 마감).
+// 확정 봉만 넣는다: 해당 UTC일이 끝난 뒤 한국시간 9시 10분(= 다음날 00:10 UTC)이 지나야 붙는다.
+// 야후에서 못 받으면 드라이브 BTC_ohlc.csv(링크 공유가 켜져 있을 때만 서버가 읽을 수 있음)로 대신 이어 붙인다.
+// 행 형식은 S&P 와 같다: [날짜,시가,고가,저가,종가,5일선,20일선,60일선,120일선,240일선]
+// ---------------------------------------------------------------------------
+const BTC_BASE_FILE = path.join(__dirname, 'data', 'btc-base.json');
+const BTC_CSV_URL = process.env.BTC_CSV_URL || 'https://drive.google.com/uc?export=download&id=1DpBB3_mxpjHa7o4zu6vSSnEmFEWldKzq';
+const BTC_TTL_MS = 30 * 60 * 1000;
+const BTC_CONFIRM_DELAY_MS = 86400000 + 10 * 60 * 1000; // UTC일 시작 + 24시간 10분
+let btcBase = null;
+let btcCache = null; // { at, tail, json, gz, lastDate, tailError, csvError, source }
+let btcPending = null;
+
+function btcLoadBase() {
+  if (!btcBase) btcBase = JSON.parse(fs.readFileSync(BTC_BASE_FILE, 'utf8'));
+  return btcBase;
+}
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+// 야후 BTC-USD 일봉 → 확정 행만. 값이 비어 있는 날(야후가 가끔 비워 둠)은 건너뛰고 만들어 넣지 않는다.
+function btcParseYahoo(json, afterDate, nowMs) {
+  const r = json.chart.result[0];
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const rows = [];
+  for (let i = 0; i < (r.timestamp || []).length; i++) {
+    const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+    if (![o, h, l, c].every((v) => typeof v === 'number' && isFinite(v) && v > 0)) continue;
+    const date = utcDay(r.timestamp[i] * 1000);
+    if (date <= afterDate) continue;
+    if (nowMs < Date.parse(date + 'T00:00:00Z') + BTC_CONFIRM_DELAY_MS) continue; // 아직 확정 전
+    rows.push([date, r2(o), r2(h), r2(l), r2(c)]);
+  }
+  rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  return rows.filter((row, i) => i === 0 || row[0] !== rows[i - 1][0]);
+}
+
+// 드라이브 CSV(Date,Open,High,Low,Close) → 확정 행만. 한국시간 9시 10분 전의 마지막 줄(장중 값)은 넣지 않는다.
+function btcParseCsv(text, afterDate, nowMs) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+  if (!lines.length || !/^date,open,high,low,close/i.test(lines[0])) throw new Error('CSV 형식이 아님(링크 공유가 꺼져 있으면 로그인 화면이 옴)');
+  const rows = [];
+  for (const ln of lines.slice(1)) {
+    const [date, o, h, l, c] = ln.split(',');
+    const v = [o, h, l, c].map(Number);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !v.every((x) => isFinite(x) && x > 0)) continue;
+    if (date <= afterDate) continue;
+    if (nowMs < Date.parse(date + 'T00:00:00Z') + BTC_CONFIRM_DELAY_MS) continue;
+    rows.push([date, r2(v[0]), r2(v[1]), r2(v[2]), r2(v[3])]);
+  }
+  rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  return rows.filter((row, i) => i === 0 || row[0] !== rows[i - 1][0]);
+}
+
+async function btcRefresh() {
+  const base = btcLoadBase();
+  const baseLast = base[base.length - 1][0];
+  const nowMs = Date.now();
+  let tail = [];
+  let tailError = null;
+  let csvError = null;
+  let source = 'yahoo';
+  try {
+    const p1 = Math.floor(Date.parse(baseLast + 'T00:00:00Z') / 1000) - 2 * 86400;
+    tail = btcParseYahoo(await fetchYahooChart('BTC-USD', { period1: p1, period2: Math.floor(nowMs / 1000) + 86400 }, '1d'), baseLast, nowMs);
+  } catch (e) {
+    tailError = String((e && e.message) || e);
+    console.error('[btc] 야후 이어받기 실패:', tailError);
+  }
+  // 야후가 실패했거나, 어제(UTC) 확정 봉이 야후에 비어 있으면 드라이브 CSV 로 빠진 줄을 채운다.
+  const expected = utcDay(nowMs - BTC_CONFIRM_DELAY_MS);
+  const lastNow = tail.length ? tail[tail.length - 1][0] : baseLast;
+  const hasHole = tail.length ? tail.some((r, i) => i && Date.parse(r[0]) - Date.parse(tail[i - 1][0]) > 86400000) || Date.parse(tail[0][0]) - Date.parse(baseLast) > 86400000 : lastNow < expected;
+  if (tailError || hasHole || lastNow < expected) {
+    try {
+      const res = await fetch(BTC_CSV_URL, { redirect: 'follow', signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error('CSV HTTP ' + res.status);
+      const csvRows = btcParseCsv(await res.text(), baseLast, nowMs);
+      const have = new Set(tail.map((r) => r[0]));
+      const extra = csvRows.filter((r) => !have.has(r[0]));
+      if (extra.length) {
+        tail = tail.concat(extra).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+        source = tailError ? 'csv' : 'yahoo+csv';
+      }
+    } catch (e) {
+      csvError = String((e && e.message) || e);
+      console.error('[btc] CSV 대체 이어받기 실패:', csvError);
+    }
+  }
+  if (tailError && !tail.length && btcCache) tail = btcCache.tail; // 둘 다 못 받았으면 이전에 받은 값을 유지
+  const rows = sp500WithMa(base.concat(tail), 0);
+  const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
+  const failed = !!tailError && source === 'yahoo';
+  btcCache = {
+    at: failed ? nowMs - BTC_TTL_MS + 2 * 60 * 1000 : nowMs, // 실패하면 2분 뒤 다시 시도
+    tail,
+    json,
+    gz: zlib.gzipSync(json),
+    lastDate: rows[rows.length - 1][0],
+    tailError,
+    csvError,
+    source,
+  };
+  return btcCache;
+}
+
+async function btcGet() {
+  const now = Date.now();
+  if (btcCache) {
+    const fresh = now - btcCache.at < BTC_TTL_MS;
+    // 어제(UTC) 봉이 확정될 시각(00:10 UTC)이 지났는데 아직 안 붙었으면, 2분 간격으로 다시 시도한다.
+    const expected = utcDay(now - BTC_CONFIRM_DELAY_MS);
+    const behind = btcCache.lastDate < expected && now - btcCache.at > 2 * 60 * 1000;
+    if (fresh && !behind) return btcCache;
+  }
+  if (!btcPending) btcPending = btcRefresh().finally(() => { btcPending = null; });
+  return btcPending;
+}
+
+app.get('/btc/data.json', async (req, res) => {
+  try {
+    const c = await btcGet();
+    res.set('Content-Type', 'application/json; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    res.set('X-BTC-Last-Date', c.lastDate);
+    res.set('X-BTC-Source', c.source);
+    if (c.tailError) res.set('X-BTC-Tail-Error', encodeURIComponent(c.tailError));
+    if (c.csvError) res.set('X-BTC-Csv-Error', encodeURIComponent(c.csvError));
+    if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      res.set('Content-Encoding', 'gzip');
+      res.set('Vary', 'Accept-Encoding');
+      return res.send(c.gz);
+    }
+    res.send(c.json);
+  } catch (e) {
+    res.status(500).json({ error: String((e && e.message) || e) });
+  }
+});
+
+// 오늘(진행 중, UTC) 봉 — 화면에서만 덮어 그리고 저장하지 않는다. 야후 시세는 약 15분 지연일 수 있다. 1~2분 캐시.
+const BTC_LIVE_TTL_MS = 90 * 1000;
+const BTC_LIVE_ERR_TTL_MS = 30 * 1000;
+const BTC_STALE_MS = 30 * 60 * 1000; // 시세 시각이 30분 넘게 멈춰 있으면 "실패"로 본다(비트코인은 쉬지 않는다)
+let btcLiveCache = null;
+let btcLivePending = null;
+
+function btcLiveParse(json, nowMs) {
+  const r = json.chart.result[0];
+  const m = r.meta || {};
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const ts = r.timestamp || [];
+  let i = ts.length - 1;
+  while (i >= 0 && ![q.open[i], q.high[i], q.low[i]].every((v) => typeof v === 'number' && isFinite(v))) i--;
+  if (i < 0) throw Object.assign(new Error('오늘 봉 없음'), { reason: 'no-bar' });
+  const date = utcDay(ts[i] * 1000);
+  const price = typeof m.regularMarketPrice === 'number' ? m.regularMarketPrice : q.close[i];
+  if (typeof price !== 'number' || !isFinite(price)) throw Object.assign(new Error('현재가 없음'), { reason: 'no-price' });
+  const marketTime = (m.regularMarketTime || ts[i]) * 1000;
+  if (date !== utcDay(nowMs)) throw Object.assign(new Error('야후의 마지막 봉이 오늘(UTC)이 아님: ' + date), { reason: 'stale' });
+  if (nowMs - marketTime > BTC_STALE_MS) throw Object.assign(new Error('시세 시각이 멈춰 있음'), { reason: 'stale' });
+  return {
+    state: 'open',
+    date,
+    open: r2(q.open[i]),
+    high: r2(Math.max(q.high[i], price)),
+    low: r2(Math.min(q.low[i], price)),
+    price: r2(price),
+    marketTime: Math.floor(marketTime / 1000),
+    fetchedAt: Math.floor(nowMs / 1000),
+    delaySec: Math.max(0, Math.round((nowMs - marketTime) / 1000)),
+  };
+}
+
+async function btcLiveRefresh() {
+  const nowMs = Date.now();
+  try {
+    const body = btcLiveParse(await fetchYahooChart('BTC-USD', '5d', '1d'), nowMs);
+    btcLiveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body };
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    const m = /Yahoo HTTP (\d+)/.exec(msg);
+    const upstreamStatus = m ? Number(m[1]) : null;
+    console.error('[btc-live] 실패:', msg);
+    btcLiveCache = {
+      at: nowMs,
+      ttl: BTC_LIVE_ERR_TTL_MS,
+      status: 502,
+      body: { error: msg, upstreamStatus, reason: (e && e.reason) || (upstreamStatus ? 'http' : 'network'), fetchedAt: Math.floor(nowMs / 1000) },
+    };
+  }
+  return btcLiveCache;
+}
+
+app.get('/api/btc-live', async (_req, res) => {
+  let c = btcLiveCache;
+  if (!c || Date.now() - c.at >= c.ttl) {
+    if (!btcLivePending) btcLivePending = btcLiveRefresh().finally(() => { btcLivePending = null; });
+    c = await btcLivePending;
   }
   res.set('Cache-Control', 'no-store');
   res.status(c.status).json(c.body);

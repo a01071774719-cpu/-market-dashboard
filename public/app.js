@@ -2540,6 +2540,7 @@ const ALLOC_US = allocMake({
 // 아래 목록에 한 줄만 추가하면 하위 탭이 생긴다. 하위 탭을 처음 열 때 iframe 주소를 넣는다(용량 큰 자료를 미리 받지 않으려고).
 const CHART_SUBS = [
   { id: 'sp500', label: 'S&P 500', title: 'S&P 500 과거 차트 (1927~)', src: '/sp500/index.html' }, // 자료는 /sp500/data.json
+  { id: 'btc', label: '비트코인', title: '비트코인 차트 (2014~)', src: '/btc/index.html' }, // 자료는 /btc/data.json (야후 BTC-USD, UTC 일봉)
 ];
 const chartsUi = { sub: CHART_SUBS[0].id, bar: null, frames: {} };
 function buildChartsPanel(sec) {

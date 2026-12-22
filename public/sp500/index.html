@@ -115,7 +115,6 @@ function info(){
  const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],chg=(d[4]/p-1)*100,col=chg>=0?RED:BLUE;
  let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · (1962년 이전: 종가만)')+'<br>';
  s+=`5일 ${fmt(d[5])} · <span style="color:${RED}">20일 ${fmt(d[6])}</span> · <span style="color:#1a9a30">60일 ${fmt(d[7])}</span> · <span style="color:${BLUE}">120일 ${fmt(d[8])}</span> · <span style="color:#ff69b4">240일 ${fmt(d[9])}</span>`;
- if(showBox&&sel>=0)for(const n of [20,60]){const a=sel-n;if(a>=0){const up=D[sel][4]>D[a][4];s+=`<br>${n}일 박스: 나가는 ${D[a][0].slice(2)} ${fmt(D[a][4])} → 들어오는 ${fmt(D[sel][4])} = <b>${up?'상승':'하락'}</b>`}}
  document.getElementById('info').innerHTML=s;
 }
 const ptrs=new Map();let drag=null,pinch=null;

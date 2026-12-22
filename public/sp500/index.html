@@ -19,6 +19,7 @@ button.on{background:#ff9800;border-color:#ff9800;color:#000}
 #wrap{flex:1;min-height:0;position:relative}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #live{font-size:12px;margin-top:2px;min-height:0}#live.on{color:#e8590c}#live.fail{color:var(--mut)}
+body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #info{font-size:11.5px;line-height:1.4}body.fs #bar{padding:2px 10px;gap:4px}body.fs button{font-size:11px;padding:3px 7px}body.fs #live{margin-top:0}
 #foot{font-size:11px;color:var(--mut);padding:3px 10px 6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -28,7 +29,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
  <div id="top"><h1>S&amp;P 500 일봉 · 전체 기간</h1><div id="info">불러오는 중…</div><div id="live"></div></div>
  <div id="bar">
   <button data-go="1929-01-01">1929</button><button data-go="1962-01-01">1962</button><button data-go="1968-01-01">1968</button><button data-go="1973-01-01">1973</button><button data-go="1987-01-01">1987</button><button data-go="2000-01-01">2000</button><button data-go="2008-01-01">2008</button><button data-go="2020-01-01">2020</button><button id="all">전체</button><button id="recent">최근</button>
-  <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="log">로그</button>
+  <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="log">로그</button><button id="fs">전체화면</button>
  </div>
  <div id="wrap"><canvas id="c"></canvas></div>
  <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 1962년 이전은 종가만 있어 선으로 표시 · 1982년 이전 시가는 전일 종가로 채운 값</div>
@@ -140,6 +141,18 @@ $('all').onclick=()=>{bw=plotW()/D.length;first=0;draw()};
 $('recent').onclick=()=>{bw=Math.max(2.4,plotW()/150);first=D.length-nvis()+2;draw()};
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const k=D.findIndex(r=>r[0]>=b.dataset.go);if(k>=0){if(bw<1.5)bw=Math.max(2.4,plotW()/150);first=k-2;draw()}});
 addEventListener('resize',resize);
+// 전체화면(안드로이드 크롬은 가로로 자동 전환). 지원 안 하는 폰에서는 버튼을 숨긴다.
+(function(){const b=document.getElementById('fs'),de=document.documentElement;
+ if(!de.requestFullscreen){b.style.display='none';return}
+ b.onclick=async()=>{if(document.fullscreenElement){document.exitFullscreen();return}
+  try{await de.requestFullscreen()}catch(e){return}
+  try{await screen.orientation.lock('landscape')}catch(e){}};
+ document.addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;
+  document.body.classList.toggle('fs',on);b.textContent=on?'전체화면 닫기':'전체화면';
+  if(!on){try{screen.orientation.unlock()}catch(e){}}
+  setTimeout(resize,150)});
+})();
+
 fetch('data.json').then(r=>r.json()).then(j=>{D=j;Dc=j;cutIdx=D.findIndex(r=>r[0]>=CUT);sel=D.length-1;resize();$('recent').click();liveTick()})
  .catch(()=>{$('info').textContent='자료를 불러오지 못했습니다'});
 

@@ -478,6 +478,38 @@ app.get('/api/kimchi', async (_req, res) => {
   }
 });
 
+// (임시 진단) 국내 금 시세 후보 주소가 서버에서 열리는지만 확인한다. 값 확인 후 삭제 예정.
+app.get('/api/_probe-gold', async (_req, res) => {
+  const urls = [
+    'https://m.stock.naver.com/front-api/marketIndex/prices?category=metals&reutersCode=M04020000&page=1&pageSize=3',
+    'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=metals&reutersCode=M04020000',
+    'https://api.stock.naver.com/marketindex/metals/M04020000',
+    'https://api.stock.naver.com/marketindex/metals/M04020000/prices?page=1&pageSize=3',
+    'https://api.stock.naver.com/marketindex/metals',
+    'https://finance.naver.com/marketindex/goldDetail.naver',
+    'https://finance.naver.com/marketindex/',
+    'https://query1.finance.yahoo.com/v8/finance/chart/411060.KS?range=5d&interval=1d',
+  ];
+  const out = await Promise.all(urls.map(async (u) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const r = await fetch(u, { headers: { ...YH_HEADERS, Referer: 'https://m.stock.naver.com/' }, signal: ctrl.signal });
+      const buf = Buffer.from(await r.arrayBuffer());
+      let txt = buf.toString('utf8');
+      if (u.includes('finance.naver.com')) {
+        const i = txt.indexOf('금');
+        txt = (/\d{2,3},\d{3}\.\d{2}/.exec(txt) || ['숫자없음'])[0] + ' | len=' + buf.length;
+      }
+      return { u: u.replace(/^https:\/\//, ''), status: r.status, ct: r.headers.get('content-type'), head: txt.slice(0, 500) };
+    } catch (e) {
+      return { u: u.replace(/^https:\/\//, ''), error: String((e && e.message) || e) };
+    } finally { clearTimeout(t); }
+  }));
+  res.set('Cache-Control', 'no-store');
+  res.json(out);
+});
+
 // ---- 금치프리미엄: 국제 금(GC=F) vs 국내 금(네이버=신한은행 고시) -----------
 // 금치프리미엄(%) = (국내금_g당원화 / 국제금_g당원화환산 - 1) * 100
 const TROY_OZ_G = 31.1034768;

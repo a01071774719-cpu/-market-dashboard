@@ -95,6 +95,7 @@ const SECTIONS = [
     id: 'coin',
     title: '코인',
     tabLabel: '코인',
+    group: 'coin', groupLabel: '코인', subLabel: '코인', // 탭 줄에는 '코인' 하나만 보이고 안에서 하위 탭으로 나뉜다
     custom: 'coin', // 오늘 코인 한 줄 + BTC 차트 + 랭킹 표 전용 레이아웃
     items: [],
   },
@@ -102,6 +103,7 @@ const SECTIONS = [
     id: 'lazy',
     title: '게으른 전략',
     tabLabel: '게으른 전략',
+    group: 'coin', groupLabel: '코인', subLabel: '게으른 전략',
     custom: 'lazy', // 오늘 할 일 / 목표 구성 / 120일선 거리 / 신호 이력 / 작은 차트
     items: [],
   },
@@ -109,6 +111,7 @@ const SECTIONS = [
     id: 'alloc',
     title: '자산배분 · ISA·연금저축 (원화)',
     tabLabel: '배분 원화',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '원화',
     custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
     items: [],
   },
@@ -116,6 +119,7 @@ const SECTIONS = [
     id: 'allocus',
     title: '자산배분 · 달러 직접투자 (미국 ETF)',
     tabLabel: '배분 달러',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '달러',
     custom: 'allocus', // 같은 계산기, 미국 상장 ETF를 달러로 직접 사는 구성
     items: [],
   },
@@ -258,20 +262,54 @@ function renderFigures(rows) {
 function buildTabBar() {
   const bar = document.getElementById('tabbar');
   bar.innerHTML = '';
+  const seen = new Set();
   for (const section of SECTIONS) {
+    // 같은 그룹(코인·게으른 전략 / 배분 원화·달러)은 맨 앞 섹션 하나만 탭 줄에 올린다.
+    if (section.group) {
+      if (seen.has(section.group)) continue;
+      seen.add(section.group);
+    }
     const btn = document.createElement('button');
     btn.dataset.tab = section.id;
-    btn.textContent = section.tabLabel || section.title;
-    btn.className = section.id === state.tab ? 'active' : '';
+    btn.textContent = section.group ? section.groupLabel : section.tabLabel || section.title;
+    btn.className = tabGroupOf(section.id) === tabGroupOf(state.tab) ? 'active' : '';
     bar.appendChild(btn);
+  }
+}
+// 탭이 속한 묶음 이름(없으면 자기 id)
+function tabGroupOf(id) {
+  const s = SECTIONS.find((x) => x.id === id);
+  return s && s.group ? s.group : id;
+}
+// 묶음 안 섹션 맨 위에 하위 탭 줄을 붙인다.
+function buildGroupSubbars() {
+  for (const section of SECTIONS) {
+    if (!section.group) continue;
+    const sec = document.querySelector(`.market-section[data-section="${section.id}"]`);
+    if (!sec) continue;
+    const bar = document.createElement('div');
+    bar.className = 'charts-subbar group-subbar';
+    for (const m of SECTIONS.filter((x) => x.group === section.group)) {
+      const b = document.createElement('button');
+      b.dataset.sub = m.id;
+      b.textContent = m.subLabel || m.tabLabel;
+      b.className = m.id === section.id ? 'active' : '';
+      b.addEventListener('click', () => showTab(m.id));
+      bar.appendChild(b);
+    }
+    sec.insertBefore(bar, sec.firstChild);
   }
 }
 
 // 활성 탭의 섹션만 보이게 한다. (폴링은 전체 카드가 계속 갱신됨)
 function showTab(tabId) {
   state.tab = tabId;
+  (state.lastSub = state.lastSub || {})[tabGroupOf(tabId)] = tabId;
   document.querySelectorAll('#tabbar button').forEach((b) =>
-    b.classList.toggle('active', b.dataset.tab === tabId)
+    b.classList.toggle('active', tabGroupOf(b.dataset.tab) === tabGroupOf(tabId))
+  );
+  document.querySelectorAll('.group-subbar button').forEach((b) =>
+    b.classList.toggle('active', b.dataset.sub === tabId)
   );
   document.querySelectorAll('.market-section').forEach((sec) => {
     sec.hidden = sec.dataset.section !== tabId;
@@ -1308,7 +1346,9 @@ function bindControls() {
   document.getElementById('tabbar').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-tab]');
     if (!btn) return;
-    showTab(btn.dataset.tab);
+    // 묶음 탭은 마지막에 보던 하위 탭으로 들어간다
+    const g = tabGroupOf(btn.dataset.tab);
+    showTab(g !== btn.dataset.tab || SECTIONS.find((x) => x.id === btn.dataset.tab).group ? (state.lastSub && state.lastSub[g]) || btn.dataset.tab : btn.dataset.tab);
   });
 
   // 시세/뉴스 보기 전환
@@ -2617,6 +2657,7 @@ function chartsScroll() {
 document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);
 buildTabBar();
 buildSections();
+buildGroupSubbars();
 bindControls();
 syncViewControls();
 tickClock();

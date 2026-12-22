@@ -27,14 +27,14 @@ body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #i
 <div id="app">
  <div id="top"><h1>코스피(KOSPI) 일봉 · 전체 기간</h1><div id="info">불러오는 중…</div><div id="live"></div></div>
  <div id="bar">
-  <button data-go="1997-01-01">1997</button><button data-go="2000-01-01">2000</button><button data-go="2008-01-01">2008</button><button data-go="2011-01-01">2011</button><button data-go="2020-01-01">2020</button><button data-go="2021-01-01">2021</button><button data-go="2024-01-01">2024</button><button id="all">전체</button><button id="recent">최근</button>
+  <button data-go="1980-01-01">1980</button><button data-go="1983-01-01">1983</button><button data-go="1988-01-01">1988</button><button data-go="1997-01-01">1997</button><button data-go="2000-01-01">2000</button><button data-go="2008-01-01">2008</button><button data-go="2020-01-01">2020</button><button id="all">전체</button><button id="recent">최근</button>
   <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="log">로그</button><button id="fs">전체화면</button>
  </div>
  <div id="wrap"><canvas id="c"></canvas></div>
- <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 자료: 야후 파이낸스 ^KS11 (1996년 12월~)</div>
+ <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 1982년 이전은 종가만 있어 노란 선으로 표시 · 자료: 1980~1998년 인베스팅닷컴 CSV, 1999년~ 야후 파이낸스 ^KS11</div>
 </div>
 <script>
-const RED='#e00000',BLUE='#1f4fe0',ORG='#ff9800',CUT='0000-00-00';
+const RED='#e00000',BLUE='#1f4fe0',ORG='#ff9800',CUT='1983-01-04';
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let D=[],W=0,H=0,dpr=1,cutIdx=0;
 let Dc=[],liveIdx=-1,liveRef=null; // Dc=저장된 확정 봉만, liveIdx=화면에서만 덮어 그린 오늘(장중) 봉의 위치(-1=없음)
@@ -86,7 +86,7 @@ function draw(){
   ctx.beginPath();ctx.moveTo(x,y(d[2]));ctx.lineTo(x,y(d[3]));ctx.stroke();
   const t=Math.min(y(d[1]),y(d[4])),h=Math.max(1,Math.abs(y(d[1])-y(d[4])));ctx.fillRect(x-cw/2,t,cw,h)}
  const candleMode=bw>=1.0;
- // 종가 선: 1984-10 이전 항상, 축소 시 전체
+ // 종가 선: 1983-01 이전 항상, 축소 시 전체
  const lineStart=candleMode?i0:i0, lineEnd=candleMode?Math.min(i1,cutIdx):i1;
  if(lineEnd>=lineStart){ctx.strokeStyle=dark()?'#ffd400':'#e6a800';ctx.lineWidth=candleMode?1.4:1.1;ctx.beginPath();
   for(let i=lineStart;i<=lineEnd;i++){const x=xOf(i),yy=y(D[i][4]);i===lineStart?ctx.moveTo(x,yy):ctx.lineTo(x,yy)}ctx.stroke()}
@@ -112,7 +112,7 @@ function draw(){
 }
 function info(){
  const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],chg=(d[4]/p-1)*100,col=chg>=0?RED:BLUE;
- let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:'')+'<br>';
+ let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · (1982년 이전: 종가만)')+'<br>';
  s+=`5일 ${fmt(d[5])} · <span style="color:${RED}">20일 ${fmt(d[6])}</span> · <span style="color:#1a9a30">60일 ${fmt(d[7])}</span> · <span style="color:${BLUE}">120일 ${fmt(d[8])}</span> · <span style="color:#ff69b4">240일 ${fmt(d[9])}</span>`;
  document.getElementById('info').innerHTML=s;
 }

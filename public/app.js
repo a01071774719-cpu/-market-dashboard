@@ -120,6 +120,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'sp500hist',
+    title: 'S&P 500 과거 차트 (1927~)',
+    tabLabel: 'S&P500 과거',
+    custom: 'sp500hist', // /sp500/index.html (밀어서 보는 차트) 을 그대로 끼워 넣는다. 자료는 /sp500/data.json
+    items: [],
+  },
+  {
     id: 'premium',
     title: '프리미엄',
     tabLabel: '프리미엄',
@@ -280,6 +287,7 @@ function showTab(tabId) {
   if (tabId === 'lazy') lazyOnShow();
   if (tabId === 'alloc') ALLOC_KR.onShow();
   if (tabId === 'allocus') ALLOC_US.onShow();
+  if (tabId === 'sp500hist') sp500HistOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
     for (const item of shown.items) {
@@ -361,6 +369,10 @@ function buildSections() {
     }
     if (section.custom === 'allocus') {
       ALLOC_US.buildPanel(sec);
+      continue;
+    }
+    if (section.custom === 'sp500hist') {
+      buildSp500HistPanel(sec);
       continue;
     }
     if (section.custom === 'linkout') {
@@ -2522,6 +2534,24 @@ const ALLOC_US = allocMake({
   cashSel: { usd: 'SGOV' },
   etfs: ETFS_US, cash: CASH_US, modes: MODES_US,
 });
+
+// ---- S&P 500 과거 차트 탭 ---------------------------------------------------
+// 완성된 차트 페이지(/sp500/index.html)를 iframe 으로 끼워 넣는다. 차트 코드는 건드리지 않는다.
+// 용량이 큰 자료(/sp500/data.json)를 앱을 켤 때마다 받지 않도록, 탭을 처음 열 때 iframe 주소를 넣는다.
+let sp500HistFrame = null;
+function buildSp500HistPanel(sec) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sp500hist-panel';
+  wrap.innerHTML = '<iframe class="sp500hist-frame" title="S&P 500 과거 차트" allow="fullscreen"></iframe>';
+  sec.appendChild(wrap);
+  sp500HistFrame = wrap.querySelector('iframe');
+}
+function sp500HistOnShow() {
+  if (!sp500HistFrame) return;
+  if (!sp500HistFrame.getAttribute('src')) sp500HistFrame.setAttribute('src', '/sp500/index.html');
+  // 폰에서는 위쪽 탭 줄이 화면을 많이 차지해 차트가 아래로 밀리므로, 차트가 화면을 꽉 채우게 올려 준다.
+  if (window.innerWidth <= 700) setTimeout(() => sp500HistFrame.scrollIntoView({ block: 'start' }), 60);
+}
 
 // ---- 시작 ------------------------------------------------------------------
 document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);

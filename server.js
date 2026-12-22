@@ -1438,6 +1438,120 @@ app.get('/api/coin/ranking', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// S&P 500 과거 차트 (1927~): 과거 자료는 저장소의 정적 파일(data/sp500-base.json),
+// 그 이후 며칠치만 접속 때 야후 ^GSPC 일봉에서 이어받아 합친다(메모리 캐시).
+// 서버 재시작으로 캐시가 사라져도 다음 접속 때 다시 이어받으므로 파일 저장이 필요 없다.
+// 행 형식: [날짜,시가,고가,저가,종가,5일선,20일선,60일선,120일선,240일선] (이평선은 종가 단순이동평균)
+// ---------------------------------------------------------------------------
+const fs = require('fs');
+const zlib = require('zlib');
+
+const SP500_BASE_FILE = path.join(__dirname, 'data', 'sp500-base.json');
+const SP500_MA = [5, 20, 60, 120, 240];
+const SP500_TTL_MS = 30 * 60 * 1000; // 이어받기 결과를 30분 동안 재사용
+let sp500Base = null; // 저장소 정적 파일(읽기 전용)
+let sp500Cache = null; // { at, tail, json(str), gz(Buffer), lastDate, tailError }
+let sp500Pending = null;
+
+function sp500LoadBase() {
+  if (!sp500Base) sp500Base = JSON.parse(fs.readFileSync(SP500_BASE_FILE, 'utf8'));
+  return sp500Base;
+}
+
+// 이평선 5개를 전체 종가로 다시 계산한다(종가를 센트 정수로 바꿔 합계 오차가 쌓이지 않게 함).
+// 저장소 정적 파일의 과거 줄(keep 개)은 이미 확인된 값을 그대로 두고, 그 뒤 새 줄만 새로 계산한다.
+// (과거 줄을 통째로 다시 계산하면 계산 방식 차이로 소수 둘째 자리가 ±0.01 바뀌는 곳이 940줄쯤 생긴다)
+function sp500WithMa(rows, keep) {
+  const cents = rows.map((r) => Math.round(r[4] * 100));
+  const out = new Array(rows.length);
+  const sums = SP500_MA.map(() => 0);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i].slice(0, 5);
+    SP500_MA.forEach((n, k) => {
+      sums[k] += cents[i];
+      if (i >= n) sums[k] -= cents[i - n];
+      row.push(i >= n - 1 ? Math.round(sums[k] / n) / 100 : null);
+    });
+    out[i] = i < keep ? rows[i] : row;
+  }
+  return out;
+}
+
+const r2 = (v) => Math.round(v * 100) / 100;
+const etDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// 야후 일봉 → 행 배열. 미국 장 마감 뒤(한국시간 다음날 06:30 = 해당일 21:30 UTC)가 아니면 그 날 봉은 버린다
+// (장중 값이 든 마지막 줄을 넣지 않고 전날까지만 저장).
+function sp500ParseYahoo(json, afterDate, nowMs) {
+  const r = json.chart.result[0];
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const rows = [];
+  for (let i = 0; i < (r.timestamp || []).length; i++) {
+    const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+    if (![o, h, l, c].every((v) => typeof v === 'number' && isFinite(v))) continue;
+    const date = etDateFmt.format(new Date(r.timestamp[i] * 1000));
+    if (date <= afterDate) continue;
+    if (nowMs < Date.parse(date + 'T21:30:00Z')) continue; // 아직 확정 전
+    rows.push([date, r2(o), r2(h), r2(l), r2(c)]);
+  }
+  rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  return rows.filter((row, i) => i === 0 || row[0] !== rows[i - 1][0]);
+}
+
+async function sp500Refresh() {
+  const base = sp500LoadBase();
+  const baseLast = base[base.length - 1][0];
+  const nowMs = Date.now();
+  const gapDays = Math.ceil((nowMs - Date.parse(baseLast + 'T00:00:00Z')) / 86400000);
+  const range = gapDays <= 80 ? '3mo' : gapDays <= 350 ? '1y' : gapDays <= 1800 ? '5y' : 'max';
+  let tail = [];
+  let tailError = null;
+  try {
+    tail = sp500ParseYahoo(await fetchYahooChart('^GSPC', range, '1d'), baseLast, nowMs);
+  } catch (e) {
+    tailError = String((e && e.message) || e);
+    console.error('[sp500] 야후 이어받기 실패:', tailError);
+    if (sp500Cache) tail = sp500Cache.tail; // 이전에 받은 값이 있으면 유지
+  }
+  const rows = sp500WithMa(base.concat(tail), base.length);
+  const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
+  sp500Cache = {
+    at: tailError ? nowMs - SP500_TTL_MS + 2 * 60 * 1000 : nowMs, // 실패하면 2분 뒤 다시 시도
+    tail,
+    json,
+    gz: zlib.gzipSync(json),
+    lastDate: rows[rows.length - 1][0],
+    tailError,
+  };
+  return sp500Cache;
+}
+
+async function sp500Get() {
+  if (sp500Cache && Date.now() - sp500Cache.at < SP500_TTL_MS) return sp500Cache;
+  if (!sp500Pending) sp500Pending = sp500Refresh().finally(() => { sp500Pending = null; });
+  return sp500Pending;
+}
+
+// 차트 페이지(public/sp500/index.html)가 상대 경로 'data.json'으로 읽는 주소. 정적 파일보다 먼저 등록한다.
+app.get('/sp500/data.json', async (req, res) => {
+  try {
+    const c = await sp500Get();
+    res.set('Content-Type', 'application/json; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=300');
+    res.set('X-SP500-Last-Date', c.lastDate);
+    if (c.tailError) res.set('X-SP500-Tail-Error', encodeURIComponent(c.tailError));
+    res.set('Vary', 'Accept-Encoding');
+    if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      res.set('Content-Encoding', 'gzip');
+      return res.send(c.gz);
+    }
+    res.send(c.json);
+  } catch (e) {
+    res.status(502).json({ error: String((e && e.message) || e) });
+  }
+});
+
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해
 // "탭이 안 눌리는 것처럼" 보이는 문제를 막기 위해 정적 파일은 캐시하지 않는다.
 app.use(

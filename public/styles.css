@@ -1075,3 +1075,16 @@ h1::before {
 .alloc-buy.target { color: #ff4d4f; font-weight: 800; font-size: 17px; }
 .alloc-pick { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 14px; padding: 8px 9px; font-family: inherit; }
 .alloc-pick:focus { outline: none; border-color: var(--accent); }
+
+/* ---------- S&P 500 과거 차트 탭 (iframe) ---------- */
+.sp500hist-panel { margin: 0 -2px; }
+.sp500hist-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 170px);
+  height: calc(100dvh - 56px); /* 폰: 화면을 거의 채움(아래 56px은 페이지를 다시 올릴 때 손가락을 댈 자리) */
+  min-height: 460px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #14161a;
+}

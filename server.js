@@ -1552,6 +1552,80 @@ app.get('/sp500/data.json', async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// /api/spx-live : S&P 500 오늘(진행 중) 봉. 저장 자료(data.json)에는 절대 넣지 않고 화면에서만 덮어 그린다.
+//   장중:   { state:'open',   date, open, high, low, price, delaySec, marketTime, fetchedAt }
+//   닫힘:   { state:'closed', date(마지막 봉 날짜), ... }  (주말·휴장·장 마감 후 → 화면은 확정 봉 그대로)
+//   실패:   HTTP 502 { error, upstreamStatus, reason }       (값을 만들어 내지 않는다)
+// 야후 지수 시세는 약 15분 지연일 수 있다. 1~2분 캐시.
+// ---------------------------------------------------------------------------
+const SPX_LIVE_TTL_MS = 90 * 1000;
+const SPX_LIVE_ERR_TTL_MS = 30 * 1000;
+const SPX_STALE_MS = 60 * 60 * 1000; // 장중인데 시세 시각이 1시간 넘게 멈춰 있으면 "실패"로 본다
+let spxLiveCache = null; // { at, ttl, status, body }
+let spxLivePending = null;
+
+function spxLiveParse(json, nowMs) {
+  const r = json.chart.result[0];
+  const m = r.meta || {};
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  const ts = r.timestamp || [];
+  let i = ts.length - 1;
+  while (i >= 0 && ![q.open[i], q.high[i], q.low[i]].every((v) => typeof v === 'number' && isFinite(v))) i--;
+  if (i < 0) throw Object.assign(new Error('오늘 봉 없음'), { reason: 'no-bar' });
+  const date = etDateFmt.format(new Date(ts[i] * 1000));
+  const price = typeof m.regularMarketPrice === 'number' ? m.regularMarketPrice : q.close[i];
+  if (typeof price !== 'number' || !isFinite(price)) throw Object.assign(new Error('현재가 없음'), { reason: 'no-price' });
+  const reg = (m.currentTradingPeriod && m.currentTradingPeriod.regular) || null;
+  const marketTime = (m.regularMarketTime || ts[i]) * 1000;
+  const today = etDateFmt.format(new Date(nowMs));
+  const inSession = !!reg && nowMs >= reg.start * 1000 && nowMs < reg.end * 1000 && date === today;
+  const body = {
+    date,
+    open: r2(q.open[i]),
+    high: r2(Math.max(q.high[i], typeof m.regularMarketDayHigh === 'number' ? m.regularMarketDayHigh : -Infinity, price)),
+    low: r2(Math.min(q.low[i], typeof m.regularMarketDayLow === 'number' ? m.regularMarketDayLow : Infinity, price)),
+    price: r2(price),
+    marketTime: Math.floor(marketTime / 1000),
+    fetchedAt: Math.floor(nowMs / 1000),
+  };
+  if (!inSession) return Object.assign(body, { state: 'closed' });
+  if (nowMs - marketTime > SPX_STALE_MS) throw Object.assign(new Error('시세 시각이 멈춰 있음'), { reason: 'stale' });
+  return Object.assign(body, { state: 'open', delaySec: Math.max(0, Math.round((nowMs - marketTime) / 1000)) });
+}
+
+async function spxLiveRefresh() {
+  const nowMs = Date.now();
+  try {
+    const body = spxLiveParse(await fetchYahooChart('^GSPC', '5d', '1d'), nowMs);
+    // 확정 봉이 새로 생길 시각(그날 21:30 UTC = 한국시간 06:30)이 지났는데 저장 자료 캐시가 아직 옛것이면 바로 갱신하게 한다.
+    if (sp500Cache && body.date > sp500Cache.lastDate && nowMs >= Date.parse(body.date + 'T21:30:00Z')) sp500Cache.at = 0;
+    spxLiveCache = { at: nowMs, ttl: SPX_LIVE_TTL_MS, status: 200, body };
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    const m = /Yahoo HTTP (\d+)/.exec(msg);
+    const upstreamStatus = m ? Number(m[1]) : null;
+    console.error('[spx-live] 실패:', msg);
+    spxLiveCache = {
+      at: nowMs,
+      ttl: SPX_LIVE_ERR_TTL_MS,
+      status: 502,
+      body: { error: msg, upstreamStatus, reason: (e && e.reason) || (upstreamStatus ? 'http' : 'network'), fetchedAt: Math.floor(nowMs / 1000) },
+    };
+  }
+  return spxLiveCache;
+}
+
+app.get('/api/spx-live', async (_req, res) => {
+  let c = spxLiveCache;
+  if (!c || Date.now() - c.at >= c.ttl) {
+    if (!spxLivePending) spxLivePending = spxLiveRefresh().finally(() => { spxLivePending = null; });
+    c = await spxLivePending;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.status(c.status).json(c.body);
+});
+
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해
 // "탭이 안 눌리는 것처럼" 보이는 문제를 막기 위해 정적 파일은 캐시하지 않는다.
 app.use(

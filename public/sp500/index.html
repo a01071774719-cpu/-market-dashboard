@@ -18,13 +18,14 @@ button{font:inherit;font-size:12.5px;padding:5px 9px;border:1px solid var(--mut)
 button.on{background:#ff9800;border-color:#ff9800;color:#000}
 #wrap{flex:1;min-height:0;position:relative}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#live{font-size:12px;margin-top:2px;min-height:0}#live.on{color:#e8590c}#live.fail{color:var(--mut)}
 #foot{font-size:11px;color:var(--mut);padding:3px 10px 6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div id="app">
- <div id="top"><h1>S&amp;P 500 일봉 · 전체 기간</h1><div id="info">불러오는 중…</div></div>
+ <div id="top"><h1>S&amp;P 500 일봉 · 전체 기간</h1><div id="info">불러오는 중…</div><div id="live"></div></div>
  <div id="bar">
   <button data-go="1929-01-01">1929</button><button data-go="1962-01-01">1962</button><button data-go="1968-01-01">1968</button><button data-go="1973-01-01">1973</button><button data-go="1987-01-01">1987</button><button data-go="2000-01-01">2000</button><button data-go="2008-01-01">2008</button><button data-go="2020-01-01">2020</button><button id="all">전체</button><button id="recent">최근</button>
   <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="log">로그</button>
@@ -36,6 +37,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 const RED='#e00000',BLUE='#1f4fe0',ORG='#ff9800',CUT='1962-01-01';
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let D=[],W=0,H=0,dpr=1,cutIdx=0;
+let Dc=[],liveIdx=-1,liveRef=null; // Dc=저장된 확정 봉만, liveIdx=화면에서만 덮어 그린 오늘(장중) 봉의 위치(-1=없음)
 let bw=6,first=0,sel=-1,showBox=true,logMode='auto';
 const PADR=52,PADB=22,PADT=8,MINBW=0.04,MAXBW=30;
 const MA=[[5,'#000',1,[]],[20,RED,1.8,[]],[60,'#1a9a30',2.6,[]],[120,BLUE,1,[4,3]],[240,'#ff69b4',2.6,[]]];
@@ -79,6 +81,8 @@ function draw(){
  ctx.save();ctx.beginPath();ctx.rect(0,0,plotW(),H-PADB);ctx.clip();
  const cw=Math.max(1,bw*0.66);
  function candle(i,col){const d=D[i],x=xOf(i);ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;
+  if(i===liveIdx){ctx.setLineDash([3,2]);ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(x,y(d[2]));ctx.lineTo(x,y(d[3]));ctx.stroke();
+   const t=Math.min(y(d[1]),y(d[4])),h=Math.max(2,Math.abs(y(d[1])-y(d[4])));ctx.strokeRect(x-cw/2,t,cw,h);ctx.setLineDash([]);ctx.lineWidth=1;return}
   ctx.beginPath();ctx.moveTo(x,y(d[2]));ctx.lineTo(x,y(d[3]));ctx.stroke();
   const t=Math.min(y(d[1]),y(d[4])),h=Math.max(1,Math.abs(y(d[1])-y(d[4])));ctx.fillRect(x-cw/2,t,cw,h)}
  const candleMode=bw>=1.0;
@@ -108,7 +112,7 @@ function draw(){
 }
 function info(){
  const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],chg=(d[4]/p-1)*100,col=chg>=0?RED:BLUE;
- let s=`<b>${d[0]}</b> 종가 <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · (1962년 이전: 종가만)')+'<br>';
+ let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · (1962년 이전: 종가만)')+'<br>';
  s+=`5일 ${fmt(d[5])} · <span style="color:${RED}">20일 ${fmt(d[6])}</span> · <span style="color:#1a9a30">60일 ${fmt(d[7])}</span> · <span style="color:${BLUE}">120일 ${fmt(d[8])}</span> · <span style="color:#ff69b4">240일 ${fmt(d[9])}</span>`;
  if(showBox&&sel>=0)for(const n of [20,60]){const a=sel-n;if(a>=0){const up=D[sel][4]>D[a][4];s+=`<br>${n}일 박스: 나가는 ${D[a][0].slice(2)} ${fmt(D[a][4])} → 들어오는 ${fmt(D[sel][4])} = <b>${up?'상승':'하락'}</b>`}}
  document.getElementById('info').innerHTML=s;
@@ -136,8 +140,67 @@ $('all').onclick=()=>{bw=plotW()/D.length;first=0;draw()};
 $('recent').onclick=()=>{bw=Math.max(2.4,plotW()/150);first=D.length-nvis()+2;draw()};
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const k=D.findIndex(r=>r[0]>=b.dataset.go);if(k>=0){if(bw<1.5)bw=Math.max(2.4,plotW()/150);first=k-2;draw()}});
 addEventListener('resize',resize);
-fetch('data.json').then(r=>r.json()).then(j=>{D=j;cutIdx=D.findIndex(r=>r[0]>=CUT);sel=D.length-1;resize();$('recent').click()})
+fetch('data.json').then(r=>r.json()).then(j=>{D=j;Dc=j;cutIdx=D.findIndex(r=>r[0]>=CUT);sel=D.length-1;resize();$('recent').click();liveTick()})
  .catch(()=>{$('info').textContent='자료를 불러오지 못했습니다'});
+
+// ---- 장중 봉 실시간 표시 -----------------------------------------------------------------
+// 저장 자료(Dc)에는 확정된 봉만 있다. 오늘(진행 중) 봉은 /api/spx-live 값으로 화면에서만 덮어 그리고, 저장하지 않는다.
+// 현재가를 오늘 종가로 보고 5·20·60·120·240일선을 매번 다시 계산한다(이평박스는 D를 읽어 그릴 때마다 다시 계산됨).
+// 장이 닫혔거나(주말·휴장 포함) 확정 봉이 저장 자료에 들어오면 덮어쓰기를 끝낸다. 실패하면 확정 봉만 보인다.
+let liveTimer=null,finalWait=null,finalTries=0,liveBusy=false;
+const LIVE_FAIL_MSG='실시간 연결 안 됨, 마지막 확정 봉 기준';
+function setLive(kind,text){const e=$('live');e.className=kind||'';e.textContent=text||''}
+function maWith(n,price){const L=Dc.length;if(L<n-1)return null;let s=price;for(let k=L-n+1;k<L;k++)s+=Dc[k][4];return Math.round(s/n*100)/100}
+function applyLive(l){
+ const wasSel=sel===D.length-1||sel===liveIdx;
+ const row=[l.date,l.open,l.high,l.low,l.price,maWith(5,l.price),maWith(20,l.price),maWith(60,l.price),maWith(120,l.price),maWith(240,l.price)];
+ D=Dc.concat([row]);liveIdx=Dc.length;liveRef=l;
+ if(wasSel||sel<0)sel=liveIdx;
+ draw();
+}
+function clearLive(){
+ if(liveIdx<0)return;
+ if(sel===liveIdx)sel=Dc.length-1;
+ D=Dc;liveIdx=-1;liveRef=null;draw();
+}
+function etClock(sec){try{return new Intl.DateTimeFormat('ko-KR',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(sec*1000))}catch(e){return ''}}
+function replaceConfirmed(j){ // 저장 자료가 새로 확정 봉을 포함하면 교체. 보던 위치는 유지한다.
+ const old=Dc.length,atEnd=first+nvis()>=old-1,wasLast=sel===old-1;
+ if(liveIdx>=0){sel=sel===liveIdx?-2:sel;liveIdx=-1;liveRef=null}
+ D=Dc=j;if(sel===-2||wasLast)sel=D.length-1;
+ if(atEnd)first+=j.length-old;
+ draw();
+}
+async function refetchConfirmed(){
+ try{const j=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+  if(j.length&&j[j.length-1][0]>Dc[Dc.length-1][0]){replaceConfirmed(j);return true}}catch(e){}
+ return false;
+}
+async function liveTick(){
+ clearTimeout(liveTimer);let next=300000; // 장이 닫혀 있으면 5분마다 장이 열렸는지만 확인
+ try{
+  if(liveBusy||!cv.offsetWidth||document.hidden){next=60000;return}
+  liveBusy=true;
+  const r=await fetch('/api/spx-live',{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const l=await r.json();
+  const lastConfirmed=Dc[Dc.length-1][0];
+  if(l.state==='open'&&l.date>lastConfirmed){
+   applyLive(l);next=60000;finalWait=l.date;finalTries=0;
+   const delay=Math.max(1,Math.round(l.delaySec/60));
+   setLive('on','장중 · 약 '+delay+'분 지연 · 미국 동부 '+etClock(l.marketTime)+' 기준 · 점선 윤곽 봉은 확정 전');
+  }else{
+   if(liveIdx>=0)clearLive();
+   setLive('','');
+   // 방금 장이 끝났다면 한국시간 06:30 이후 저장 자료에 확정 봉이 들어올 때까지 가끔 다시 받아 본다
+   if(finalWait&&finalWait>lastConfirmed&&finalTries<18){finalTries++;await refetchConfirmed();}
+   else if(finalWait&&finalWait<=Dc[Dc.length-1][0])finalWait=null;
+  }
+ }catch(e){
+  if(liveIdx>=0)clearLive();
+  setLive('fail',LIVE_FAIL_MSG);next=120000;
+ }finally{liveBusy=false;liveTimer=setTimeout(liveTick,next)}
+}
 </script>
 </body>
 </html>

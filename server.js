@@ -1488,16 +1488,18 @@ const etDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York
 
 // 야후 일봉 → 행 배열. 미국 장 마감 뒤(한국시간 다음날 06:30 = 해당일 21:30 UTC)가 아니면 그 날 봉은 버린다
 // (장중 값이 든 마지막 줄을 넣지 않고 전날까지만 저장).
-function sp500ParseYahoo(json, afterDate, nowMs) {
+function sp500ParseYahoo(json, afterDate, nowMs, opt) {
+  const fmt = (opt && opt.fmt) || etDateFmt;
+  const confirmAt = (opt && opt.confirmAt) || 'T21:30:00Z';
   const r = json.chart.result[0];
   const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
   const rows = [];
   for (let i = 0; i < (r.timestamp || []).length; i++) {
     const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
     if (![o, h, l, c].every((v) => typeof v === 'number' && isFinite(v))) continue;
-    const date = etDateFmt.format(new Date(r.timestamp[i] * 1000));
+    const date = fmt.format(new Date(r.timestamp[i] * 1000));
     if (date <= afterDate) continue;
-    if (nowMs < Date.parse(date + 'T21:30:00Z')) continue; // 아직 확정 전
+    if (nowMs < Date.parse(date + confirmAt)) continue; // 아직 확정 전
     rows.push([date, r2(o), r2(h), r2(l), r2(c)]);
   }
   rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
@@ -1570,7 +1572,8 @@ const SPX_STALE_MS = 60 * 60 * 1000; // 장중인데 시세 시각이 1시간 �
 let spxLiveCache = null; // { at, ttl, status, body }
 let spxLivePending = null;
 
-function spxLiveParse(json, nowMs) {
+function spxLiveParse(json, nowMs, opt) {
+  const fmt = (opt && opt.fmt) || etDateFmt;
   const r = json.chart.result[0];
   const m = r.meta || {};
   const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
@@ -1578,13 +1581,13 @@ function spxLiveParse(json, nowMs) {
   let i = ts.length - 1;
   while (i >= 0 && ![q.open[i], q.high[i], q.low[i]].every((v) => typeof v === 'number' && isFinite(v))) i--;
   if (i < 0) throw Object.assign(new Error('오늘 봉 없음'), { reason: 'no-bar' });
-  const date = etDateFmt.format(new Date(ts[i] * 1000));
+  const date = fmt.format(new Date(ts[i] * 1000));
   const price = typeof m.regularMarketPrice === 'number' ? m.regularMarketPrice : q.close[i];
   if (typeof price !== 'number' || !isFinite(price)) throw Object.assign(new Error('현재가 없음'), { reason: 'no-price' });
   const reg = (m.currentTradingPeriod && m.currentTradingPeriod.regular) || null;
   const marketTime = (m.regularMarketTime || ts[i]) * 1000;
-  const today = etDateFmt.format(new Date(nowMs));
-  const inSession = !!reg && nowMs >= reg.start * 1000 && nowMs < reg.end * 1000 && date === today;
+  const today = fmt.format(new Date(nowMs));
+  const inSession = !!reg && nowMs >= reg.start * 1000 && nowMs < reg.end * 1000 + ((opt && opt.endExtraMs) || 0) && date === today;
   const body = {
     date,
     open: r2(q.open[i]),
@@ -1879,13 +1882,14 @@ app.get('/api/btc-live', async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// 미국 지수 차트 공통(S&P 500 과 같은 규칙, 야후 종목만 다름): 나스닥 종합(^IXIC).
+// 지수 차트 공통(S&P 500 과 같은 규칙, 야후 종목·시간대만 다름): 나스닥 종합(^IXIC), 코스피(^KS11).
 //   과거 자료: data/<key>-base.json ([날짜,시가,고가,저가,종가], 이평선은 서버가 계산) + 접속 때 야후에서 이어받기(메모리 캐시)
 //   확정 봉: 미국 장 마감 뒤 한국시간 06:30 이후에만 붙고, 장중 값이 든 마지막 줄은 저장하지 않는다.
 //   /api/<key>-live : 오늘 진행 중 봉(화면에서만 덮어 그림). 야후 파싱·확정 규칙은 S&P 와 같은 함수를 쓴다.
 //   야후가 막히면 값을 만들어 내지 않고 확정 봉까지만 보낸다(응답 헤더 X-<KEY>-Tail-Error, /api/<key>-live 는 502).
 // ---------------------------------------------------------------------------
-function usIndexChart({ key, symbol, baseFile }) {
+function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmAt = 'T21:30:00Z', endExtraMs = 0 }) {
+  const opt = { fmt: tz === 'America/New_York' ? etDateFmt : new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }), confirmAt, endExtraMs };
   const KEY = key.toUpperCase();
   const file = path.join(__dirname, 'data', baseFile);
   let base = null;
@@ -1902,7 +1906,7 @@ function usIndexChart({ key, symbol, baseFile }) {
     let tail = [];
     let tailError = null;
     try {
-      tail = sp500ParseYahoo(await fetchYahooChart(symbol, range, '1d'), baseLast, nowMs);
+      tail = sp500ParseYahoo(await fetchYahooChart(symbol, range, '1d'), baseLast, nowMs, opt);
     } catch (e) {
       tailError = String((e && e.message) || e);
       console.error(`[${key}] 야후 이어받기 실패:`, tailError);
@@ -1948,8 +1952,8 @@ function usIndexChart({ key, symbol, baseFile }) {
   async function liveRefresh() {
     const nowMs = Date.now();
     try {
-      const body = spxLiveParse(await fetchYahooChart(symbol, '5d', '1d'), nowMs);
-      if (cache && body.date > cache.lastDate && nowMs >= Date.parse(body.date + 'T21:30:00Z')) cache.at = 0;
+      const body = spxLiveParse(await fetchYahooChart(symbol, '5d', '1d'), nowMs, opt);
+      if (cache && body.date > cache.lastDate && nowMs >= Date.parse(body.date + confirmAt)) cache.at = 0;
       liveCache = { at: nowMs, ttl: SPX_LIVE_TTL_MS, status: 200, body };
     } catch (e) {
       const msg = String((e && e.message) || e);
@@ -1976,6 +1980,9 @@ function usIndexChart({ key, symbol, baseFile }) {
   });
 }
 usIndexChart({ key: 'ixic', symbol: '^IXIC', baseFile: 'ixic-base.json' }); // 나스닥 종합
+// 코스피: 날짜는 한국시간, 확정 봉은 장 마감(15:30) 30분 뒤인 한국시간 16:00(= 해당일 07:00 UTC) 이후에만 붙인다.
+usIndexChart({ key: 'kospi', symbol: '^KS11', baseFile: 'kospi-base.json', tz: 'Asia/Seoul', confirmAt: 'T07:00:00Z', endExtraMs: 30 * 60 * 1000 });
+// (야후는 코스피 정규장 끝을 15:00 으로 적지만 실제 마감은 15:30 이라, 그 30분 동안도 장중으로 본다)
 
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해
 // "탭이 안 눌리는 것처럼" 보이는 문제를 막기 위해 정적 파일은 캐시하지 않는다.

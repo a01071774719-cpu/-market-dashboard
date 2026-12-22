@@ -1076,15 +1076,19 @@ h1::before {
 .alloc-pick { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 14px; padding: 8px 9px; font-family: inherit; }
 .alloc-pick:focus { outline: none; border-color: var(--accent); }
 
-/* ---------- S&P 500 과거 차트 탭 (iframe) ---------- */
-.sp500hist-panel { margin: 0 -2px; }
-.sp500hist-frame {
+/* ---------- 차트 탭 (하위 탭 + iframe) ---------- */
+.charts-subbar { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.charts-subbar button { font: inherit; font-size: 14px; padding: 7px 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; cursor: pointer; }
+.charts-subbar button.active { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+.charts-panel { margin: 0 -2px; }
+.charts-frame {
   display: block;
   width: 100%;
-  height: calc(100vh - 170px);
-  height: calc(100dvh - 56px); /* 폰: 화면을 거의 채움(아래 56px은 페이지를 다시 올릴 때 손가락을 댈 자리) */
+  height: calc(100vh - 210px);
+  height: calc(100dvh - 104px); /* 폰: 하위 탭 줄(약 44px) + 아래 손가락 자리 56px 을 뺀 만큼 */
   min-height: 460px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: #14161a;
 }
+.charts-frame[hidden] { display: none; }

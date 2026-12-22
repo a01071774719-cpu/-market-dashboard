@@ -342,36 +342,35 @@ async function tryInvesting(symbol) {
   }
 }
 
-// 네이버 금융 국내 금 시세 (goldDetail.naver 페이지의 "국내 금 매매기준율").
-// goldDailyQuote 표의 최신 행 첫 값(매매기준율, 원/g)을 파싱한다.
-//   · 이 값이 네이버 금 시세 페이지와 이지인베스팅 등에서 보는 "국내 금" 시세와 일치.
-//   · (참고: 모바일 front-api M04020000 은 다른 계열이라 값이 달라 사용하지 않음)
-// 숫자·날짜는 ASCII 라 EUC-KR 디코딩 없이도 정규식으로 안전하게 추출된다.
+// 네이버 증권 '국내 금'(한국거래소 금시장 99.99, 원/g).
+//  · 예전 goldDailyQuote 페이지는 삭제(HTTP 410)되어 api.stock.naver.com 으로 옮겼다.
+//  · 날짜별 종가: /marketindex/metals/M04020000/prices  (확인된 값)
+//  · 상세(현재가): /marketindex/metals/M04020000  → 오늘 날짜의 값이면 '실시간', 아니면 종가를 쓴다.
+const KR_GOLD_BASE = 'https://api.stock.naver.com/marketindex/metals/M04020000';
+const numKr = (v) => parseFloat(String(v == null ? '' : v).replace(/,/g, ''));
 async function getNaverDomesticGoldPerGram() {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    const res = await fetch(
-      'https://finance.naver.com/marketindex/goldDailyQuote.naver',
-      {
-        headers: { ...YH_HEADERS, Referer: 'https://finance.naver.com/marketindex/' },
-        signal: ctrl.signal,
-      }
-    );
-    if (!res.ok) throw new Error(`네이버 금 HTTP ${res.status}`);
-    const html = await res.text();
-    // 최신 행: 첫 날짜 셀(YYYY.MM.DD) 뒤 첫 번째 매매기준율(원/g)
-    const dateM = html.match(/(\d{4}\.\d{2}\.\d{2})<\/td>/);
-    if (!dateM) throw new Error('네이버 금 표 날짜 파싱 실패');
-    const after = html.slice(dateM.index);
-    const numM = after.match(/([0-9]{2,3},[0-9]{3}\.[0-9]{2})/);
-    if (!numM) throw new Error('네이버 금 가격 파싱 실패');
-    const perGram = parseFloat(numM[1].replace(/,/g, ''));
-    if (!isFinite(perGram)) throw new Error('네이버 금 가격 변환 실패');
-    return { perGram, tradedAt: dateM[1].replace(/\./g, '-') };
-  } finally {
-    clearTimeout(t);
+  const hdr = { headers: { ...YH_HEADERS, Referer: 'https://m.stock.naver.com/' } };
+  const [prices, detail] = await Promise.all([
+    fetchJson(`${KR_GOLD_BASE}/prices?page=1&pageSize=5`, hdr),
+    fetchJson(KR_GOLD_BASE, hdr).catch(() => null),
+  ]);
+  if (!Array.isArray(prices) || !prices.length) throw new Error('네이버 국내 금 종가 형식 오류');
+  const close = numKr(prices[0].closePrice);
+  if (!isFinite(close) || close <= 0) throw new Error('네이버 국내 금 종가 파싱 실패');
+  const closeDate = String(prices[0].localTradedAt || '').slice(0, 10);
+  // 상세의 현재가: 값이 그럴듯하고(종가와 15% 이내) 거래 시각이 오늘(한국)일 때만 실시간으로 쓴다.
+  let live = null;
+  if (detail && typeof detail === 'object') {
+    const d = detail.result && typeof detail.result === 'object' ? detail.result : detail;
+    const v = numKr(d.closePrice != null ? d.closePrice : d.currentPrice);
+    const at = String(d.localTradedAt || '');
+    const todayKst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    if (isFinite(v) && v > 0 && Math.abs(v / close - 1) < 0.15 && at.slice(0, 10) === todayKst) {
+      live = { perGram: v, tradedAt: at };
+    }
   }
+  if (live) return { perGram: live.perGram, tradedAt: live.tradedAt, kind: 'live', closePerGram: close, closeDate };
+  return { perGram: close, tradedAt: closeDate, kind: 'close', closePerGram: close, closeDate };
 }
 
 // 네이버 금융 원/달러 환율 (USD/KRW, 매매기준율). 국내 금 시세와 동일 소스·시점.
@@ -478,38 +477,6 @@ app.get('/api/kimchi', async (_req, res) => {
   }
 });
 
-// (임시 진단) 국내 금 시세 후보 주소가 서버에서 열리는지만 확인한다. 값 확인 후 삭제 예정.
-app.get('/api/_probe-gold', async (_req, res) => {
-  const urls = [
-    'https://m.stock.naver.com/front-api/marketIndex/prices?category=metals&reutersCode=M04020000&page=1&pageSize=3',
-    'https://m.stock.naver.com/front-api/marketIndex/productDetail?category=metals&reutersCode=M04020000',
-    'https://api.stock.naver.com/marketindex/metals/M04020000',
-    'https://api.stock.naver.com/marketindex/metals/M04020000/prices?page=1&pageSize=3',
-    'https://api.stock.naver.com/marketindex/metals',
-    'https://finance.naver.com/marketindex/goldDetail.naver',
-    'https://finance.naver.com/marketindex/',
-    'https://query1.finance.yahoo.com/v8/finance/chart/411060.KS?range=5d&interval=1d',
-  ];
-  const out = await Promise.all(urls.map(async (u) => {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 8000);
-    try {
-      const r = await fetch(u, { headers: { ...YH_HEADERS, Referer: 'https://m.stock.naver.com/' }, signal: ctrl.signal });
-      const buf = Buffer.from(await r.arrayBuffer());
-      let txt = buf.toString('utf8');
-      if (u.includes('finance.naver.com')) {
-        const i = txt.indexOf('금');
-        txt = (/\d{2,3},\d{3}\.\d{2}/.exec(txt) || ['숫자없음'])[0] + ' | len=' + buf.length;
-      }
-      return { u: u.replace(/^https:\/\//, ''), status: r.status, ct: r.headers.get('content-type'), head: txt.slice(0, 500) };
-    } catch (e) {
-      return { u: u.replace(/^https:\/\//, ''), error: String((e && e.message) || e) };
-    } finally { clearTimeout(t); }
-  }));
-  res.set('Cache-Control', 'no-store');
-  res.json(out);
-});
-
 // ---- 금치프리미엄: 국제 금(GC=F) vs 국내 금(네이버=신한은행 고시) -----------
 // 금치프리미엄(%) = (국내금_g당원화 / 국제금_g당원화환산 - 1) * 100
 const TROY_OZ_G = 31.1034768;
@@ -561,11 +528,13 @@ app.get('/api/goldkimchi', async (_req, res) => {
     // 국내 금: 네이버 국내 금 시세 (실패해도 국제 참고값은 내려준다)
     let domesticPerGram = null;
     let domesticTradedAt = null;
+    let domesticKind = null; // 'live'(오늘 거래값) | 'close'(종가)
     let domesticError = null;
     try {
       const dom = await getNaverDomesticGoldPerGram();
       domesticPerGram = dom.perGram;
       domesticTradedAt = dom.tradedAt;
+      domesticKind = dom.kind;
     } catch (e) {
       domesticError = String((e && e.message) || e);
     }
@@ -579,6 +548,7 @@ app.get('/api/goldkimchi', async (_req, res) => {
       premium,
       domesticPerGram, // 국내 금 g당 원화 (네이버/신한 고시)
       domesticTradedAt, // 국내 금 시세 기준일
+      domesticKind,
       intlPerGram, // 국제 금 g당 원화 환산
       gcUsd: gc, // 국제 금 USD/oz
       gcTime: gcParsed.marketTime, // 국제 금 시세 시점
@@ -587,7 +557,7 @@ app.get('/api/goldkimchi', async (_req, res) => {
       krwTradedAt, // 환율 기준일/시점
       yahooKrw, // 참고: 야후 KRW=X 값
       domesticError, // 국내 소스 실패 시 사유
-      source: '네이버 금융 국내 금 시세 (매매기준율)',
+      source: '네이버 증권 국내 금(한국거래소 금시장)',
       fetchedAt: Math.floor(Date.now() / 1000),
     });
   } catch (e) {

@@ -1228,11 +1228,11 @@ async function updatePremium(key) {
       ]);
     } else {
       card.refs.sub.textContent =
-        prem >= 0 ? '국내 금이 더 비쌈 (네이버 매매기준율)' : '국내 금이 더 쌈 (네이버 매매기준율)';
+        prem >= 0 ? '국내 금이 더 비쌈 (네이버 국내 금·KRX)' : '국내 금이 더 쌈 (네이버 국내 금·KRX)';
       const domDate = String(d.domesticTradedAt || '').slice(0, 10) || '—';
       const krwDate = d.krwTradedAt ? String(d.krwTradedAt).slice(0, 10) : '실시간';
       card.refs.figures.innerHTML = renderFigures([
-        ['국내 금', `${fmtNumber(d.domesticPerGram, 0)}원/g · ${domDate}`],
+        ['국내 금', `${fmtNumber(d.domesticPerGram, 0)}원/g · ${d.domesticKind === 'live' ? '실시간' : domDate + ' 종가'}`],
         ['국제 금 환산', `${fmtNumber(d.intlPerGram, 0)}원/g`],
         ['적용 환율', `${fmtNumber(d.krw, 2)}원 · ${d.krwSource || ''}`],
         ['국제금 시세', `$${fmtNumber(d.gcUsd, 2)}/oz · 환율기준 ${krwDate}`],

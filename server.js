@@ -2181,6 +2181,38 @@ usIndexChart({ key: 'kospi', symbol: '^KS11', baseFile: 'kospi-base.json', tz: '
 usIndexChart({ key: 'gold', symbol: 'GC=F', baseFile: 'gold-base.json', confirmAt: 'T23:00:00Z', endAt: 'T22:00:00Z' });
 // (야후는 코스피 정규장 끝을 15:00 으로 적지만 실제 마감은 15:30 이라, 그 30분 동안도 장중으로 본다)
 
+// BTC·ETH 현재가: 원화는 업비트, 달러는 바이낸스(막히면 야후). 값 하나가 실패해도 나머지는 보여 준다.
+app.get('/api/coin/prices', async (_req, res) => {
+  try {
+    const r = await coinCached('prices:btc-eth', 8000, async () => {
+      const [up, b, e] = await Promise.allSettled([
+        fetchJson('https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-ETH', { timeoutMs: 8000 }),
+        loadLastBars('BTCUSDT', '1d'),
+        loadLastBars('ETHUSDT', '1d'),
+      ]);
+      const out = { BTC: {}, ETH: {} };
+      if (up.status === 'fulfilled' && Array.isArray(up.value)) {
+        for (const t of up.value) {
+          const k = t.market === 'KRW-BTC' ? 'BTC' : t.market === 'KRW-ETH' ? 'ETH' : null;
+          if (k) Object.assign(out[k], { krw: t.trade_price, krwChangePct: typeof t.signed_change_rate === 'number' ? t.signed_change_rate * 100 : null });
+        }
+      }
+      const put = (k, x) => {
+        if (x.status !== 'fulfilled' || !x.value.length) return;
+        const row = x.value[x.value.length - 1];
+        Object.assign(out[k], { usd: row[4], usdSource: x.value.source || 'binance' });
+      };
+      put('BTC', b); put('ETH', e);
+      if (!out.BTC.krw && !out.BTC.usd && !out.ETH.krw && !out.ETH.usd) throw new Error('가격을 하나도 못 받음');
+      return out;
+    });
+    res.set('Cache-Control', 'no-store');
+    res.json({ available: true, ...r.data, fetchedAt: r.at, delayed: r.delayed, error: r.error });
+  } catch (e) {
+    coinErr(res, e);
+  }
+});
+
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해
 // "탭이 안 눌리는 것처럼" 보이는 문제를 막기 위해 정적 파일은 캐시하지 않는다.
 app.use(

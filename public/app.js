@@ -1457,6 +1457,12 @@ function buildCoinPanel(sec) {
   const wrap = document.createElement('div');
   wrap.className = 'coin-panel';
   wrap.innerHTML = `
+    <div class="card coin-prices" data-ref="priceCard">
+      <div class="coin-card-top"><b>비트코인 · 이더리움 현재가</b><span class="coin-rank-sub" data-ref="pNote">불러오는 중…</span></div>
+      <div class="cp-row"><span class="cp-name">BTC</span><span class="cp-krw" data-ref="pBtcKrw">—</span><span class="cp-chg" data-ref="pBtcChg"></span><span class="cp-usd" data-ref="pBtcUsd"></span></div>
+      <div class="cp-row"><span class="cp-name">ETH</span><span class="cp-krw" data-ref="pEthKrw">—</span><span class="cp-chg" data-ref="pEthChg"></span><span class="cp-usd" data-ref="pEthUsd"></span></div>
+    </div>
+
     <div class="card coin-signal" data-ref="sigCard">
       <div class="coin-card-top">
         <span class="coin-signal-label">오늘 코인 한 줄</span>
@@ -1744,7 +1750,43 @@ async function coinLoadKimchi() {
 }
 
 // ---- 탭 표시/타이머 --------------------------------------------------------
+// ---- 비트코인·이더리움 현재가 (원화=업비트, 달러=바이낸스/야후) ----------------
+const cprice = { at: 0, busy: false };
+function cpChg(el, pct) {
+  if (!el) return;
+  if (pct == null || !isFinite(pct)) { el.textContent = ''; el.className = 'cp-chg'; return; }
+  el.textContent = `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
+  el.className = 'cp-chg ' + (pct > 0 ? 'up' : pct < 0 ? 'down' : '');
+}
+async function coinLoadPrices(force) {
+  if (cprice.busy || (!force && Date.now() - cprice.at < 9000)) return;
+  cprice.busy = true;
+  cprice.at = Date.now();
+  const cr = coin.refs;
+  try {
+    const j = await coinFetch('/api/coin/prices');
+    const one = (k, krwEl, chgEl, usdEl) => {
+      const d = j[k] || {};
+      if (krwEl) krwEl.textContent = d.krw ? `${fmtNumber(d.krw, 0)}원` : '원화 가격 없음';
+      cpChg(chgEl, d.krwChangePct);
+      if (usdEl) usdEl.textContent = d.usd ? `$${fmtNumber(d.usd, d.usd < 1000 ? 2 : 0)}${d.usdSource === 'yahoo' ? ' (야후)' : ''}` : '';
+    };
+    one('BTC', cr.pBtcKrw, cr.pBtcChg, cr.pBtcUsd);
+    one('ETH', cr.pEthKrw, cr.pEthChg, cr.pEthUsd);
+    if (cr.pNote) cr.pNote.textContent = '원화 업비트 · 등락률은 전일 대비' + (j.delayed ? ' · 데이터 지연' : '');
+    if (lazy.refs && lazy.refs.ethNow) {
+      const e = j.ETH || {};
+      lazy.refs.ethNow.textContent = e.usd ? `$${fmtNumber(e.usd, 0)}${e.krw ? ` · ${fmtNumber(e.krw, 0)}원` : ''}` : e.krw ? `${fmtNumber(e.krw, 0)}원` : '—';
+    }
+  } catch (e) {
+    if (cr.pNote) cr.pNote.textContent = '데이터 지연 — 가격을 못 받음';
+  } finally {
+    cprice.busy = false;
+  }
+}
+
 function coinOnShow() {
+  coinLoadPrices(true);
   if (!coin.loaded) {
     coin.loaded = true;
     coinLoadSignal();
@@ -1757,6 +1799,7 @@ function coinOnShow() {
 }
 function coinTick() {
   if (state.tab !== 'coin' || document.hidden || !coin.loaded) return;
+  coinLoadPrices();
   const now = Date.now();
   coinLiveTick();
   if (now - coin.sigAt > 60000) coinLoadSignal();
@@ -1808,6 +1851,7 @@ function buildLazyPanel(sec) {
         <div><span>BTC 현재 가격</span><b data-ref="close">—</b></div>
         <div><span>120일선</span><b data-ref="sma">—</b></div>
         <div><span>현재 상태</span><b data-ref="streak">—</b></div>
+        <div><span>ETH 현재 가격 (참고, 신호에는 안 씀)</span><b data-ref="ethNow">—</b></div>
       </div>
     </div>
 
@@ -1822,38 +1866,10 @@ function buildLazyPanel(sec) {
       <button type="button" class="lazy-more" data-ref="moreBtn" hidden>더 보기</button>
     </div>
 
-    <div class="card">
-      <div class="coin-card-top"><b>BTC 일봉</b><span class="coin-chart-price" data-ref="chartPrice"></span></div>
-      <div class="coin-chart lazy-chart" data-ref="chartBox"></div>
-      <div class="coin-chart-foot">
-        <span class="coin-legend"><i></i> 120일선 (마감된 일봉 기준)</span>
-        <span class="coin-attrib">차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a></span>
-      </div>
-    </div>
-
     <div class="lazy-disclaimer">이 화면은 규칙 신호 안내이며 투자 추천이 아닙니다. 현금 이자는 보유 장소에 따라 다릅니다.</div>`;
   sec.appendChild(wrap);
   wrap.querySelectorAll('[data-ref]').forEach((el) => { lazy.refs[el.dataset.ref] = el; });
 
-  const chart = LightweightCharts.createChart(lazy.refs.chartBox, {
-    autoSize: true,
-    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8ba396', fontSize: 11 },
-    grid: { vertLines: { color: 'rgba(34,48,41,0.4)' }, horzLines: { color: 'rgba(34,48,41,0.4)' } },
-    rightPriceScale: { borderColor: '#223029' },
-    timeScale: { borderColor: '#223029', rightOffset: 3 },
-    crosshair: { mode: 0 },
-    handleScroll: false, handleScale: false,
-  });
-  lazy.chart = chart;
-  lazy.candle = chart.addCandlestickSeries({
-    upColor: '#2ebd85', downColor: '#f6465c', borderVisible: false,
-    wickUpColor: '#2ebd85', wickDownColor: '#f6465c', lastValueVisible: false, priceLineVisible: false,
-    priceFormat: { type: 'price', precision: 0, minMove: 1 },
-  });
-  lazy.sma = chart.addLineSeries({
-    color: '#f0b429', lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
-    priceFormat: { type: 'price', precision: 0, minMove: 1 },
-  });
   lazy.refs.bar.addEventListener('click', (e) => {
     if (!e.target.closest('[data-gold-toggle]')) return;
     lazy.goldOpen = !lazy.goldOpen;
@@ -1950,30 +1966,6 @@ async function lazyLoadSignal() {
   }
 }
 
-async function lazyLoadChart() {
-  const seq = ++lazy.seq;
-  const r = lazy.refs;
-  try {
-    const kl = await coinFetch('/api/coin/klines?symbol=BTCUSDT&interval=1d');
-    if (seq !== lazy.seq) return;
-    const rows = kl.rows;
-    lazy.candle.setData(rows.map((x) => ({ time: x[0], open: x[1], high: x[2], low: x[3], close: x[4] })));
-    const sma = (kl.sma120 || []).map((p) => ({ time: p[0], value: p[1] })); // 서버 계산값 그대로
-    lazy.sma.setData(sma);
-    if (lazy.smaLine) lazy.sma.removePriceLine(lazy.smaLine);
-    lazy.smaLine = sma.length
-      ? lazy.sma.createPriceLine({ price: sma[sma.length - 1].value, color: '#f0b429', lineWidth: 1, lineStyle: 2, lineVisible: false, axisLabelVisible: true, title: '120일선' })
-      : null;
-    const last = rows[rows.length - 1];
-    r.chartPrice.textContent = coinFmtUsd(last[4]);
-    lazy.chart.timeScale().setVisibleRange({ from: last[0] - 365 * 86400, to: last[0] + 3 * 86400 });
-    if (kl.delayed) { r.delay.hidden = false; r.delay.title = kl.error || ''; }
-  } catch (e) {
-    r.delay.hidden = false;
-    r.delay.title = String(e.message || e);
-    r.chartPrice.textContent = '데이터 지연';
-  }
-}
 
 // ---- 금 항목 (펼침) ---------------------------------------------------------
 // 가격/등락률은 원자재 탭의 금(GC=F) 카드가 받은 값을 그대로 쓴다. (같은 값, 새 호출 없음)
@@ -2089,19 +2081,19 @@ function lazyGoldTick() {
 }
 
 function lazyOnShow() {
+  coinLoadPrices(true);
   if (!lazy.loaded) {
     lazy.loaded = true;
     lazyLoadSignal();
-    lazyLoadChart();
   } else {
     lazyTick(true);
   }
 }
 function lazyTick(force) {
   if (state.tab !== 'lazy' || document.hidden || !lazy.loaded) return;
+  coinLoadPrices(force);
   if (!force && Date.now() - lazy.at < 55000) return;
   lazyLoadSignal();
-  lazyLoadChart();
 }
 function lazyStart() {
   setInterval(lazyTick, 60000);

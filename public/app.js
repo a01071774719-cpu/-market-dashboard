@@ -35,6 +35,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'macro',
+    title: '경제지표 (FRED 9개)',
+    tabLabel: '경제지표',
+    custom: 'macro', // 아침 시황 FRED 9개 지표판(/macro/)을 안에 넣는다
+    items: [],
+  },
+  {
     id: 'fx',
     title: '환율',
     tabLabel: '환율',
@@ -562,6 +569,14 @@ function buildSections() {
       fr.className = 'charts-frame';
       fr.title = '신용 지표';
       fr.src = '/credit/';
+      sec.appendChild(fr);
+      continue;
+    }
+    if (section.custom === 'macro') {
+      const fr = document.createElement('iframe');
+      fr.className = 'charts-frame';
+      fr.title = '경제지표';
+      fr.src = '/macro/';
       sec.appendChild(fr);
       continue;
     }

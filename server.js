@@ -383,6 +383,72 @@ app.get('/api/credit', async (_req, res) => {
   res.json(out);
 });
 
+// GET /api/macro — 경제지표판: 아침 시황에서 매일 보는 FRED 9개를 한 화면에. 30분 캐시, 실패하면 저장해 둔 값(data/macro-base.json)·직전 값으로 계속 보여 준다.
+const MACRO_SERIES = [
+  { key: 'hy', fred: 'BAMLH0A0HYM2', name: '신용 스프레드 (하이일드)', group: '신용·대출', unit: '%p', dec: 2, scale: 1, freq: '매일',
+    note: '위험한 회사채(하이일드)가 국채보다 더 얹어 주는 금리. 클수록 회사채 시장이 불안. 보통 3~4, 5 넘으면 경계, 8~10 이상은 위기급.' },
+  { key: 'sloos', fred: 'DRTSCILM', name: '은행 대출 태도 (기업 대출)', group: '신용·대출', unit: '%', dec: 1, scale: 1, freq: '분기',
+    note: '대기업·중견기업 대출 기준을 "강화"했다는 은행이 "완화"했다는 은행보다 몇 %p 많은지. 0보다 클수록 은행이 대출을 조이는 중. 20~30 넘으면 경기 침체 앞두고 자주 나옴.' },
+  { key: 'delinq', fred: 'DRALACBS', name: '대출 연체율 (전체 대출)', group: '신용·대출', unit: '%', dec: 2, scale: 1, freq: '분기',
+    note: '미국 은행 전체 대출 중 연체된 비율. 오르면 빚 갚기 힘든 사람·기업이 늘고 있다는 뜻.' },
+  { key: 't10y2y', fred: 'T10Y2Y', name: '장단기 금리차 (10년−2년)', group: '금리', unit: '%p', dec: 2, scale: 1, freq: '매일',
+    note: '미국 10년물 금리 − 2년물 금리. 0 아래로 내려가면(역전) 경기 침체 신호로 자주 봄. 역전이 풀리며 다시 오를 때 침체가 오는 경우도 많음.' },
+  { key: 'mortgage', fred: 'MORTGAGE30US', name: '모기지 금리 (30년 고정)', group: '금리', unit: '%', dec: 2, scale: 1, freq: '주 1회(목)',
+    note: '미국에서 집 살 때 빌리는 30년 대출 금리. 높을수록 집 거래와 부동산이 얼어붙음.' },
+  { key: 'sofr', fred: 'SOFR', name: 'SOFR (하루짜리 담보 금리)', group: '금리', unit: '%', dec: 2, scale: 1, freq: '매일',
+    note: '미국 금융회사끼리 국채를 맡기고 하루 빌리는 금리. 기준금리 위로 튀면 시중에 달러가 모자란다는 신호.' },
+  { key: 'reserves', fred: 'WRESBAL', name: '은행 지급준비금 (지준 잔액)', group: '유동성', unit: '조 달러', dec: 3, scale: 1e6, freq: '주 1회(수)',
+    note: '은행들이 연준에 맡겨 둔 돈. 줄어들수록 시중 달러가 빡빡해짐. 3조 달러 아래로 내려가면 자금 시장이 불안해지는 경우가 있었음.' },
+  { key: 'tga', fred: 'WDTGAL', name: 'TGA 잔고 (재무부 통장)', group: '유동성', unit: '조 달러', dec: 3, scale: 1e6, freq: '주 1회(수)',
+    note: '미국 재무부가 연준에 둔 현금. 이 돈이 늘면 시중 돈이 재무부로 빨려 들어가 유동성이 줄고, 줄면 시중에 풀림.' },
+  { key: 'repo', fred: 'RPONTTLD', name: '레포 (연준 임시 대출)', group: '유동성', unit: '십억 달러', dec: 3, scale: 1, freq: '매일',
+    note: '연준이 금융회사에 국채를 담보로 하루 빌려준 돈. 평소엔 거의 0. 갑자기 커지면 시중에 돈이 모자라 연준이 급히 푼 것.' },
+];
+const macroCache = {};
+let macroBase = null;
+async function macroLive(sr) {
+  let lastErr;
+  for (let t = 0; t < 2; t++) {
+    try {
+      const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${sr.fred}&cosd=${new Date(Date.now() - 6 * 365 * 86400e3).toISOString().slice(0, 10)}`, { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(12000) });
+      if (!res.ok) throw new Error('FRED HTTP ' + res.status);
+      const rows = [];
+      for (const line of (await res.text()).trim().split('\n').slice(1)) {
+        const [d, v] = line.split(',');
+        const n = parseFloat(v);
+        if (/^\d{4}-\d\d-\d\d$/.test(d) && isFinite(n)) rows.push([d, Math.round((n / sr.scale) * 1e4) / 1e4]);
+      }
+      if (rows.length < 3) throw new Error('데이터가 너무 적음');
+      return rows;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+function macroMerge(key, live) {
+  if (!macroBase) { try { macroBase = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'macro-base.json'), 'utf8')); } catch (_) { macroBase = {}; } }
+  const m = new Map((macroBase[key] || []).map((r) => [r[0], r[1]]));
+  for (const r of live || []) m.set(r[0], r[1]);
+  return [...m.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
+}
+app.get('/api/macro', async (_req, res) => {
+  const now = Date.now();
+  const items = await Promise.all(MACRO_SERIES.map(async (sr) => {
+    const meta = { key: sr.key, code: sr.fred, name: sr.name, group: sr.group, unit: sr.unit, dec: sr.dec, freq: sr.freq, note: sr.note };
+    const c = macroCache[sr.key];
+    if (c && now - c.at < 30 * 60e3) return { ...meta, rows: c.rows };
+    try {
+      const rows = macroMerge(sr.key, await macroLive(sr));
+      macroCache[sr.key] = { rows, at: now };
+      return { ...meta, rows };
+    } catch (e) {
+      const rows = (c && c.rows) || macroMerge(sr.key, []);
+      return { ...meta, rows, error: String((e && e.message) || e), stale: rows.length > 0 };
+    }
+  }));
+  res.set('Cache-Control', 'no-store');
+  res.json({ items, today: new Date().toISOString().slice(0, 10) });
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // ---- 공통 JSON fetch 헬퍼 --------------------------------------------------

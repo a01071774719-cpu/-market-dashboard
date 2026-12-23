@@ -2835,25 +2835,6 @@ function maexpHistory(rows, from) {
   }
   return ev;
 }
-
-// 240일선 대비 위치(강세/약세 판단) + 과거에 240일선 −10% 아래로 처음 내려온 뒤 어땠는지
-function maexpTrend(rows) {
-  const c = rows.map((r) => r[4]);
-  const n = c.length;
-  const pre = new Float64Array(n + 1);
-  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + c[i];
-  const m240 = (i) => (pre[i + 1] - pre[i - 239]) / 240;
-  const gap = (i) => c[i] / m240(i) - 1;
-  const now = gap(n - 1);
-  const ev = [];
-  for (let i = 240; i < n; i++) if (gap(i) <= -0.1 && gap(i - 1) > -0.1) ev.push(i);
-  const H = 60;
-  const ok = ev.filter((i) => i + H < n);
-  const lower = ok.filter((i) => c[i + H] < c[i]).length;
-  const more5 = ok.filter((i) => Math.min(...c.slice(i + 1, i + H + 1)) / c[i] - 1 <= -0.05).length;
-  const more10 = ok.filter((i) => Math.min(...c.slice(i + 1, i + H + 1)) / c[i] - 1 <= -0.1).length;
-  return { gap: now, since: rows[0][0].slice(0, 4), count: ok.length, lower, more5, more10, days: H };
-}
 let maexpCache = null;
 app.get('/api/maexp', async (_req, res) => {
   if (maexpCache && Date.now() - maexpCache.at < 10 * 60e3) { res.set('Cache-Control', 'no-store'); return res.json(maexpCache.body); }
@@ -2894,7 +2875,6 @@ app.get('/api/maexp', async (_req, res) => {
         key, name, date: last[0], close, ma: m, above, stateSince, gapPct: m[60] / m[240] - 1,
         out60: outgoing(60), out240: outgoing(240),
         flat: { days: flat, date: flat ? maexpAddBizDays(last[0], flat) : null }, levels,
-        trend: maexpTrend(rows),
         history: { since: from.slice(0, 4), count: ev.length, thr, median, medAlready: medOf(ev.map((e) => e.already)), medAfter: medOf(ev.map((e) => e.after)), recent: ev.slice(-6).reverse() },
       });
     } catch (e) {

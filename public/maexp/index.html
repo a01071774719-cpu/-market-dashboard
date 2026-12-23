@@ -146,11 +146,6 @@ function draw(it){
   // 선 값
   h+=`<div class="ma">`+[5,20,60,120,240].map(k=>`<div><small><span class="dot" style="background:${COL[k]}"></span>${k}일선</small><b>${n0(it.ma[k])}</b></div>`).join('')+`</div>`;
   h+=`<div class="sub">종가가 그대로라면 하루에 <b>60일선은 ${d60>=0?'+':'−'}${Math.abs(d60).toFixed(Math.abs(d60)<10?1:0)}</b>, <b>240일선은 ${d240>=0?'+':'−'}${Math.abs(d240).toFixed(Math.abs(d240)<10?1:0)}</b> 움직여요. (오늘 들어오는 값과 빠지는 옛 값의 차이 ÷ 일수)</div>`;
-  // 240일선 대비 위치
-  {const T=it.trend;if(T){const pc=(a)=>Math.round(a/T.count*100)+'%';
-  const st=T.gap<=-0.1?'약세 (240일선보다 10% 넘게 아래)':T.gap<0?'약세 쪽 (240일선 아래, 아직 10%는 아님)':'강세 쪽 (240일선 위)';
-  h+=`<h2>종가가 240일선보다 어디에 있나</h2><div class="state ${T.gap<0?'bad':'ok'}">지금 종가는 240일선보다 <b>${pct(T.gap)}</b> → <b>${st}</b></div>`+
-   `<div class="sub">${T.since}년 이후, 종가가 240일선 <b>−10% 아래로 처음 내려온 날</b> ${T.count}번을 보면 ${T.days}거래일(약 3개월) 뒤에<br>· 그날보다 더 낮은 가격: <b>${T.lower}번 (${pc(T.lower)})</b><br>· 3개월 안에 5% 더 빠진 적: ${T.more5}번 (${pc(T.more5)})<br>· 3개월 안에 10% 더 빠진 적: ${T.more10}번 (${pc(T.more10)})<br>즉 반반 정도예요. 바닥도 폭락 확정도 아니에요.</div>`}}
   // 가격별 표
   h+=`<h2>종가가 앞으로 이 가격으로 계속 유지되면?</h2><table><tr><th>가격</th><th>지금보다</th><th>${kind}까지</th></tr>`+
     it.levels.map(l=>{const me=l.pct===0;return `<tr class="pick ${l.pct===scen?'sel':''}" data-p="${l.pct}"><td>${n0(l.price)}${me?' (오늘 종가)':''}</td><td class="${l.pct>0?'up':l.pct<0?'dn':''}">${l.pct===0?'0%':pct(l.pct,0)}</td><td>${l.days?`<b>${l.days}거래일</b> · ${md(l.date)}경`:`<span class="sub">${D.k}거래일 안엔 없어요</span>`}</td></tr>`}).join('')+`</table>`;

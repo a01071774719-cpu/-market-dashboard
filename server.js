@@ -314,11 +314,11 @@ app.get('/api/t10y2y', async (_req, res) => {
   }
 });
 
-// GET /api/credit — 신용 탭: 하이일드 스프레드(FRED BAMLH0A0HYM2), CCC 이하 금리(BAMLH0A3HYCEY), MOVE 지수(야후 ^MOVE).
+// GET /api/credit — 신용 탭: 하이일드 스프레드(FRED BAMLH0A0HYM2), CCC 등급 스프레드(BAMLH0A3HYC = CCC 금리 − 국채 금리), MOVE 지수(야후 ^MOVE).
 //  · 각각 따로 받아서 하나가 실패해도 나머지는 보여 준다. 30분 캐시, 실패하면 직전 값을 그대로 쓰고 error 로 알린다.
 const CREDIT_SERIES = [
   { key: 'hy', name: '하이일드 스프레드', unit: '%p', fred: 'BAMLH0A0HYM2' },
-  { key: 'ccc', name: 'CCC 이하 금리', unit: '%', fred: 'BAMLH0A3HYCEY' },
+  { key: 'ccc', name: 'CCC 등급 스프레드', unit: '%p', fred: 'BAMLH0A3HYC' },
   { key: 'move', name: 'MOVE 지수', unit: '', yahoo: '^MOVE' },
 ];
 const creditCache = {};

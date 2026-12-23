@@ -31,7 +31,7 @@ svg{width:100%;height:auto;display:block;touch-action:pan-y}
 <script>
 const SERIES=[
  {key:'hy',dec:2,note:'값이 클수록 회사채 시장이 불안. 보통 3~4 안팎, 5 넘으면 경계, 8~10 이상은 위기급.'},
- {key:'ccc',dec:2,note:'가장 신용이 낮은 회사채의 금리. 오르면 약한 기업부터 자금 사정이 나빠진다는 신호.'},
+ {key:'ccc',dec:2,note:'CCC등급 금리 − 국채금리(만기가 비슷한 국채, 10년물 아님). 가장 신용이 낮은 회사채가 국채보다 얼마나 더 얹어 주는지. 오르면 약한 기업부터 자금 사정이 나빠진다는 신호.'},
  {key:'move',dec:1,note:'미국 국채 금리의 출렁임(공포지수 같은 것). 낮으면 안정, 100 넘으면 채권시장 불안.'}];
 let DATA=null,years=1;
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));

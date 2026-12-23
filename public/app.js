@@ -43,8 +43,8 @@ const SECTIONS = [
   },
   {
     id: 'maexp',
-    title: '이평선 예측 (데드크로스 · 골든크로스)',
-    tabLabel: '이평선 예측',
+    title: '예측 코너 (데드크로스 · 골든크로스)',
+    tabLabel: '예측 코너',
     custom: 'maexp', // 60일선·240일선이 언제 만나는지 자동 계산 화면(/maexp/)을 안에 넣는다
     items: [],
   },
@@ -457,9 +457,11 @@ function buildSignalStrip(sec) {
     const chip = (label, it) => {
       if (!it || it.error) return `<span class="signal-chip">${label} <b>—</b></span>`;
       const st = SIGNAL_STAGE[it.stage];
-      return `<span class="signal-chip ${st.cls}">${label} <b>${st.label}</b></span>`;
+      return `<span class="signal-chip ${st.cls} go-chart" data-go="${it.key}">${label} <b>${st.label}</b></span>`;
     };
+    const goChart = (key) => { chartsUi.sub = key; showTab('charts'); window.scrollTo({ top: 0 }); };
     head.innerHTML = `${chip('한국', by.kospi)}${chip('미국', by.sp500)}`;
+    head.querySelectorAll('.go-chart').forEach((el) => el.addEventListener('click', () => goChart(el.dataset.go)));
     rows.innerHTML = '';
     for (const it of items) {
       const row = document.createElement('div');
@@ -475,6 +477,11 @@ function buildSignalStrip(sec) {
           `<span class="signal-name">${it.name}</span>` +
           `<span class="signal-badge">${st.label}</span>` +
           `<span class="signal-detail">종가는 240일선보다 <b class="${it.gap240Pct >= 0 ? 'up' : 'down'}">${sgn(it.gap240Pct)}</b>${brk}<br>${st.say} · ${cross}</span>`;
+      }
+      if (!it.error && CHART_SUBS.some((c) => c.id === it.key)) {
+        row.classList.add('go-chart');
+        row.insertAdjacentHTML('beforeend', '<span class="go-hint">차트 보기 ›</span>');
+        row.addEventListener('click', () => goChart(it.key));
       }
       rows.appendChild(row);
     }
@@ -597,7 +604,7 @@ function buildSections() {
     if (section.custom === 'maexp') {
       const fr = document.createElement('iframe');
       fr.className = 'charts-frame';
-      fr.title = '이평선 예측';
+      fr.title = '예측 코너';
       fr.src = '/maexp/';
       sec.appendChild(fr);
       continue;

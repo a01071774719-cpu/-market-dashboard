@@ -314,6 +314,75 @@ app.get('/api/t10y2y', async (_req, res) => {
   }
 });
 
+// GET /api/credit — 신용 탭: 하이일드 스프레드(FRED BAMLH0A0HYM2), CCC 이하 금리(BAMLH0A3HYCEY), MOVE 지수(야후 ^MOVE).
+//  · 각각 따로 받아서 하나가 실패해도 나머지는 보여 준다. 30분 캐시, 실패하면 직전 값을 그대로 쓰고 error 로 알린다.
+const CREDIT_SERIES = [
+  { key: 'hy', name: '하이일드 스프레드', unit: '%p', fred: 'BAMLH0A0HYM2' },
+  { key: 'ccc', name: 'CCC 이하 금리', unit: '%', fred: 'BAMLH0A3HYCEY' },
+  { key: 'move', name: 'MOVE 지수', unit: '', yahoo: '^MOVE' },
+];
+const creditCache = {};
+async function creditLive(sr) {
+  let rows = [];
+  if (sr.fred) {
+    let lastErr;
+    for (let t = 0; t < 2; t++) { // FRED 는 가끔 한 번 끊기므로 한 번 더 시도
+      try {
+        const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${sr.fred}`, { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(12000) });
+        if (!res.ok) throw new Error('FRED HTTP ' + res.status);
+        const txt = await res.text();
+        for (const line of txt.trim().split('\n').slice(1)) {
+          const [d, v] = line.split(',');
+          const n = parseFloat(v);
+          if (/^\d{4}-\d\d-\d\d$/.test(d) && isFinite(n)) rows.push([d, n]);
+        }
+        lastErr = null; break;
+      } catch (e) { lastErr = e; rows = []; }
+    }
+    if (lastErr) throw lastErr;
+  } else {
+    const j = await fetchYahooChart(sr.yahoo, '1y', '1d');
+    const r = j.chart.result[0];
+    const ts = r.timestamp || [], cl = r.indicators.quote[0].close || [];
+    for (let i = 0; i < ts.length; i++) {
+      if (cl[i] == null) continue;
+      rows.push([new Date(ts[i] * 1000).toISOString().slice(0, 10), Math.round(cl[i] * 100) / 100]);
+    }
+  }
+  if (rows.length < 20) throw new Error('데이터가 너무 적음');
+  return rows;
+}
+// 저장해 둔 과거(data/credit-base.json) + 받아 온 최신 값을 날짜로 합친다(겹치면 새로 받은 값 우선).
+// 그래서 FRED·야후가 통째로 막혀도 차트는 비지 않는다.
+let creditBase = null;
+function creditMerge(key, live) {
+  if (!creditBase) { try { creditBase = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'credit-base.json'), 'utf8')); } catch (_) { creditBase = {}; } }
+  const m = new Map((creditBase[key] || []).map((r) => [r[0], r[1]]));
+  for (const r of live || []) m.set(r[0], r[1]);
+  const all = [...m.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
+  if (!all.length) return [];
+  const cut = new Date(Date.parse(all[all.length - 1][0] + 'T00:00:00Z') - 3 * 365 * 86400e3).toISOString().slice(0, 10);
+  return all.filter((r) => r[0] >= cut);
+}
+app.get('/api/credit', async (_req, res) => {
+  const now = Date.now();
+  const out = {};
+  await Promise.all(CREDIT_SERIES.map(async (sr) => {
+    const c = creditCache[sr.key];
+    if (c && now - c.at < 30 * 60e3) { out[sr.key] = { name: sr.name, unit: sr.unit, rows: c.rows }; return; }
+    try {
+      const rows = creditMerge(sr.key, await creditLive(sr));
+      creditCache[sr.key] = { rows, at: now };
+      out[sr.key] = { name: sr.name, unit: sr.unit, rows };
+    } catch (e) {
+      const rows = (c && c.rows) || creditMerge(sr.key, []);
+      out[sr.key] = { name: sr.name, unit: sr.unit, rows, error: String((e && e.message) || e), stale: rows.length > 0 };
+    }
+  }));
+  res.set('Cache-Control', 'no-store');
+  res.json(out);
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // ---- 공통 JSON fetch 헬퍼 --------------------------------------------------

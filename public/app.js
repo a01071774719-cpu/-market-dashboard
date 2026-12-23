@@ -145,6 +145,13 @@ const SECTIONS = [
     ],
   },
   {
+    id: 'credit',
+    title: '신용 (하이일드 · CCC · MOVE)',
+    tabLabel: '신용',
+    custom: 'credit', // 신용 지표 3종 차트 페이지(/credit/)를 안에 넣는다
+    items: [],
+  },
+  {
     id: 'feargreed',
     title: '공포탐욕지수',
     tabLabel: '공포탐욕지수',
@@ -411,6 +418,14 @@ function buildSections() {
     }
     if (section.custom === 'charts') {
       buildChartsPanel(sec);
+      continue;
+    }
+    if (section.custom === 'credit') {
+      const fr = document.createElement('iframe');
+      fr.className = 'charts-frame';
+      fr.title = '신용 지표';
+      fr.src = '/credit/';
+      sec.appendChild(fr);
       continue;
     }
     if (section.custom === 'linkout') {

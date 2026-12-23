@@ -2203,6 +2203,8 @@ const alloc = {
   price: {},         // key -> { v, t, manual }
   redis: true,       // 남은 돈으로 1주씩 더 사서 비중 맞추기
   cashSel: Object.assign({}, CFG.cashSel), // 현금 칸에 고른 ETF 종목코드 ('' = 선택 안 함, 금액만 표시)
+  fx: { v: null, manual: false, src: '' }, // 원/달러 환율 (달러 탭에서만 사용)
+  evalSrc: 'usd', evalWon: 0, depSrc: 'usd', depWon: 0, // 원·달러 중 어느 칸에 직접 넣었는지와 원화 입력값
   seq: 0, at: 0, loaded: false, refs: {},
 };
 try {
@@ -2214,13 +2216,16 @@ try {
     if (sv.hold && typeof sv.hold === 'object') alloc.hold = sv.hold;
     if (sv.holdVal && typeof sv.holdVal === 'object') alloc.holdVal = sv.holdVal;
     if (typeof sv.redis === 'boolean') alloc.redis = sv.redis;
+    if (sv.evalSrc === 'won' && sv.evalWon > 0) { alloc.evalSrc = 'won'; alloc.evalWon = sv.evalWon; }
+    if (sv.depSrc === 'won' && sv.depWon > 0) { alloc.depSrc = 'won'; alloc.depWon = sv.depWon; }
+    if (sv.fxManual > 0) alloc.fx = { v: sv.fxManual, manual: true, src: '직접 입력' };
     if (sv.cashVer === 2 && sv.cashSel && typeof sv.cashSel === 'object') {
       for (const k of Object.keys(CFG.cashSel)) if (typeof sv.cashSel[k] === 'string' && (sv.cashSel[k] === '' || CFG.codeRe.test(sv.cashSel[k]))) alloc.cashSel[k] = sv.cashSel[k];
     }
   }
 } catch (_) {}
 function allocSave() {
-  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, totalEval: alloc.totalEval, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis, cashSel: alloc.cashSel, cashVer: 2 })); } catch (_) {}
+  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, totalEval: alloc.totalEval, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis, cashSel: alloc.cashSel, cashVer: 2, evalSrc: alloc.evalSrc, evalWon: alloc.evalWon, depSrc: alloc.depSrc, depWon: alloc.depWon, fxManual: alloc.fx.manual ? alloc.fx.v : 0 })); } catch (_) {}
 }
 
 // 순수 계산: rows=[{key,w}], prices={key:price}, total=총 자산
@@ -2294,12 +2299,26 @@ function buildAllocPanel(sec) {
       <span class="alloc-season" data-ref="seasonNote"></span>
     </div>
     <div class="card alloc-input-card">
+      ${CFG.fx ? `
+      <div class="alloc-fxline">환율 <input class="alloc-fx" data-role="fx" inputmode="decimal" autocomplete="off" aria-label="원/달러 환율" /> 원/달러 <span class="alloc-note" data-ref="fxNote">불러오는 중…</span></div>
+      <div class="alloc-total-label">총 평가금액 (보유 종목 합계) · 원 또는 달러 중 한 곳만 입력
+        <div class="alloc-pair">
+          <input class="alloc-total" data-role="evalWon" inputmode="numeric" placeholder="원화 (₩)" autocomplete="off" />
+          <input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="달러 ($)" autocomplete="off" />
+        </div>
+      </div>
+      <div class="alloc-total-label">예수금 (남은 현금) · 원 또는 달러 중 한 곳만 입력
+        <div class="alloc-pair">
+          <input class="alloc-total" data-role="depWon" inputmode="numeric" placeholder="원화 (₩)" autocomplete="off" />
+          <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="달러 ($)" autocomplete="off" />
+        </div>
+      </div>` : `
       <label class="alloc-total-label">총 평가금액 (보유 종목 합계) · ${CFG.unit}
         <input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="${CFG.phEval}" autocomplete="off" />
       </label>
       <label class="alloc-total-label">예수금 (남은 현금) · ${CFG.unit}
         <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="${CFG.phDep}" autocomplete="off" />
-      </label>
+      </label>`}
       <div class="alloc-hint"><b>총 평가금액 + 예수금 = 총 자산</b>입니다. 총 평가금액만 넣으면 종목별 <b>목표 주수</b>가 나오니 지금 들고 있는 주수와 비교하세요. 종목마다 보유 주수(또는 평가금액)를 넣으면 "몇 주 사고 팔지"를 자동으로 계산하고, 이때 총 평가금액은 종목 합계로 자동 계산됩니다.</div>
       <label class="alloc-check"><input type="checkbox" data-role="redis" /> 남은 돈으로 1주씩 더 사서 비중 맞추기</label>
       <div class="alloc-sum" data-ref="sum"></div>
@@ -2315,8 +2334,20 @@ function buildAllocPanel(sec) {
   const evalEl = wrap.querySelector('[data-role="eval"]');
   alloc.refs.evalEl = evalEl;
   evalEl.value = alloc.totalEval > 0 ? alloc.totalEval.toLocaleString('en-US') : '';
-  evalEl.addEventListener('input', () => { alloc.totalEval = allocParseNum(evalEl.value); allocSave(); allocUpdate(); });
+  evalEl.addEventListener('input', () => { alloc.totalEval = allocParseNum(evalEl.value); alloc.evalSrc = 'usd'; alloc.evalWon = 0; allocSave(); allocUpdate(); });
   evalEl.addEventListener('blur', () => allocUpdate());
+  if (CFG.fx) {
+    const evalWonEl = wrap.querySelector('[data-role="evalWon"]');
+    const depWonEl = wrap.querySelector('[data-role="depWon"]');
+    const fxEl = wrap.querySelector('[data-role="fx"]');
+    alloc.refs.evalWonEl = evalWonEl; alloc.refs.depWonEl = depWonEl; alloc.refs.fxEl = fxEl;
+    evalWonEl.addEventListener('input', () => { alloc.evalWon = Math.round(allocParseNum(evalWonEl.value)); alloc.evalSrc = alloc.evalWon > 0 ? 'won' : 'usd'; if (alloc.evalSrc === 'usd') alloc.totalEval = 0; allocSave(); allocUpdate(); });
+    depWonEl.addEventListener('input', () => { alloc.depWon = Math.round(allocParseNum(depWonEl.value)); alloc.depSrc = alloc.depWon > 0 ? 'won' : 'usd'; if (alloc.depSrc === 'usd') alloc.deposit = 0; allocSave(); allocUpdate(); });
+    evalWonEl.addEventListener('blur', () => allocUpdate());
+    depWonEl.addEventListener('blur', () => allocUpdate());
+    fxEl.addEventListener('input', () => { const n = allocParseNum(fxEl.value); alloc.fx = n > 0 ? { v: n, manual: true, src: '직접 입력' } : { v: null, manual: false, src: '' }; allocSave(); allocUpdate(); });
+    fxEl.addEventListener('blur', () => { if (!(allocParseNum(fxEl.value) > 0)) allocFetchFx().then(() => allocUpdate()); else allocUpdate(); });
+  }
   const redisEl = wrap.querySelector('[data-role="redis"]');
   depEl.value = alloc.deposit > 0 ? alloc.deposit.toLocaleString('en-US') : '';
   redisEl.checked = alloc.redis;
@@ -2329,7 +2360,7 @@ function buildAllocPanel(sec) {
     allocBuildRows();
     allocUpdate();
   });
-  depEl.addEventListener('input', () => { alloc.deposit = allocParseNum(depEl.value); allocSave(); allocUpdate(); });
+  depEl.addEventListener('input', () => { alloc.deposit = allocParseNum(depEl.value); alloc.depSrc = 'usd'; alloc.depWon = 0; allocSave(); allocUpdate(); });
   depEl.addEventListener('blur', () => { depEl.value = alloc.deposit > 0 ? alloc.deposit.toLocaleString('en-US') : ''; });
   redisEl.addEventListener('change', () => { alloc.redis = redisEl.checked; allocSave(); allocUpdate(); });
   r.list.addEventListener('input', (e) => {
@@ -2461,6 +2492,11 @@ function allocFillHold() {
 function allocUpdate() {
   const r = alloc.refs;
   if (!r.list) return;
+  if (CFG.fx) { // 원화로 넣은 칸은 환율로 달러로 바꿔서 계산한다 (환율이 바뀌면 달러 값도 따라 바뀜)
+    const fxv = alloc.fx && alloc.fx.v > 0 ? alloc.fx.v : 0;
+    if (alloc.evalSrc === 'won') alloc.totalEval = fxv > 0 ? alloc.evalWon / fxv : 0;
+    if (alloc.depSrc === 'won') alloc.deposit = fxv > 0 ? alloc.depWon / fxv : 0;
+  }
   const mode = ALLOC_MODES[alloc.mode];
   const keyRows = allocRowKeys();
   const prices = {};
@@ -2486,6 +2522,7 @@ function allocUpdate() {
     ev.classList.toggle('alloc-auto', autoSum);
     if (document.activeElement !== ev) ev.value = typedEval ? alloc.totalEval.toLocaleString('en-US') : (autoSum && holdTotal > 0 ? Math.round(holdTotal).toLocaleString('en-US') : '');
   }
+  if (CFG.fx) allocFillFx(typedEval ? alloc.totalEval : (autoSum ? holdTotal : 0));
   const total = holdTotal + alloc.deposit;
   const cashW = mode.cash.reduce((a, [, w]) => a + w, 0);
   const cashAmt = total * cashW / 100;
@@ -2539,8 +2576,34 @@ function allocUpdate() {
     : '시세를 불러오는 중…';
 }
 
+function allocFillFx(evalUsd) {
+  const r = alloc.refs;
+  if (!r.fxEl) return;
+  const fxv = alloc.fx && alloc.fx.v > 0 ? alloc.fx.v : 0;
+  if (document.activeElement !== r.fxEl) r.fxEl.value = fxv > 0 ? fxv.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
+  if (r.fxNote) r.fxNote.textContent = fxv > 0 ? (alloc.fx.manual ? '직접 입력한 환율' : '실시간 환율 · ' + (alloc.fx.src || '')) + ' (증권 앱 환율과 다르면 고쳐 쓰세요)' : '환율을 불러오지 못했어요. 환율 칸에 직접 입력하세요.';
+  const set = (el, v) => { if (el && document.activeElement !== el) el.value = v > 0 ? Math.round(v).toLocaleString('en-US') : ''; };
+  if (alloc.evalSrc !== 'won') set(r.evalWonEl, fxv > 0 ? evalUsd * fxv : 0);
+  if (alloc.depSrc !== 'won') set(r.depWonEl, fxv > 0 ? alloc.deposit * fxv : 0);
+  if (alloc.evalSrc === 'won' && r.evalEl && document.activeElement !== r.evalEl) r.evalEl.value = evalUsd > 0 ? (Math.round(evalUsd * 100) / 100).toLocaleString('en-US') : '';
+  if (alloc.depSrc === 'won') { const d = r.list.closest('.alloc-panel').querySelector('[data-role="deposit"]'); if (d && document.activeElement !== d) d.value = alloc.deposit > 0 ? (Math.round(alloc.deposit * 100) / 100).toLocaleString('en-US') : ''; }
+  if (alloc.evalSrc === 'won' && r.evalWonEl && document.activeElement !== r.evalWonEl) r.evalWonEl.value = alloc.evalWon > 0 ? alloc.evalWon.toLocaleString('en-US') : '';
+  if (alloc.depSrc === 'won' && r.depWonEl && document.activeElement !== r.depWonEl) r.depWonEl.value = alloc.depWon > 0 ? alloc.depWon.toLocaleString('en-US') : '';
+}
+async function allocFetchFx() {
+  if (!CFG.fx || (alloc.fx && alloc.fx.manual)) return;
+  try {
+    const res = await fetch('/api/fx-krw?range=5d&interval=1d');
+    const d = await res.json();
+    if (!res.ok || !(d.price > 500)) throw new Error(d.error || '환율 없음');
+    alloc.fx = { v: Math.round(d.price * 100) / 100, manual: false, src: d.source === 'naver' ? '네이버' : '야후 파이낸스' };
+  } catch (_) {
+    if (!(alloc.fx && alloc.fx.v > 0)) alloc.fx = { v: null, manual: false, src: '' };
+  }
+}
 async function allocFetchPrices() {
   const seq = ++alloc.seq;
+  if (CFG.fx) allocFetchFx().then(() => allocUpdate());
   const keys = new Set(Object.keys(ALLOC_ETFS));
   Object.values(alloc.cashSel).forEach((c) => { if (c) keys.add('c:' + c); });
   [...Object.keys(alloc.hold), ...Object.keys(alloc.holdVal)].forEach((k) => { if (String(k).startsWith('c:')) keys.add(k); });
@@ -2582,7 +2645,7 @@ const ALLOC_KR = allocMake({
   etfs: ETFS_KR, cash: CASH_KR, modes: MODES_KR,
 });
 const ALLOC_US = allocMake({
-  id: 'allocus', ls: 'alloc.us.v1', suffix: '', unit: '달러', defMode: 'winter',
+  id: 'allocus', ls: 'alloc.us.v1', suffix: '', unit: '달러', defMode: 'winter', fx: true,
   fmt: (v) => '$' + Math.round(v).toLocaleString('en-US'),
   phEval: '증권사 앱의 총 평가금액 ($)', phDep: '예: 10,000',
   codeRe: /^[A-Z][A-Z.]{0,5}$/, promptMsg: '미국 ETF 티커를 입력하세요 (예: SGOV)', customLabel: '티커 직접 입력…',

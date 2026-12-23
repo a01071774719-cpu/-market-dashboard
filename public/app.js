@@ -466,7 +466,7 @@ function buildSignalStrip(sec) {
       const open = forceOpen ? true : pn.box.hidden;
       pn.box.hidden = !open;
       pn.row.classList.toggle('open', open);
-      pn.hint.textContent = open ? '차트 닫기 ˄' : '차트 보기 ›';
+      pn.hint.textContent = open ? '차트 닫기' : '차트 열기';
       if (open && !pn.fr.getAttribute('src')) pn.fr.setAttribute('src', pn.src);
       if (open) pn.row.scrollIntoView({ block: 'start', behavior: 'smooth' });
     };
@@ -491,7 +491,7 @@ function buildSignalStrip(sec) {
       }
       if (!it.error && CHART_SUBS.some((c) => c.id === it.key)) {
         row.classList.add('go-chart');
-        row.insertAdjacentHTML('beforeend', '<span class="go-hint">차트 보기 ›</span>');
+        row.insertAdjacentHTML('beforeend', '<span class="go-hint">차트 열기</span>');
         row.addEventListener('click', () => toggleChart(it.key));
       }
       rows.appendChild(row);

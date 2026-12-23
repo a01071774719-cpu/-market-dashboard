@@ -475,8 +475,12 @@ function buildCrisisCard(sec) {
   const load = () => {
     loaded = true;
     fetch('/api/crisis').then((r) => r.json()).then((j) => {
-      const idx = j.indices || [];
-      let h = '<table class="crisis-table"><thead><tr><th></th>' + idx.map((i) => `<th>${i.name}</th>`).join('') + '</tr></thead><tbody>';
+      const idx = (j.indices || []).filter((i) => i.key !== 'sp500');
+      let h = '<div class="crisis-sub">S&amp;P 500 · 큰 하락과 회복 (1969년~)</div><table class="crisis-table crisis-long"><thead><tr><th>시기</th><th>하락</th><th>저점까지</th><th>회복까지</th></tr></thead><tbody>';
+      for (const e of j.sp500Long || []) {
+        h += `<tr><th>${e.name}${e.tag ? `<em class="crisis-tag">${e.tag}</em>` : ''}</th><td><b class="down">${e.dropPct.toFixed(0)}%</b></td><td>${fmtM(e.monthsToLow)}</td><td>${fmtM(e.monthsToRecover)}</td></tr>`;
+      }
+      h += '</tbody></table><div class="crisis-sub">한국·나스닥 · 최근 4번</div><table class="crisis-table"><thead><tr><th></th>' + idx.map((i) => `<th>${i.name}</th>`).join('') + '</tr></thead><tbody>';
       for (const c of j.crises || []) {
         h += `<tr><th>${c.name}</th>`;
         for (const i of idx) {
@@ -486,7 +490,7 @@ function buildCrisisCard(sec) {
         }
         h += '</tr>';
       }
-      h += '</tbody></table><p class="crisis-note">큰 숫자는 전고점 종가에서 저점 종가까지 빠진 %예요. <b>저점</b>은 전고점에서 저점까지 걸린 기간, <b>회복</b>은 저점에서 전고점을 다시 넘기까지 걸린 기간이에요. 과거 자료이고 미래를 보장하지 않아요.</p>';
+      h += '</tbody></table><p class="crisis-note">하락은 전고점 종가에서 저점 종가까지 빠진 %예요. <b>저점</b>은 전고점에서 저점까지 걸린 기간, <b>회복</b>은 저점에서 전고점을 다시 넘기까지 걸린 기간이에요. 가격지수 기준이라 배당은 빠져 있어요. 과거 자료이고 미래를 보장하지 않아요.</p>';
       body.innerHTML = h;
     }).catch(() => { body.innerHTML = '<div class="signal-loading">표를 못 불러왔어요</div>'; });
   };

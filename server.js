@@ -2578,6 +2578,16 @@ const CRISES = [
   { id: 'covid', name: '코로나', peak: ['2020-01-15', '2020-03-01'] },
   { id: 'rates22', name: '2022 금리인상', peak: ['2021-10-01', '2022-03-01'] },
 ];
+// S&P 500 만 1927년 자료가 있어서 옛날 사건까지 따로 보여 준다. tag '중공황' 은 사용자가 정한 표시.
+const SP_LONG = [
+  { name: '1969~70', tag: '중공황', peak: ['1968-06-01', '1969-06-30'] },
+  { name: '1973~74', tag: '중공황', peak: ['1972-06-01', '1973-06-30'] },
+  { name: '1987 블랙먼데이', tag: null, peak: ['1987-06-01', '1987-09-30'] },
+  { name: '2000 닷컴버블', tag: '중공황', peak: ['1999-12-01', '2000-12-31'] },
+  { name: '2008 금융위기', tag: '중공황', peak: ['2007-06-01', '2008-03-31'] },
+  { name: '2020 코로나', tag: null, peak: ['2020-01-15', '2020-03-01'] },
+  { name: '2022 금리인상', tag: null, peak: ['2021-10-01', '2022-03-01'] },
+];
 let crisisCache = null;
 function computeCrisis() {
   const out = { crises: CRISES.map((c) => ({ id: c.id, name: c.name })), indices: [] };
@@ -2605,6 +2615,26 @@ function computeCrisis() {
     }
     out.indices.push({ key, name, items });
   }
+  // S&P 500 긴 목록
+  const sp = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'sp500-base.json'), 'utf8')).map((r) => [r[0], r[4]]);
+  const mDiff2 = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000 / 30.44);
+  out.sp500Long = SP_LONG.map((c) => {
+    const win = sp.filter((r) => r[0] >= c.peak[0] && r[0] <= c.peak[1]);
+    const pk = win.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const pi = sp.findIndex((r) => r[0] === pk[0]);
+    let rec = null;
+    for (let i = pi + 1; i < sp.length; i++) if (sp[i][1] >= pk[1]) { rec = sp[i]; break; }
+    const end = rec ? sp.findIndex((r) => r[0] === rec[0]) : sp.length - 1;
+    let low = sp[pi];
+    for (let i = pi; i <= end; i++) if (sp[i][1] < low[1]) low = sp[i];
+    return {
+      name: c.name, tag: c.tag, peakDate: pk[0], lowDate: low[0],
+      dropPct: Math.round((low[1] / pk[1] - 1) * 1000) / 10,
+      monthsToLow: mDiff2(pk[0], low[0]),
+      recoverDate: rec ? rec[0] : null,
+      monthsToRecover: rec ? mDiff2(low[0], rec[0]) : null,
+    };
+  });
   return out;
 }
 app.get('/api/crisis', (_req, res) => {

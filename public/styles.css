@@ -1160,3 +1160,9 @@ h1::before {
 .crisis-table td b { display: block; font-size: 18px; margin-bottom: 2px; }
 .crisis-table td small { display: block; color: var(--text-dim); font-size: 11px; line-height: 1.5; white-space: nowrap; }
 .crisis-note { margin: 10px 2px 0; font-size: 12px; line-height: 1.6; color: var(--text-dim); }
+
+.crisis-sub { margin: 12px 2px 6px; font-size: 13px; font-weight: 700; color: var(--text); } .crisis-sub:first-child { margin-top: 0; }
+.crisis-long th, .crisis-long td { vertical-align: middle; }
+.crisis-long td b { display: inline; font-size: 16px; margin: 0; }
+.crisis-long tbody th { width: 38%; font-size: 13px; }
+.crisis-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; font-style: normal; font-size: 11px; font-weight: 700; border-radius: 999px; background: rgba(246,70,92,.16); color: var(--down); }

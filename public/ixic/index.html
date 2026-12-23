@@ -28,7 +28,7 @@ body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #i
  <div id="top"><h1>나스닥 종합(IXIC) 일봉 · 전체 기간</h1><div id="info">불러오는 중…</div><div id="live"></div><div id="health"></div></div>
  <div id="bar">
   <button data-go="1973-01-01">1973</button><button data-go="1987-01-01">1987</button><button data-go="1999-01-01">1999</button><button data-go="2000-01-01">2000</button><button data-go="2008-01-01">2008</button><button data-go="2020-01-01">2020</button><button data-go="2022-01-01">2022</button><button id="all">전체</button><button id="recent">최근</button>
-  <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="log">로그</button><button id="fs">전체화면</button>
+  <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="meas">등락률</button><button id="log">로그</button><button id="fs">전체화면</button>
  </div>
  <div id="wrap"><canvas id="c"></canvas></div>
  <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 1984년 10월 10일 이전은 종가만 있어 선으로 표시 · 자료: 야후 파이낸스 ^IXIC</div>
@@ -39,6 +39,7 @@ const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let D=[],W=0,H=0,dpr=1,cutIdx=0;
 let Dc=[],liveIdx=-1,liveRef=null; // Dc=저장된 확정 봉만, liveIdx=화면에서만 덮어 그린 오늘(장중) 봉의 위치(-1=없음)
 let bw=6,first=0,sel=-1,showBox=true,logMode='auto';
+let measureOn=false,mp=[],yMap=null; // 재기 도구: 켜면 차트에서 두 점을 찍어 상승·하락률을 계산
 const PADR=52,PADB=22,PADT=8,MINBW=0.04,MAXBW=30;
 const MA=[[5,'#000',1,[]],[20,RED,1.8,[]],[60,'#1a9a30',2.6,[]],[120,BLUE,1,[4,3]],[240,'#ff69b4',2.6,[]]];
 const dark=()=>matchMedia('(prefers-color-scheme:dark)').matches;
@@ -57,6 +58,7 @@ function draw(){
  const f=useLog?Math.log:(v=>v);
  let flo=f(lo),fhi=f(hi);const pad=(fhi-flo)*0.06;flo-=pad;fhi+=pad;
  const ph=H-PADB-PADT,y=v=>PADT+(fhi-f(v))/(fhi-flo)*ph;
+ yMap=y;
  const fg=dark()?'#eee':'#111',gr=dark()?'#ffffff22':'#0000001a';
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
  ctx.font='11px sans-serif';ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineWidth=1;
@@ -107,6 +109,7 @@ function draw(){
   }
  }
  if(sel>=0){const x=Math.round(xOf(sel))+.5;ctx.strokeStyle=dark()?'#fff6':'#0006';ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,PADT);ctx.lineTo(x,H-PADB);ctx.stroke();ctx.setLineDash([])}
+ measureDraw(y);
  ctx.restore();
  info();
 }
@@ -114,7 +117,57 @@ function info(){
  const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],chg=(d[4]/p-1)*100,col=chg>=0?RED:BLUE;
  let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · (1984년 10월 이전: 종가만)')+'<br>';
  s+=`5일 ${fmt(d[5])} · <span style="color:${RED}">20일 ${fmt(d[6])}</span> · <span style="color:#1a9a30">60일 ${fmt(d[7])}</span> · <span style="color:${BLUE}">120일 ${fmt(d[8])}</span> · <span style="color:#ff69b4">240일 ${fmt(d[9])}</span>`;
+ s+=measureText();
  document.getElementById('info').innerHTML=s;
+}
+
+// ---- 재기(상승·하락률 계산) ----
+const fp=v=>v>=1000?Math.round(v).toLocaleString('en-US'):v.toFixed(2);
+function measureBtn(){const b=document.getElementById('meas');if(!b)return;b.classList.toggle('on',measureOn);b.textContent=!measureOn?'등락률':mp.length===0?'등락률 ① 시작점':mp.length===1?'등락률 ② 끝점':'등락률 끄기'}
+function measureTap(i,ty){
+ if(mp.length>=2)mp=[];
+ const d=D[i];let v=d[4];
+ if(i>=cutIdx&&yMap){v=Math.abs(ty-yMap(d[2]))<=Math.abs(ty-yMap(d[3]))?d[2]:d[3]} // 캔들의 고가·저가 중 찍은 쪽에 가까운 값
+ mp.push({i,v});measureBtn();
+}
+function measureCalc(){
+ if(mp.length<2)return null;
+ const [a,b]=mp[0].i<=mp[1].i?[mp[0],mp[1]]:[mp[1],mp[0]]; // 날짜가 빠른 점이 시작
+ const pct=(b.v/a.v-1)*100;return {a,b,pct};
+}
+function measureText(){
+ const m=measureCalc();if(!m)return '';
+ const col=m.pct>=0?RED:BLUE;
+ return `<br><b>등락률</b> ${D[m.a.i][0]} ${fp(m.a.v)} → ${D[m.b.i][0]} ${fp(m.b.v)} : <b style="color:${col}">${m.pct>=0?'상승 +':'하락 '}${m.pct.toFixed(1)}%</b>`;
+}
+function measureDraw(y){
+ if(!measureOn||!mp.length)return;
+ const dk=dark();
+ ctx.save();
+ const dot=(x,yy,c)=>{ctx.fillStyle=c||ORG;ctx.strokeStyle=dk?'#000':'#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,yy,5,0,7);ctx.fill();ctx.stroke()};
+ const m=measureCalc();
+ if(!m){const q=mp[0];dot(xOf(q.i),y(q.v));ctx.restore();return}
+ const col=m.pct>=0?RED:BLUE;
+ const sx=xOf(m.a.i),sy=y(m.a.v),ex=xOf(m.b.i),ey=y(m.b.v);
+ // ① 시작·끝 가격 높이를 가로 점선으로 긋는다
+ ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,sy);ctx.moveTo(sx,ey);ctx.lineTo(ex,ey);ctx.stroke();ctx.setLineDash([]);
+ // ② 끝점의 날짜에서 세로 화살표: 이 세로 길이가 곧 상승·하락 폭
+ ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(ex,sy);ctx.lineTo(ex,ey);ctx.stroke();
+ const dir=ey>=sy?1:-1;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-6,ey-dir*10);ctx.lineTo(ex+6,ey-dir*10);ctx.closePath();ctx.fill();
+ dot(sx,sy,col);dot(ex,ey,col);
+ // ③ 결과 상자: 세로 화살표 옆
+ const t1=(m.pct>=0?'+':'')+m.pct.toFixed(1)+'%',t2=fp(m.a.v)+' → '+fp(m.b.v);
+ ctx.font='bold 17px sans-serif';const w1=ctx.measureText(t1).width;ctx.font='12px sans-serif';const w2=ctx.measureText(t2).width;
+ const bwid=Math.max(w1,w2)+18,bh=46;
+ let bx=ex+10;if(bx+bwid>plotW()-4)bx=ex-10-bwid;
+ let by=(sy+ey)/2-bh/2;
+ bx=Math.max(4,bx);by=Math.max(PADT+2,Math.min(by,H-PADB-bh-2));
+ ctx.fillStyle=dk?'#1c1f26':'#fff';ctx.strokeStyle=col;ctx.lineWidth=2;
+ ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,bwid,bh,8):ctx.rect(bx,by,bwid,bh);ctx.fill();ctx.stroke();
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillStyle=col;ctx.font='bold 17px sans-serif';ctx.fillText(t1,bx+bwid/2,by+16);
+ ctx.fillStyle=dk?'#ddd':'#333';ctx.font='12px sans-serif';ctx.fillText(t2,bx+bwid/2,by+35);
+ ctx.restore();
 }
 const ptrs=new Map();let drag=null,pinch=null;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -124,7 +177,7 @@ cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(
  if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);bw=Math.max(MINBW,Math.min(MAXBW,pinch.bw*d/pinch.d));first=pinch.idx-pinch.cx/bw;draw()}
  else if(drag){if(Math.abs(e.clientX-drag.sx)>4)drag.moved=true;first=drag.first-(e.clientX-drag.x)/bw;draw()}});
 cv.addEventListener('pointerup',e=>{
- if(drag&&!drag.moved&&ptrs.size===1){const r=cv.getBoundingClientRect(),i=Math.round(first+(e.clientX-r.left)/bw-0.5);if(i>=0&&i<D.length&&e.clientX-r.left<plotW()){sel=i;draw()}}
+ if(drag&&!drag.moved&&ptrs.size===1){const r=cv.getBoundingClientRect(),i=Math.round(first+(e.clientX-r.left)/bw-0.5);if(i>=0&&i<D.length&&e.clientX-r.left<plotW()){if(measureOn)measureTap(i,e.clientY-r.top);else sel=i;draw()}}
  ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===0)drag=null;if(ptrs.size===1){const [p]=[...ptrs.values()];drag={x:p.x,first,moved:true,sx:p.x}}});
 cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null;drag=null});
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),cx=e.clientX-r.left;
@@ -132,6 +185,7 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientR
  else first+=(e.deltaX||e.deltaY)/bw;draw()},{passive:false});
 function zoom(f){const cx=plotW()/2,idx=first+cx/bw;bw=Math.max(MINBW,Math.min(MAXBW,bw*f));first=idx-cx/bw;draw()}
 const $=id=>document.getElementById(id);
+$('meas').onclick=()=>{measureOn=!measureOn;mp=[];measureBtn();draw()};
 $('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);
 $('box').onclick=function(){showBox=!showBox;this.classList.toggle('on',showBox);draw()};
 $('log').onclick=function(){logMode=logMode==='auto'?'on':logMode==='on'?'off':'auto';this.textContent=logMode==='auto'?'로그':logMode==='on'?'로그 켬':'로그 끔';this.classList.toggle('on',logMode==='on');draw()};

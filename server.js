@@ -1682,6 +1682,40 @@ const etDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York
 
 // 야후 일봉 → 행 배열. 미국 장 마감 뒤(한국시간 다음날 06:30 = 해당일 21:30 UTC)가 아니면 그 날 봉은 버린다
 // (장중 값이 든 마지막 줄을 넣지 않고 전날까지만 저장).
+// 드라이브에 매일 자동으로 갱신되는 OHLC CSV(링크 공유)로 야후가 비운 확정 봉을 채운다. 야후에 그 날이 있으면 야후가 우선.
+const DRIVE_OHLC_IDS = { sp500: '1VMwRLSvXiN_ekpiKRix3lVlUwat-7dtz', kospi: '1zUs8SHp-KE0wSk3u6kqSOCoXS5pT4cDx' };
+async function driveOhlcFill(tail, key, baseLast, nowMs, confirmAt, filled) {
+  const id = DRIVE_OHLC_IDS[key];
+  if (!id) return { tail, error: null };
+  try {
+    const res = await fetch(`https://drive.google.com/uc?export=download&id=${id}`, { redirect: 'follow', signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error('드라이브 HTTP ' + res.status);
+    const have = new Set(tail.map((r) => r[0]));
+    const add = [];
+    for (const line of (await res.text()).split(/\r?\n/)) {
+      const [d, o, h, l, c] = line.trim().split(',');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d <= baseLast || have.has(d)) continue;
+      const v = [o, h, l, c].map(Number);
+      if (!v.every((x) => Number.isFinite(x) && x > 0) || v[2] > Math.min(v[0], v[3]) || v[1] < Math.max(v[0], v[3])) continue;
+      if (nowMs < Date.parse(d + confirmAt)) continue; // 아직 확정 전
+      add.push([d, r2(v[0]), r2(v[1]), r2(v[2]), r2(v[3])]);
+      filled.push(d + ':drive');
+    }
+    return { tail: add.length ? tail.concat(add).sort((a, b) => (a[0] < b[0] ? -1 : 1)) : tail, error: null };
+  } catch (e) {
+    return { tail, error: String((e && e.message) || e) };
+  }
+}
+// 점검 결과: 야후가 빈 칸으로 준 날 중 끝내 못 채운 날
+function missingAfterFill(empty, tail, patchBase) {
+  const have = new Set(tail.map((r) => r[0]));
+  return (empty || []).filter((d) => !have.has(d));
+}
+function setHealthHeaders(res, KEY, c) {
+  if (c.missing && c.missing.length) res.set(`X-${KEY}-Missing`, c.missing.join(','));
+  if (c.filled && c.filled.length) res.set(`X-${KEY}-Filled`, c.filled.join(','));
+}
+
 // 야후가 빈 칸으로 주는 날을 위한 수동 보충: data/<키>-patch.json ([날짜,시,고,저,종] 목록, 드라이브 CSV 값). 야후에 그 날이 있으면 야후 값이 우선이다.
 function applyBarPatch(tail, key, baseLast) {
   try {
@@ -1702,19 +1736,25 @@ function sp500ParseYahoo(json, afterDate, nowMs, opt) {
   const r = json.chart.result[0];
   const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
   const rows = [];
+  const empty = []; // 야후에 칸은 있는데 값이 비어 있거나(걸러낸) 날짜 — 점검용
   for (let i = 0; i < (r.timestamp || []).length; i++) {
     const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
-    if (![o, h, l, c].every((v) => typeof v === 'number' && isFinite(v))) continue;
     const date = fmt.format(new Date(r.timestamp[i] * 1000));
+    if (![o, h, l, c].every((v) => typeof v === 'number' && isFinite(v))) {
+      if (date > afterDate && nowMs >= Date.parse(date + confirmAt)) empty.push(date);
+      continue;
+    }
     if (date <= afterDate) continue;
     if (nowMs < Date.parse(date + confirmAt)) continue; // 아직 확정 전
     // 선물(금)은 정규장 끝(endAt) 뒤 곧바로 새 거래일이 시작되는데, 야후가 그 첫 시간 값을 방금 끝난 날의 마지막 칸에 섞어 내보낸 적이 있다(2026-12-23).
     // 마지막 칸인데 시세 시각이 그 날의 장 끝(endAt)을 넘었다면 하루치가 아니므로 붙이지 않는다. (야후가 칸을 나누면 다음 갱신 때 붙는다)
-    if (opt && opt.endAt && i === r.timestamp.length - 1 && r.meta && typeof r.meta.regularMarketTime === 'number' && r.meta.regularMarketTime * 1000 > Date.parse(date + opt.endAt)) continue;
+    if (opt && opt.endAt && i === r.timestamp.length - 1 && r.meta && typeof r.meta.regularMarketTime === 'number' && r.meta.regularMarketTime * 1000 > Date.parse(date + opt.endAt)) { empty.push(date); continue; }
     rows.push([date, r2(o), r2(h), r2(l), r2(c)]);
   }
   rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  return rows.filter((row, i) => i === 0 || row[0] !== rows[i - 1][0]);
+  const out = rows.filter((row, i) => i === 0 || row[0] !== rows[i - 1][0]);
+  out.empty = [...new Set(empty)];
+  return out;
 }
 
 async function sp500Refresh() {
@@ -1725,14 +1765,19 @@ async function sp500Refresh() {
   const range = gapDays <= 80 ? '3mo' : gapDays <= 350 ? '1y' : gapDays <= 1800 ? '5y' : 'max';
   let tail = [];
   let tailError = null;
+  let empty = [];
+  const filled = [];
   try {
     tail = sp500ParseYahoo(await fetchYahooChart('^GSPC', range, '1d'), baseLast, nowMs);
+    empty = tail.empty || [];
   } catch (e) {
     tailError = String((e && e.message) || e);
     console.error('[sp500] 야후 이어받기 실패:', tailError);
     if (sp500Cache) tail = sp500Cache.tail; // 이전에 받은 값이 있으면 유지
   }
-  tail = applyBarPatch(tail, 'sp500', baseLast);
+  const dr = await driveOhlcFill(tail, 'sp500', baseLast, nowMs, 'T21:30:00Z', filled);
+  tail = applyBarPatch(dr.tail, 'sp500', baseLast);
+  const missing = missingAfterFill(empty, tail);
   const rows = sp500WithMa(base.concat(tail), base.length);
   const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
   sp500Cache = {
@@ -1742,6 +1787,8 @@ async function sp500Refresh() {
     gz: zlib.gzipSync(json),
     lastDate: rows[rows.length - 1][0],
     tailError,
+    missing,
+    filled,
   };
   return sp500Cache;
 }
@@ -1760,6 +1807,7 @@ app.get('/sp500/data.json', async (req, res) => {
     res.set('Cache-Control', 'public, max-age=300');
     res.set('X-SP500-Last-Date', c.lastDate);
     if (c.tailError) res.set('X-SP500-Tail-Error', encodeURIComponent(c.tailError));
+    setHealthHeaders(res, 'SP500', c);
     res.set('Vary', 'Accept-Encoding');
     if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
       res.set('Content-Encoding', 'gzip');
@@ -1976,6 +2024,7 @@ async function btcRefresh() {
   }
   if (filled.length) source = tailError ? 'fallback' : 'yahoo+fallback';
   if (tailError && !tail.length && btcCache) tail = btcCache.tail; // 둘 다 못 받았으면 이전에 받은 값을 유지
+  missing = missingDates(); // 모든 보충을 마친 뒤에도 비어 있는 날
   const rows = sp500WithMa(base.concat(tail), 0);
   const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
   const failed = !!tailError && source === 'yahoo';
@@ -1990,6 +2039,7 @@ async function btcRefresh() {
     coinbaseError,
     filled,
     source,
+    missing,
   };
   return btcCache;
 }
@@ -2017,6 +2067,7 @@ app.get('/btc/data.json', async (req, res) => {
     if (c.tailError) res.set('X-BTC-Tail-Error', encodeURIComponent(c.tailError));
     if (c.csvError) res.set('X-BTC-Csv-Error', encodeURIComponent(c.csvError));
     if (c.coinbaseError) res.set('X-BTC-Coinbase-Error', encodeURIComponent(c.coinbaseError));
+    if (c.missing && c.missing.length) res.set('X-BTC-Missing', c.missing.join(','));
     if (c.filled && c.filled.length) res.set('X-BTC-Filled', c.filled.join(','));
     if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
       res.set('Content-Encoding', 'gzip');
@@ -2149,14 +2200,19 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
     const range = gapDays <= 80 ? '3mo' : gapDays <= 350 ? '1y' : gapDays <= 1800 ? '5y' : 'max';
     let tail = [];
     let tailError = null;
+    let empty = [];
+    const filled = [];
     try {
       tail = sp500ParseYahoo(await fetchYahooChart(symbol, range, '1d'), baseLast, nowMs, opt);
+      empty = tail.empty || [];
     } catch (e) {
       tailError = String((e && e.message) || e);
       console.error(`[${key}] 야후 이어받기 실패:`, tailError);
       if (cache) tail = cache.tail;
     }
-    tail = applyBarPatch(tail, key, baseLast);
+    const dr = await driveOhlcFill(tail, key, baseLast, nowMs, confirmAt, filled);
+    tail = applyBarPatch(dr.tail, key, baseLast);
+    const missing = missingAfterFill(empty, tail);
     const rows = sp500WithMa(b.concat(tail), 0);
     const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
     cache = {
@@ -2166,6 +2222,8 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
       gz: zlib.gzipSync(json),
       lastDate: rows[rows.length - 1][0],
       tailError,
+      missing,
+      filled,
     };
     return cache;
   }
@@ -2181,6 +2239,7 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
       res.set('Cache-Control', 'public, max-age=300');
       res.set(`X-${KEY}-Last-Date`, c.lastDate);
       if (c.tailError) res.set(`X-${KEY}-Tail-Error`, encodeURIComponent(c.tailError));
+      setHealthHeaders(res, KEY, c);
       res.set('Vary', 'Accept-Encoding');
       if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
         res.set('Content-Encoding', 'gzip');

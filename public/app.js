@@ -367,6 +367,101 @@ function applyViewMode() {
   });
 }
 
+// 시장 신호등: 240일선 기준 단계(정상·조심·경계·약세장) + 60/240 크로스. /api/signal 은 저장된 확정 일봉으로 계산한다.
+const SIGNAL_STAGE = {
+  normal: { label: '정상', cls: 'normal', say: '240일선 위예요' },
+  caution: { label: '조심', cls: 'caution', say: '240일선을 막 뚫었어요. 대부분 며칠 안에 되돌아왔어요' },
+  alert: { label: '경계', cls: 'alert', say: '뚫린 뒤 10% 넘게 빠졌어요. 과거에 절반은 20% 넘게 더 빠졌어요' },
+  bear: { label: '약세장', cls: 'bear', say: '뚫린 뒤 20% 넘게 빠졌어요. 회복에 오래 걸리는 구간이에요' },
+};
+const SIGNAL_WHY = `
+<h4>어떻게 판단하나요</h4>
+<p>지수 종가가 <b>240일선</b>(약 1년 평균) 아래로 내려가면 <b>뚫렸다</b>고 봅니다. 그 뒤 <b>뚫린 날 종가보다 얼마나 더 빠졌는지</b>로 4단계를 나눕니다.</p>
+<ul>
+<li><b class="st normal">정상</b> 240일선 위 (강세장)</li>
+<li><b class="st caution">조심</b> 뚫렸지만 10% 안</li>
+<li><b class="st alert">경계</b> 뚫린 뒤 10~20% 하락</li>
+<li><b class="st bear">약세장</b> 뚫린 뒤 20% 넘게 하락</li>
+</ul>
+<h4>왜 240일선 위는 강세장, 아래는 약세장인가요</h4>
+<p>과거 자료(S&amp;P 500 1960년~, 코스피 1990년~, 나스닥 1975년~)로 보니 240일선을 기준으로 수익과 낙폭이 뚜렷이 갈렸어요.</p>
+<ul>
+<li><b>연수익:</b> 위일 때 S&amp;P 500 +10.1%, 코스피 +12.1%, 나스닥 +15.5%. 아래일 때 +1.2%, -2.7%, +2.8%.</li>
+<li><b>최대낙폭(그 구간만 들었을 때):</b> 위일 때 -27%, -39%, -48%. 아래일 때 -61%, -76%, -73%.</li>
+<li>2000년, 2008년 같은 큰 폭락은 거의 다 240일선 <b>아래</b>에서 일어났어요.</li>
+</ul>
+<h4>왜 200일선이 아니라 240일선인가요</h4>
+<p>외국에서는 200일선을 많이 써요. 같은 규칙(위면 보유, 아래면 현금)으로 둘을 비교했더니 <b>수익은 비슷하고, 240일선이 갈아타는 횟수가 더 적었어요.</b></p>
+<ul>
+<li>갈아타는 횟수(연): S&amp;P 500 6.1회→5.5회, 코스피 7.8회→7.0회, 나스닥 5.8회→4.6회</li>
+<li>최대낙폭: 코스피 -43%→-39%, 나머지는 비슷 (S&amp;P 500 -25% 대 -26%, 나스닥 -46% 같음)</li>
+<li>다만 차이는 작아요. 200일선이 나쁜 게 아니라, 240일선이 가짜 신호가 조금 덜해서 씁니다.</li>
+</ul>
+<h4>왜 4단계로 나눴나요</h4>
+<ul>
+<li><b>뚫렸다고 다 위험하진 않아요.</b> 240일선을 뚫은 경우의 85~91%는 10%도 안 빠지고 보통 3~4거래일 만에 다시 위로 올라왔어요.</li>
+<li><b>-10%가 갈림길이에요.</b> 일단 -10%까지 빠지면 그중 44~56%가 -20% 넘게 이어졌어요(S&amp;P 500 56%, 코스피 47%, 나스닥 44%).</li>
+<li><b>깊게 빠지면 오래 가요.</b> -30% 넘게 빠진 뒤 240일선 위로 돌아오기까지 보통 260~350거래일(약 1년)이 걸렸어요.</li>
+</ul>
+<h4>이 규칙을 따랐다면</h4>
+<p>240일선 위일 때만 지수를 들고(아래면 현금 연 3%) 최대낙폭이 S&amp;P 500 -57%→-26%, 코스피 -75%→-39%, 나스닥 -78%→-46%로 줄었어요. 수익은 비슷하거나 조금 낮았어요.</p>
+<h4>알아 둘 점</h4>
+<ul>
+<li>과거 계산이고 미래를 보장하지 않아요. 가격지수 기준이고 세금·수수료(편도 0.1%)는 단순하게 넣었어요.</li>
+<li><b>최근 20년(2006~)에는 240일선 아래에서도 수익이 비슷하거나 더 좋았어요.</b> 급락 뒤 빠르게 반등한 해가 많아서예요. 그래서 "아래면 무조건 팔기"보다 <b>"큰 하락을 피하는 안전장치"</b>로 보는 게 맞아요.</li>
+<li>큰 폭락 횟수는 지수당 2~5번뿐이라 확률은 대략적인 경향이에요.</li>
+</ul>`;
+function buildSignalStrip(sec) {
+  const box = document.createElement('div');
+  box.className = 'signal-strip';
+  box.innerHTML =
+    '<div class="signal-head"><div class="signal-headline">불러오는 중…</div></div>' +
+    '<div class="signal-rows"></div>' +
+    '<button type="button" class="signal-why-btn" aria-expanded="false">이 판단은? ⓘ</button>' +
+    `<div class="signal-why" hidden>${SIGNAL_WHY}</div>`;
+  sec.appendChild(box);
+  const head = box.querySelector('.signal-headline');
+  const rows = box.querySelector('.signal-rows');
+  const btn = box.querySelector('.signal-why-btn');
+  const why = box.querySelector('.signal-why');
+  btn.addEventListener('click', () => {
+    const open = why.hidden;
+    why.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? '닫기 ✕' : '이 판단은? ⓘ';
+  });
+  const fmtD = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${m[1] === String(new Date().getFullYear()) ? '' : m[1] + '년 '}${+m[2]}/${+m[3]}` : d; };
+  const sgn = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  fetch('/api/signal').then((r) => r.json()).then((j) => {
+    const items = j.items || [];
+    const by = Object.fromEntries(items.map((it) => [it.key, it]));
+    const chip = (label, it) => {
+      if (!it || it.error) return `<span class="signal-chip">${label} <b>—</b></span>`;
+      const st = SIGNAL_STAGE[it.stage];
+      return `<span class="signal-chip ${st.cls}">${label} <b>${st.label}</b></span>`;
+    };
+    head.innerHTML = `${chip('한국', by.kospi)}${chip('미국', by.sp500)}`;
+    rows.innerHTML = '';
+    for (const it of items) {
+      const row = document.createElement('div');
+      if (it.error) {
+        row.className = 'signal-row';
+        row.innerHTML = `<span class="signal-name">${it.name}</span><span class="signal-detail">값을 못 불러왔어요</span>`;
+      } else {
+        const st = SIGNAL_STAGE[it.stage];
+        row.className = 'signal-row ' + st.cls;
+        const cross = it.state === 'dead' ? `60/240 데드크로스 상태(${fmtD(it.since)}부터)` : '60/240 정배열';
+        const brk = it.stage === 'normal' ? '' : it.breakDepthPct < 0.1 ? ` · ${fmtD(it.breakDate)}에 뚫림` : ` · ${fmtD(it.breakDate)}에 뚫린 뒤 최대 <b class="down">-${it.breakDepthPct.toFixed(1)}%</b>`;
+        row.innerHTML =
+          `<span class="signal-name">${it.name}</span>` +
+          `<span class="signal-badge">${st.label}</span>` +
+          `<span class="signal-detail">종가는 240일선보다 <b class="${it.gap240Pct >= 0 ? 'up' : 'down'}">${sgn(it.gap240Pct)}</b>${brk}<br>${st.say} · ${cross}</span>`;
+      }
+      rows.appendChild(row);
+    }
+  }).catch(() => { head.textContent = '신호등을 못 불러왔어요'; });
+}
+
 function buildSections() {
   const root = document.getElementById('sections');
   root.innerHTML = '';
@@ -395,6 +490,7 @@ function buildSections() {
     }
     sec.appendChild(head);
     root.appendChild(sec);
+    if (section.id === 'indices') buildSignalStrip(sec); // 시장 신호등 (60/240일선)
 
     if (section.custom === 'feargreed') {
       buildFearGreedPanel(sec);

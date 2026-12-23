@@ -1938,12 +1938,14 @@ async function sp500Refresh() {
   return sp500Cache;
 }
 
+const SIGNAL_SRC = {}; // /api/signal 이 읽을 지수별 저장 자료 (키 → 자료를 돌려주는 함수)
 async function sp500Get() {
   if (sp500Cache && Date.now() - sp500Cache.at < SP500_TTL_MS) return sp500Cache;
   if (!sp500Pending) sp500Pending = sp500Refresh().finally(() => { sp500Pending = null; });
   return sp500Pending;
 }
 
+SIGNAL_SRC.sp500 = sp500Get;
 // 차트 페이지(public/sp500/index.html)가 상대 경로 'data.json'으로 읽는 주소. 정적 파일보다 먼저 등록한다.
 app.get('/sp500/data.json', async (req, res) => {
   try {
@@ -2379,6 +2381,7 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
     if (!pending) pending = refresh().finally(() => { pending = null; });
     return pending;
   }
+  SIGNAL_SRC[key] = get;
   app.get(`/${key}/data.json`, async (req, res) => {
     try {
       const c = await get();
@@ -2510,4 +2513,58 @@ app.listen(PORT, () => {
   console.log('  시장 동향 대시보드 실행 중');
   console.log(`  → http://localhost:${PORT}`);
   console.log('──────────────────────────────────────────');
+});
+
+// ---------------------------------------------------------------------------
+// /api/signal : 시장 신호등. 지수별로 60일선이 240일선 아래(데드크로스 상태)인지 위(정배열)인지,
+// 그 상태가 언제부터인지, 종가가 240일선보다 몇 % 위·아래인지. 저장된 확정 일봉(data.json 과 같은 자료)만 쓴다.
+const SIGNAL_ITEMS = [['kospi', '코스피'], ['sp500', 'S&P 500'], ['ixic', '나스닥']];
+function signalFromRows(rows) {
+  const last = rows[rows.length - 1];
+  const c = last[4], m60 = last[7], m240 = last[9];
+  if (m60 == null || m240 == null) return null;
+  const dead = m60 < m240;
+  let since = null; // 지금 상태가 시작된 첫 날 (60일선·240일선이 둘 다 있는 날만 비교)
+  let n = 0;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const a = rows[i][7], b = rows[i][9];
+    if (a == null || b == null) break;
+    if ((a < b) !== dead) break;
+    since = rows[i][0]; n++;
+  }
+  // 240일선 단계: 종가가 240일선 아래로 뚫린 날의 종가 대비, 뚫린 뒤 최대 몇 % 빠졌는지로 나눈다.
+  // 정상(240일선 위) / 조심(뚫림, 10% 안) / 경계(10~20%) / 약세장(20% 넘게)
+  let stage = 'normal', breakDate = null, breakDepthPct = 0, breakDays = 0;
+  if (c < m240) {
+    let i0 = rows.length - 1;
+    while (i0 > 0 && rows[i0 - 1][9] != null && rows[i0 - 1][4] < rows[i0 - 1][9]) i0--;
+    const p0 = rows[i0][4];
+    let low = p0;
+    for (let i = i0; i < rows.length; i++) if (rows[i][4] < low) low = rows[i][4];
+    breakDate = rows[i0][0];
+    breakDays = rows.length - i0;
+    breakDepthPct = Math.round((1 - low / p0) * 1000) / 10;
+    stage = breakDepthPct >= 20 ? 'bear' : breakDepthPct >= 10 ? 'alert' : 'caution';
+  }
+  return {
+    stage, breakDate, breakDays, breakDepthPct,
+    date: last[0], close: c, ma60: m60, ma240: m240,
+    state: dead ? 'dead' : 'golden',
+    since, days: n, // days: 그 상태로 지낸 거래일 수
+    gap240Pct: Math.round((c / m240 - 1) * 1000) / 10,
+    ma60Gap240Pct: Math.round((m60 / m240 - 1) * 1000) / 10,
+  };
+}
+app.get('/api/signal', async (_req, res) => {
+  const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
+    try {
+      const c = await SIGNAL_SRC[key]();
+      const sig = signalFromRows(JSON.parse(c.json));
+      return sig ? { key, name, ...sig } : { key, name, error: '이동평균 계산 불가' };
+    } catch (e) {
+      return { key, name, error: String((e && e.message) || e) };
+    }
+  }));
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ items });
 });

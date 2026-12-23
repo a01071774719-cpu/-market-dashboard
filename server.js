@@ -1682,6 +1682,20 @@ const etDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York
 
 // 야후 일봉 → 행 배열. 미국 장 마감 뒤(한국시간 다음날 06:30 = 해당일 21:30 UTC)가 아니면 그 날 봉은 버린다
 // (장중 값이 든 마지막 줄을 넣지 않고 전날까지만 저장).
+// 야후가 빈 칸으로 주는 날을 위한 수동 보충: data/<키>-patch.json ([날짜,시,고,저,종] 목록, 드라이브 CSV 값). 야후에 그 날이 있으면 야후 값이 우선이다.
+function applyBarPatch(tail, key, baseLast) {
+  try {
+    const f = path.join(__dirname, 'data', key + '-patch.json');
+    if (!fs.existsSync(f)) return tail;
+    const have = new Set(tail.map((r) => r[0]));
+    const add = JSON.parse(fs.readFileSync(f, 'utf8')).filter((r) => Array.isArray(r) && r[0] > baseLast && !have.has(r[0]) && r.slice(1, 5).every((v) => typeof v === 'number' && isFinite(v)));
+    return add.length ? tail.concat(add).sort((a, b) => (a[0] < b[0] ? -1 : 1)) : tail;
+  } catch (e) {
+    console.error(`[${key}] 보충 파일 읽기 실패:`, String((e && e.message) || e));
+    return tail;
+  }
+}
+
 function sp500ParseYahoo(json, afterDate, nowMs, opt) {
   const fmt = (opt && opt.fmt) || etDateFmt;
   const confirmAt = (opt && opt.confirmAt) || 'T21:30:00Z';
@@ -1694,6 +1708,9 @@ function sp500ParseYahoo(json, afterDate, nowMs, opt) {
     const date = fmt.format(new Date(r.timestamp[i] * 1000));
     if (date <= afterDate) continue;
     if (nowMs < Date.parse(date + confirmAt)) continue; // 아직 확정 전
+    // 선물(금)은 정규장 끝(endAt) 뒤 곧바로 새 거래일이 시작되는데, 야후가 그 첫 시간 값을 방금 끝난 날의 마지막 칸에 섞어 내보낸 적이 있다(2026-12-23).
+    // 마지막 칸인데 시세 시각이 그 날의 장 끝(endAt)을 넘었다면 하루치가 아니므로 붙이지 않는다. (야후가 칸을 나누면 다음 갱신 때 붙는다)
+    if (opt && opt.endAt && i === r.timestamp.length - 1 && r.meta && typeof r.meta.regularMarketTime === 'number' && r.meta.regularMarketTime * 1000 > Date.parse(date + opt.endAt)) continue;
     rows.push([date, r2(o), r2(h), r2(l), r2(c)]);
   }
   rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
@@ -1715,6 +1732,7 @@ async function sp500Refresh() {
     console.error('[sp500] 야후 이어받기 실패:', tailError);
     if (sp500Cache) tail = sp500Cache.tail; // 이전에 받은 값이 있으면 유지
   }
+  tail = applyBarPatch(tail, 'sp500', baseLast);
   const rows = sp500WithMa(base.concat(tail), base.length);
   const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
   sp500Cache = {
@@ -2138,6 +2156,7 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
       console.error(`[${key}] 야후 이어받기 실패:`, tailError);
       if (cache) tail = cache.tail;
     }
+    tail = applyBarPatch(tail, key, baseLast);
     const rows = sp500WithMa(b.concat(tail), 0);
     const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
     cache = {

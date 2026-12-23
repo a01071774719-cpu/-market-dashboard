@@ -2018,26 +2018,37 @@ const BTC_STALE_MS = 30 * 60 * 1000; // 시세 시각이 30분 넘게 멈춰 있
 let btcLiveCache = null;
 let btcLivePending = null;
 
+// 오늘(UTC) 봉을 야후 5분봉에서 직접 만든다.
+//  · 야후의 '일봉' 오늘 칸은 UTC 자정 직후 몇 분 동안 어제 값이 섞여 나온 적이 있어서(2026-12-23 09시경) 쓰지 않는다.
+//  · 시가=오늘 첫 5분봉의 시가, 고가/저가=오늘 5분봉들의 최고/최저, 현재가=야후 현재가. 첫 5분봉이 자정 직후가 아니면 실패로 본다.
 function btcLiveParse(json, nowMs) {
   const r = json.chart.result[0];
   const m = r.meta || {};
   const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
   const ts = r.timestamp || [];
-  let i = ts.length - 1;
-  while (i >= 0 && ![q.open[i], q.high[i], q.low[i]].every((v) => typeof v === 'number' && isFinite(v))) i--;
-  if (i < 0) throw Object.assign(new Error('오늘 봉 없음'), { reason: 'no-bar' });
-  const date = utcDay(ts[i] * 1000);
-  const price = typeof m.regularMarketPrice === 'number' ? m.regularMarketPrice : q.close[i];
-  if (typeof price !== 'number' || !isFinite(price)) throw Object.assign(new Error('현재가 없음'), { reason: 'no-price' });
-  const marketTime = (m.regularMarketTime || ts[i]) * 1000;
-  if (date !== utcDay(nowMs)) throw Object.assign(new Error('야후의 마지막 봉이 오늘(UTC)이 아님: ' + date), { reason: 'stale' });
+  const today = utcDay(nowMs);
+  const dayStartMs = Date.parse(today + 'T00:00:00Z');
+  const ok = (v) => typeof v === 'number' && isFinite(v);
+  let open = null, high = -Infinity, low = Infinity, firstTs = null, lastClose = null;
+  for (let i = 0; i < ts.length; i++) {
+    if (ts[i] * 1000 < dayStartMs) continue; // 어제 칸은 버린다
+    if (![q.open[i], q.high[i], q.low[i], q.close[i]].every(ok)) continue;
+    if (open === null) { open = q.open[i]; firstTs = ts[i] * 1000; }
+    high = Math.max(high, q.high[i]);
+    low = Math.min(low, q.low[i]);
+    lastClose = q.close[i];
+  }
+  if (open === null) throw Object.assign(new Error('오늘 5분봉 없음'), { reason: 'no-bar' });
+  if (firstTs - dayStartMs > 30 * 60 * 1000) throw Object.assign(new Error('오늘 첫 봉이 자정 직후가 아님(시가를 알 수 없음)'), { reason: 'stale' });
+  const price = ok(m.regularMarketPrice) ? m.regularMarketPrice : lastClose;
+  const marketTime = (m.regularMarketTime ? m.regularMarketTime * 1000 : null) || Math.max(...ts.map((t) => t * 1000));
   if (nowMs - marketTime > BTC_STALE_MS) throw Object.assign(new Error('시세 시각이 멈춰 있음'), { reason: 'stale' });
   return {
     state: 'open',
-    date,
-    open: r2(q.open[i]),
-    high: r2(Math.max(q.high[i], price)),
-    low: r2(Math.min(q.low[i], price)),
+    date: today,
+    open: r2(open),
+    high: r2(Math.max(high, price)),
+    low: r2(Math.min(low, price)),
     price: r2(price),
     marketTime: Math.floor(marketTime / 1000),
     fetchedAt: Math.floor(nowMs / 1000),
@@ -2048,7 +2059,7 @@ function btcLiveParse(json, nowMs) {
 async function btcLiveRefresh() {
   const nowMs = Date.now();
   try {
-    const body = btcLiveParse(await fetchYahooChart('BTC-USD', '5d', '1d'), nowMs);
+    const body = btcLiveParse(await fetchYahooChart('BTC-USD', '1d', '5m'), nowMs);
     btcLiveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body };
   } catch (e) {
     const msg = String((e && e.message) || e);

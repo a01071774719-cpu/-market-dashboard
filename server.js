@@ -1683,7 +1683,7 @@ const etDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York
 // 야후 일봉 → 행 배열. 미국 장 마감 뒤(한국시간 다음날 06:30 = 해당일 21:30 UTC)가 아니면 그 날 봉은 버린다
 // (장중 값이 든 마지막 줄을 넣지 않고 전날까지만 저장).
 // 드라이브에 매일 자동으로 갱신되는 OHLC CSV(링크 공유)로 야후가 비운 확정 봉을 채운다. 야후에 그 날이 있으면 야후가 우선.
-const DRIVE_OHLC_IDS = { sp500: '1VMwRLSvXiN_ekpiKRix3lVlUwat-7dtz', kospi: '1zUs8SHp-KE0wSk3u6kqSOCoXS5pT4cDx' };
+const DRIVE_OHLC_IDS = { sp500: '1VMwRLSvXiN_ekpiKRix3lVlUwat-7dtz', kospi: '1zUs8SHp-KE0wSk3u6kqSOCoXS5pT4cDx', ixic: '1Y8eemrvop_wP3NzJRqLEtUl-ylKX7Dmu' };
 async function driveOhlcFill(tail, key, baseLast, nowMs, confirmAt, filled) {
   const id = DRIVE_OHLC_IDS[key];
   if (!id) return { tail, error: null };

@@ -2712,3 +2712,75 @@ app.get('/api/crisis', (_req, res) => {
     res.status(500).json({ error: String((e && e.message) || e) });
   }
 });
+
+// ---------------------------------------------------------------------------
+// /api/corr : 상관관계표용 월말 종가. 코스피·S&P 500·나스닥·금·비트코인은 각 차트가 쓰는 일봉 자료(이미 매일 이어받음)에서 월말 종가만 뽑고,
+// 채권은 ETF 자료가 짧아서 금리로 계산한 "추정" 지수를 쓴다(미국 10년: FRED DGS10, 한국 10년: FRED IRLTLT01KRM156N).
+//   월 수익률 ≈ 전달 금리/12 − 듀레이션 × 금리 변화 + 0.5 × 볼록성 × 금리 변화² (듀레이션 8, 볼록성 80)
+// 상관계수 계산은 화면(public/corr)에서 한다.
+const BOND_BASE_FILE = path.join(__dirname, 'data', 'bond-base.json');
+let bondBase = null;
+let bondCache = null; // { at, us:Map, kr:Map, error }
+async function fredMonthly(id, from, monthEnd) {
+  const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`, { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(12000) });
+  if (!res.ok) throw new Error(id + ' HTTP ' + res.status);
+  const m = new Map();
+  for (const line of (await res.text()).split(/\r?\n/).slice(1)) {
+    const [d, v] = line.split(',');
+    const x = Number(v);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v !== '' && Number.isFinite(x)) m.set(d.slice(0, 7), x); // 같은 달 마지막 값이 남음
+  }
+  return m;
+}
+async function bondYields() {
+  if (bondCache && Date.now() - bondCache.at < 6 * 3600e3) return bondCache;
+  if (!bondBase) bondBase = JSON.parse(fs.readFileSync(BOND_BASE_FILE, 'utf8'));
+  const us = new Map(bondBase.us), kr = new Map(bondBase.kr);
+  let error = null;
+  const from = new Date(Date.now() - 800 * 86400e3).toISOString().slice(0, 10);
+  try { for (const [k, v] of await fredMonthly('DGS10', from)) us.set(k, v); } catch (e) { error = String((e && e.message) || e); }
+  try { for (const [k, v] of await fredMonthly('IRLTLT01KRM156N', from)) kr.set(k, v); } catch (e) { error = (error ? error + ' / ' : '') + String((e && e.message) || e); }
+  bondCache = { at: error ? Date.now() - 5 * 3600e3 : Date.now(), us, kr, error }; // 실패하면 1시간 뒤 다시 시도
+  return bondCache;
+}
+function bondIndex(ym) {
+  const keys = [...ym.keys()].sort();
+  const out = [];
+  let idx = 100;
+  for (let i = 0; i < keys.length; i++) {
+    if (i > 0) {
+      const y0 = ym.get(keys[i - 1]), y1 = ym.get(keys[i]), dy = (y1 - y0) / 100;
+      idx *= 1 + y0 / 1200 - 8 * dy + 0.5 * 80 * dy * dy;
+    }
+    out.push([keys[i], Math.round(idx * 1000) / 1000]);
+  }
+  return out;
+}
+function monthEnds(rows) {
+  const m = new Map();
+  for (const r of rows) if (Number.isFinite(r[4])) m.set(r[0].slice(0, 7), [r[0], r[4]]);
+  return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, v[1], v[0]]);
+}
+app.get('/api/corr', async (_req, res) => {
+  const errors = [];
+  const rowsOf = {};
+  for (const [key, fn] of [['kospi', () => SIGNAL_SRC.kospi()], ['sp500', () => SIGNAL_SRC.sp500()], ['ixic', () => SIGNAL_SRC.ixic()], ['gold', () => SIGNAL_SRC.gold()], ['btc', async () => { await btcGet(); return btcCache; }]]) {
+    try { rowsOf[key] = monthEnds(JSON.parse((await fn()).json)); } catch (e) { errors.push(key + ': ' + String((e && e.message) || e)); }
+  }
+  let usb = [], krb = [], bondError = null;
+  try {
+    const b = await bondYields();
+    usb = bondIndex(b.us); krb = bondIndex(b.kr); bondError = b.error;
+  } catch (e) { bondError = String((e && e.message) || e); }
+  const ASSETS = [
+    ['kospi', '코스피', '주식·한국', false], ['sp500', 'S&P 500', '주식·미국', false], ['ixic', '나스닥', '주식·미국', false],
+    ['usbond', '미국 채권(10년·추정)', '채권·미국', true], ['krbond', '한국 채권(10년·추정)', '채권·한국', true],
+    ['gold', '금', '실물', false], ['btc', '비트코인', '코인', false],
+  ];
+  const assets = ASSETS.map(([key, name, group, est]) => {
+    const rows = key === 'usbond' ? usb : key === 'krbond' ? krb : rowsOf[key] || [];
+    return { key, name, group, est, rows: rows.map((r) => [r[0], r[1]]), last: rows.length && rows[rows.length - 1][2] ? rows[rows.length - 1][2] : null };
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json({ assets, errors, bondError, today: new Date().toISOString().slice(0, 10) });
+});

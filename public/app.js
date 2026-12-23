@@ -42,6 +42,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'corr',
+    title: '상관관계표',
+    tabLabel: '상관관계',
+    custom: 'corr', // 자산끼리 얼마나 같이 움직이는지 표(/corr/)를 안에 넣는다
+    items: [],
+  },
+  {
     id: 'fx',
     title: '환율',
     tabLabel: '환율',
@@ -577,6 +584,14 @@ function buildSections() {
       fr.className = 'charts-frame';
       fr.title = '경제지표';
       fr.src = '/macro/';
+      sec.appendChild(fr);
+      continue;
+    }
+    if (section.custom === 'corr') {
+      const fr = document.createElement('iframe');
+      fr.className = 'charts-frame';
+      fr.title = '상관관계표';
+      fr.src = '/corr/';
       sec.appendChild(fr);
       continue;
     }

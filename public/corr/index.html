@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>상관관계표</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--grid:#8884;--card:#f5f6f8}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 16px}
+#bar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+button{font:inherit;font-size:12.5px;padding:5px 12px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+h2{font-size:14px;margin:14px 0 4px}
+.how{background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px;line-height:1.65}
+table{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed}
+th{font-size:11px;font-weight:700;color:var(--mut);padding:2px 0;line-height:1.25;word-break:keep-all}
+th.row{text-align:right;padding-right:4px;width:15%}
+td{text-align:center;font-size:13px;font-weight:700;border-radius:5px;padding:9px 0;font-variant-numeric:tabular-nums}
+td.diag{background:var(--card);color:var(--mut);font-weight:400}
+td.na{color:var(--mut);font-weight:400}
+.scale{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut);margin:6px 0 2px}
+.scale i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#1f6fe0,#8884 50%,#e0242f)}
+.rank{font-size:12.5px;line-height:1.7;margin-top:8px}
+.rank b{font-size:13px}
+.pair{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;font-size:12.5px}
+select{font:inherit;font-size:12.5px;padding:4px 6px;background:var(--card);color:var(--fg);border:1px solid var(--mut);border-radius:6px}
+.win{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:6px}
+.win div{background:var(--card);border-radius:7px;text-align:center;padding:6px 0}
+.win small{display:block;font-size:11px;color:var(--mut)}
+.win b{font-size:17px}
+.wrap{position:relative}
+svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.tip{position:absolute;top:0;left:0;font-size:11.5px;background:var(--bg);border:1px solid var(--mut);border-radius:5px;padding:2px 6px;pointer-events:none;white-space:nowrap}
+.yr{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;margin-top:4px}
+.yr div{border-radius:5px;text-align:center;padding:4px 0;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.yr small{display:block;font-size:10px;font-weight:400;color:var(--mut)}
+.yr .low{outline:2px solid #e8590c}
+.sub{font-size:12px;color:var(--mut);line-height:1.55}
+.err{font-size:12px;color:#e8590c}
+#foot{font-size:11px;color:var(--mut);margin-top:10px;line-height:1.6}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div class="how"><b>어떻게 보나요?</b> 숫자는 −1 ~ +1 이에요. <b>+1에 가까우면</b> 같이 오르고 같이 내리고, <b>0 근처면</b> 서로 상관없이 움직이고, <b>−면</b> 하나가 오를 때 다른 하나는 내리는 편이에요. 분산투자는 숫자가 낮은 것끼리 섞을수록 효과가 커요.</div>
+<div id="main">불러오는 중…</div>
+<div id="foot"></div>
+<script>
+const NAMES={kospi:'코스피',sp500:'S&P',ixic:'나스닥',usbond:'미국채',krbond:'한국채',gold:'금',btc:'비트코인'};
+const WINS=[[3,'3년'],[5,'5년'],[10,'10년'],[20,'20년'],[0,'전체']];
+let D=null,win=5,A=null,B=null,R={};
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const mAdd=(ym,n)=>{let y=+ym.slice(0,4),m=+ym.slice(5,7)-1+n;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+String(m+1).padStart(2,'0')};
+
+// 월 수익률: {ym -> 수익률}. 이번 달(아직 안 끝난 달)은 뺀다.
+function returns(rows,curYm){
+  const m=new Map();
+  for(let i=1;i<rows.length;i++){
+    if(rows[i][0]>=curYm)continue;
+    const p=rows[i-1][1],c=rows[i][1];
+    // 달이 비어 있으면(연속하지 않으면) 건너뜀
+    if(mAdd(rows[i-1][0],1)!==rows[i][0]||!(p>0))continue;
+    m.set(rows[i][0],c/p-1);
+  }
+  return m;
+}
+function corr(ra,rb,from,to){
+  const xs=[],ys=[];
+  for(const [k,v] of ra){if(k<from||k>to)continue;const w=rb.get(k);if(w!==undefined){xs.push(v);ys.push(w)}}
+  const n=xs.length;if(n<12)return {r:null,n};
+  const mx=xs.reduce((a,b)=>a+b,0)/n,my=ys.reduce((a,b)=>a+b,0)/n;
+  let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){const dx=xs[i]-mx,dy=ys[i]-my;sxy+=dx*dy;sxx+=dx*dx;syy+=dy*dy}
+  return {r:sxx&&syy?sxy/Math.sqrt(sxx*syy):null,n};
+}
+function range(){
+  const end=D.endYm;
+  return win?[mAdd(end,-win*12+1),end]:['0000-00',end];
+}
+function col(r){
+  if(r===null)return '';
+  const a=Math.min(Math.abs(r),1)*0.85;
+  return r>=0?`background:rgba(224,36,47,${a.toFixed(2)})`:`background:rgba(31,111,224,${a.toFixed(2)})`;
+}
+const f2=r=>r===null?'—':(r>=0?'':'−')+Math.abs(r).toFixed(2);
+
+function matrix(){
+  const [from,to]=range();const keys=D.assets.map(a=>a.key);
+  let h='<table><tr><th></th>'+keys.map(k=>`<th>${NAMES[k]}</th>`).join('')+'</tr>';
+  const pairs=[];
+  keys.forEach((a,i)=>{
+    h+=`<tr><th class="row">${NAMES[a]}</th>`;
+    keys.forEach((b,j)=>{
+      if(i===j){h+='<td class="diag">1</td>';return}
+      const c=corr(R[a],R[b],from,to);
+      if(i<j&&c.r!==null)pairs.push([a,b,c.r,c.n]);
+      h+=c.r===null?'<td class="na">—</td>':`<td style="${col(c.r)}">${f2(c.r)}</td>`;
+    });
+    h+='</tr>';
+  });
+  h+='</table><div class="scale"><span>−1 반대로</span><i></i><span>같이 +1</span></div>';
+  pairs.sort((x,y)=>y[2]-x[2]);
+  const li=(p)=>`${NAMES[p[0]]} ↔ ${NAMES[p[1]]} <b>${f2(p[2])}</b>`;
+  const top=pairs.slice(0,3),low=pairs.slice(-3).reverse();
+  h+=`<div class="rank">가장 같이 움직이는 쌍: ${top.map(li).join(' · ')}<br>가장 따로(반대로) 움직이는 쌍: ${low.map(li).join(' · ')}</div>`;
+  return h;
+}
+
+function pairBlock(){
+  const keys=D.assets.map(a=>a.key);
+  const opt=s=>keys.map(k=>`<option value="${k}"${k===s?' selected':''}>${NAMES[k]}</option>`).join('');
+  let h=`<h2>두 개만 골라서 보기</h2><div class="pair"><select id="sa">${opt(A)}</select> ↔ <select id="sb">${opt(B)}</select></div>`;
+  const end=D.endYm;
+  h+='<div class="win">'+WINS.map(([y,l])=>{
+    const c=corr(R[A],R[B],y?mAdd(end,-y*12+1):'0000-00',end);
+    return `<div><small>${l}</small><b style="${c.r===null?'':'color:'+(c.r>=0?'#e0242f':'#1f6fe0')}">${f2(c.r)}</b></div>`;
+  }).join('')+'</div>';
+  h+=`<div class="sub">아래 선은 <b>최근 3년(36개월) 상관계수가 시간이 지나며 어떻게 변했는지</b>예요. 1에 붙어 있으면 거의 한 몸처럼 움직이던 때, 0 아래로 내려가면 따로 놀던 때예요.</div><div class="wrap" id="rw"></div><h2>연도별로 보기 <span class="sub">(그 해 1~12월 월 수익률 · 최근 30년)</span></h2><div id="yr"></div>`;
+  return h;
+}
+const W=640,H=190,L=34,Rr=8,T=8,Bt=22;
+function rolling(){
+  const ra=R[A],rb=R[B];
+  const ks=[...ra.keys()].filter(k=>rb.has(k)).sort();
+  const pts=[];
+  for(let i=35;i<ks.length;i++){
+    const set=ks.slice(i-35,i+1);
+    if(mAdd(set[0],35)!==set[35])continue; // 중간에 빈 달이 있으면 건너뜀
+    const xs=set.map(k=>ra.get(k)),ys=set.map(k=>rb.get(k));
+    const mx=xs.reduce((a,b)=>a+b,0)/36,my=ys.reduce((a,b)=>a+b,0)/36;
+    let sxy=0,sxx=0,syy=0;for(let j=0;j<36;j++){const dx=xs[j]-mx,dy=ys[j]-my;sxy+=dx*dy;sxx+=dx*dx;syy+=dy*dy}
+    if(sxx&&syy)pts.push([ks[i],sxy/Math.sqrt(sxx*syy)]);
+  }
+  const box=document.getElementById('rw');
+  if(A===B){box.innerHTML='<div class="sub">서로 다른 둘을 골라 주세요.</div>';return}
+  if(pts.length<2){box.innerHTML='<div class="sub">겹치는 기간이 3년이 안 돼서 선을 못 그려요.</div>';return}
+  const n=pts.length-1,x=i=>L+(W-L-Rr)*i/n,y=v=>T+(H-T-Bt)*(1-v)/2;
+  let gr='';[-1,-0.5,0,0.5,1].forEach(v=>{const yy=y(v).toFixed(1);gr+=`<line x1="${L}" x2="${W-Rr}" y1="${yy}" y2="${yy}" stroke="${v===0?'#e8590c':'#8884'}" stroke-width="${v===0?1:.6}" ${v===0?'stroke-dasharray="4 3"':''}/><text x="${L-4}" y="${(+yy+3).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity=".7">${v}</text>`});
+  let xl='';let last='';pts.forEach((p,i)=>{const yr=p[0].slice(0,4);const step=n>360?10:n>180?5:n>96?2:1;if(p[0].slice(5,7)==='01'&&yr!==last&&(+yr)%step===0){last=yr;xl+=`<text x="${x(i).toFixed(1)}" y="${H-6}" font-size="10" text-anchor="${x(i)>W-30?'end':'middle'}" fill="currentColor" opacity=".7">${yr}</text>`}});
+  const line=pts.map((p,i)=>x(i).toFixed(1)+','+y(p[1]).toFixed(1)).join(' ');
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}">${gr}${xl}<polyline points="${line}" fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-linejoin="round"/><line id="cur" y1="${T}" y2="${H-Bt}" stroke="currentColor" stroke-width=".8" opacity=".5" style="display:none"/><circle id="dot" r="3.5" fill="#3b82f6" style="display:none"/></svg><div class="tip" id="tip" style="display:none"></div>`;
+  const svg=box.querySelector('svg'),tip=document.getElementById('tip'),cur=document.getElementById('cur'),dot=document.getElementById('dot');
+  const move=e=>{
+    const rc=svg.getBoundingClientRect(),px=((e.touches?e.touches[0].clientX:e.clientX)-rc.left)/rc.width*W;
+    const i=Math.max(0,Math.min(n,Math.round((px-L)/(W-L-Rr)*n)));const p=pts[i];
+    cur.setAttribute('x1',x(i));cur.setAttribute('x2',x(i));cur.style.display='';
+    dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(p[1]));dot.style.display='';
+    tip.style.display='';tip.textContent=`${p[0]}  ${f2(p[1])}`;
+    const tx=x(i)/W*rc.width;tip.style.left=Math.max(0,Math.min(rc.width-tip.offsetWidth,tx-tip.offsetWidth/2))+'px';
+  };
+  svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);
+  svg.addEventListener('touchmove',move,{passive:true});svg.addEventListener('touchstart',move,{passive:true});
+}
+function yearly(){
+  const box=document.getElementById('yr');
+  if(A===B){box.innerHTML='';return}
+  const end=D.endYm,y1=+end.slice(0,4);
+  const cells=[];
+  for(let y=y1-29;y<=y1;y++){
+    const from=y+'-01',to=(y===y1?end:y+'-12');
+    const xs=[],ys=[];
+    for(const [k,v] of R[A]){if(k<from||k>to)continue;const w=R[B].get(k);if(w!==undefined){xs.push(v);ys.push(w)}}
+    const n=xs.length;let r=null;
+    if(n>=6){const mx=xs.reduce((a,b)=>a+b,0)/n,my=ys.reduce((a,b)=>a+b,0)/n;let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){const dx=xs[i]-mx,dy=ys[i]-my;sxy+=dx*dy;sxx+=dx*dx;syy+=dy*dy}if(sxx&&syy)r=sxy/Math.sqrt(sxx*syy)}
+    cells.push([y,r,n]);
+  }
+  const vals=cells.filter(c=>c[1]!==null).map(c=>c[1]);
+  const mn=vals.length?Math.min(...vals):null;
+  box.innerHTML='<div class="yr">'+cells.map(([y,r,n])=>`<div style="${col(r)}" class="${r!==null&&r===mn?'low':''}"><small>${y}${y===y1?'*':''}</small>${f2(r)}</div>`).join('')+'</div>'+
+    `<div class="sub" style="margin-top:4px">${mn!==null?'주황 테두리가 가장 낮았던 해예요. ':''}* 올해는 ${end.slice(5)}월까지만. 비어 있으면(—) 그 해에 6개월 넘게 겹치는 자료가 없어요. 한 해는 12개 값으로 계산해서 숫자가 많이 흔들릴 수 있어요.</div>`;
+}
+function render(){
+  document.getElementById('bar').innerHTML=WINS.map(([y,l])=>`<button data-w="${y}"${y===win?' class="on"':''}>${l}</button>`).join('');
+  document.querySelectorAll('#bar button').forEach(b=>b.onclick=()=>{win=+b.dataset.w;render()});
+  const [from]=range();
+  let h=`<h2>한눈에 보는 표 <span class="sub">(${win?win+'년':'전체'} · 월 수익률 기준)</span></h2>`+matrix();
+  h+=pairBlock();
+  document.getElementById('main').innerHTML=h;
+  document.getElementById('sa').onchange=e=>{A=e.target.value;render()};
+  document.getElementById('sb').onchange=e=>{B=e.target.value;render()};
+  rolling();
+  yearly();
+}
+async function load(){
+  try{
+    const r=await fetch('/api/corr',{cache:'no-store'});D=await r.json();
+    const cur=new Date().toISOString().slice(0,7);
+    D.assets=D.assets.filter(a=>a.rows.length>12);
+    D.assets.forEach(a=>R[a.key]=returns(a.rows,cur));
+    D.endYm=mAdd(cur,-1);
+    A='sp500';B='ixic';
+    const miss=[];if(D.errors&&D.errors.length)miss.push(...D.errors);
+    document.getElementById('foot').innerHTML=
+      `기준: <b>${D.endYm}</b> 월말까지(이번 달은 아직 안 끝나서 뺐어요). 하루가 아니라 <b>한 달 수익률</b>끼리 비교한 값이에요. 가격지수 기준이라 배당·이자는 빠져 있고, 각 나라 돈 기준이라 환율은 반영하지 않았어요.<br>`+
+      `<b>채권은 "추정"</b>이에요: 미국·한국 10년 국채 금리(미국 FRED DGS10, 한국 OECD 월 자료)로 "금리 이자 − 금리 변화 × 듀레이션 8"을 계산해서 만든 가짜 채권 지수예요. 실제 채권 ETF와는 조금 달라요.<br>`+
+      `비트코인은 2014년 9월부터라 비트코인이 들어간 칸은 그 이후만 계산해요. 12개월이 안 겹치면 "—"로 보여요.`+
+      (D.bondError?`<br><span class="err">채권 금리 새 값을 못 받아서 저장된 값을 썼어요(${esc(D.bondError)})</span>`:'')+
+      (miss.length?`<br><span class="err">일부 자료를 못 받았어요: ${esc(miss.join(' / '))}</span>`:'');
+    render();
+  }catch(e){document.getElementById('main').innerHTML='<div class="err">자료를 못 받았습니다 ('+esc(e.message||e)+')</div>'}
+}
+load();
+</script>
+</body>
+</html>

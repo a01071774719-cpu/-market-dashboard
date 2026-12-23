@@ -151,10 +151,10 @@ function draw(it){
     it.levels.map(l=>{const me=l.pct===0;return `<tr class="pick ${l.pct===scen?'sel':''}" data-p="${l.pct}"><td>${n0(l.price)}${me?' (오늘 종가)':''}</td><td class="${l.pct>0?'up':l.pct<0?'dn':''}">${l.pct===0?'0%':pct(l.pct,0)}</td><td>${l.days?`<b>${l.days}거래일</b> · ${md(l.date)}경`:`<span class="sub">${D.k}거래일 안엔 없어요</span>`}</td></tr>`}).join('')+`</table>`;
   // 과거 기록
   const H=it.history;
-  h+=`<h2>과거 기록: 데드크로스가 난 뒤 얼마나 빠졌나</h2><div class="sub">${H.since}년 이후 데드크로스 <b>${H.count}번</b>. 고점(그날 기준 지난 1년 최고 종가)에서 저점(다음 골든크로스 전 최저 종가)까지 하락률이에요. 중앙값 <b>${pct(H.median,0)}</b>.</div><table><tr><th>하락 폭</th><th>횟수</th><th>비율</th></tr>`+
+  h+=`<h2>과거 기록: 데드크로스 전후로 얼마나 빠졌나</h2><div class="sub">${H.since}년 이후 데드크로스 <b>${H.count}번</b>. 고점(그날 기준 지난 1년 최고 종가)에서 저점(다음 골든크로스 전 최저 종가)까지 하락률이에요. 중앙값 <b>${pct(H.median,0)}</b>.<br>이 하락은 <b>고점부터</b> 잰 거예요. 쪼개 보면 고점→크로스 날까지 이미 빠진 게 중앙값 <b>${pct(H.medAlready,0)}</b>, <b>크로스 날 이후 더 빠진 게 ${pct(H.medAfter,0)}</b>예요.</div><table><tr><th>하락 폭</th><th>횟수</th><th>비율</th></tr>`+
     H.thr.map(t=>{const r=t.n/H.count;return `<tr><td>${t.t===0.4?'−40% 이상 (중공황급)':'−'+Math.round(t.t*100)+'% 이상'}</td><td>${t.n}번</td><td>${(r*100).toFixed(0)}%<span class="bar" style="width:${Math.round(r*70)}px"></span></td></tr>`}).join('')+`</table>`;
-  h+=`<h2>가장 최근 데드크로스 ${H.recent.length}번</h2><table><tr><th>크로스 날</th><th>고점→저점</th><th>골든크로스</th></tr>`+
-    H.recent.map(e=>`<tr><td>${e.cross}</td><td class="dn"><b>${pct(e.drop,0)}</b></td><td>${e.golden||'<span class="sub">아직(진행 중)</span>'}</td></tr>`).join('')+`</table>`;
+  h+=`<h2>가장 최근 데드크로스 ${H.recent.length}번</h2><table><tr><th>크로스 날</th><th>이미→이후</th><th>골든크로스</th></tr>`+
+    H.recent.map(e=>`<tr><td>${e.cross}</td><td class="dn">${pct(e.already,0)} → <b>${pct(e.after,0)}</b></td><td>${e.golden||'<span class="sub">아직(진행 중)</span>'}</td></tr>`).join('')+`</table>`;
   return h;
 }
 function topicHtml(){

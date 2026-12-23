@@ -2812,6 +2812,7 @@ function maexpAddBizDays(dateStr, k) {
   while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) left--; }
   return d.toISOString().slice(0, 10);
 }
+const medOf = (a) => { const z = a.slice().sort((x, y) => x - y); return z.length ? (z.length % 2 ? z[(z.length - 1) / 2] : (z[z.length / 2 - 1] + z[z.length / 2]) / 2) : null; };
 function maexpHistory(rows, from) {
   const c = rows.map((r) => r[4]);
   const n = c.length;
@@ -2830,7 +2831,7 @@ function maexpHistory(rows, from) {
     const end = Math.min(j, n); // 골든크로스 전날까지(아직 안 났으면 끝까지)
     let lo = pi;
     for (let t = pi; t < end; t++) if (c[t] < c[lo]) lo = t;
-    ev.push({ cross: rows[i][0], peak: rows[pi][0], low: rows[lo][0], drop: c[lo] / c[pi] - 1, already: c[i] / c[pi] - 1, golden: j < n ? rows[j][0] : null });
+    ev.push({ cross: rows[i][0], peak: rows[pi][0], low: rows[lo][0], drop: c[lo] / c[pi] - 1, already: c[i] / c[pi] - 1, after: c[lo] / c[i] - 1, golden: j < n ? rows[j][0] : null });
   }
   return ev;
 }
@@ -2874,7 +2875,7 @@ app.get('/api/maexp', async (_req, res) => {
         key, name, date: last[0], close, ma: m, above, stateSince, gapPct: m[60] / m[240] - 1,
         out60: outgoing(60), out240: outgoing(240),
         flat: { days: flat, date: flat ? maexpAddBizDays(last[0], flat) : null }, levels,
-        history: { since: from.slice(0, 4), count: ev.length, thr, median, recent: ev.slice(-6).reverse() },
+        history: { since: from.slice(0, 4), count: ev.length, thr, median, medAlready: medOf(ev.map((e) => e.already)), medAfter: medOf(ev.map((e) => e.after)), recent: ev.slice(-6).reverse() },
       });
     } catch (e) {
       items.push({ key, name, error: String((e && e.message) || e) });

@@ -1706,6 +1706,36 @@ async function driveOhlcFill(tail, key, baseLast, nowMs, confirmAt, filled) {
     return { tail, error: String((e && e.message) || e) };
   }
 }
+// 야후 일봉이 비어도 같은 날 5분 봉은 대개 살아 있다: 그걸로 일봉을 재구성(종가는 정확, 시·고·저는 0.02% 안쪽 오차)
+async function intradayRebuild(symbol, tail, empty, tz, filled) {
+  const have = new Set(tail.map((r) => r[0]));
+  const need = (empty || []).filter((d) => !have.has(d));
+  if (!need.length) return tail;
+  try {
+    const r = (await fetchYahooChart(symbol, '1mo', '5m')).chart.result[0];
+    const q = r.indicators.quote[0];
+    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const days = {};
+    (r.timestamp || []).forEach((t, i) => {
+      const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+      if (![o, h, l, c].every((v) => typeof v === 'number' && isFinite(v))) return;
+      (days[fmt.format(new Date(t * 1000))] ||= []).push([o, h, l, c]);
+    });
+    const add = [];
+    for (const d of need) {
+      const b = days[d];
+      if (!b || b.length < 20) continue; // 봉이 너무 적으면 믿지 않음
+      const row = [d, r2(b[0][0]), r2(Math.max(...b.map((x) => x[1]))), r2(Math.min(...b.map((x) => x[2]))), r2(b[b.length - 1][3])];
+      if (row[3] > Math.min(row[1], row[4]) || row[2] < Math.max(row[1], row[4])) continue;
+      add.push(row);
+      filled.push(d + ':5m');
+    }
+    return add.length ? tail.concat(add).sort((a, b) => (a[0] < b[0] ? -1 : 1)) : tail;
+  } catch (e) {
+    console.error('intradayRebuild 실패', e && e.message);
+    return tail;
+  }
+}
 // 점검 결과: 야후가 빈 칸으로 준 날 중 끝내 못 채운 날
 function missingAfterFill(empty, tail, patchBase) {
   const have = new Set(tail.map((r) => r[0]));
@@ -1776,6 +1806,7 @@ async function sp500Refresh() {
     if (sp500Cache) tail = sp500Cache.tail; // 이전에 받은 값이 있으면 유지
   }
   const dr = await driveOhlcFill(tail, 'sp500', baseLast, nowMs, 'T21:30:00Z', filled);
+  dr.tail = await intradayRebuild('^GSPC', dr.tail, empty, 'America/New_York', filled);
   tail = applyBarPatch(dr.tail, 'sp500', baseLast);
   const missing = missingAfterFill(empty, tail);
   const rows = sp500WithMa(base.concat(tail), base.length);
@@ -2211,6 +2242,7 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
       if (cache) tail = cache.tail;
     }
     const dr = await driveOhlcFill(tail, key, baseLast, nowMs, confirmAt, filled);
+    if (key !== 'gold') dr.tail = await intradayRebuild(symbol, dr.tail, empty, tz, filled); // 금(선물)은 5분봉이 현물과 달라 제외
     tail = applyBarPatch(dr.tail, key, baseLast);
     const missing = missingAfterFill(empty, tail);
     const rows = sp500WithMa(b.concat(tail), 0);

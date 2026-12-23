@@ -152,7 +152,7 @@ addEventListener('resize',resize);
   setTimeout(resize,150)});
 })();
 
-function healthShow(r){try{const k=location.pathname.split('/').filter(Boolean)[0].toUpperCase();const m=r.headers.get('X-'+k+'-Missing'),f=r.headers.get('X-'+k+'-Filled');const e=document.getElementById('health');if(!e)return;const t=[];if(m)t.push('⚠ 빠진 날: '+m+' (제공처가 아직 값을 안 줌 · 자동 재시도 중)');if(f)t.push('드라이브 값으로 보충: '+f.replace(/:drive|:coinbase|:csv/g,'').split(',').join(', '));e.textContent=t.join(' · ')}catch(_){}}
+function healthShow(r){try{const k=location.pathname.split('/').filter(Boolean)[0].toUpperCase();const m=r.headers.get('X-'+k+'-Missing'),f=r.headers.get('X-'+k+'-Filled');const e=document.getElementById('health');if(!e)return;const t=[];if(m)t.push('⚠ 빠진 날: '+m+' (제공처가 아직 값을 안 줌 · 자동 재시도 중)');if(f)t.push('자동 보충(드라이브·5분봉): '+f.replace(/:drive|:coinbase|:csv|:5m/g,'').split(',').join(', '));e.textContent=t.join(' · ')}catch(_){}}
 fetch('data.json').then(r=>{healthShow(r);return r.json()}).then(j=>{D=j;Dc=j;cutIdx=D.findIndex(r=>r[0]>=CUT);sel=D.length-1;resize();$('recent').click();liveTick()})
  .catch(()=>{$('info').textContent='자료를 불러오지 못했습니다'});
 

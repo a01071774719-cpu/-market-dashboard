@@ -2093,6 +2093,27 @@ app.get('/api/btc-live', async (_req, res) => {
 //   /api/<key>-live : 오늘 진행 중 봉(화면에서만 덮어 그림). 야후 파싱·확정 규칙은 S&P 와 같은 함수를 쓴다.
 //   야후가 막히면 값을 만들어 내지 않고 확정 봉까지만 보낸다(응답 헤더 X-<KEY>-Tail-Error, /api/<key>-live 는 502).
 // ---------------------------------------------------------------------------
+// 코스피 장중 값: 네이버 증권(지연 없음, 시가·고가·저가·현재가 한 번에). 장이 열려 있고 오늘 값일 때만 쓰고, 아니면 null 을 돌려 야후로 넘어간다.
+const KOSPI_NAVER_URL = 'https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI';
+const kstDateFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
+async function kospiNaverLive(nowMs) {
+  const res = await fetch(KOSPI_NAVER_URL, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error('네이버 HTTP ' + res.status);
+  const j = await res.json();
+  const d = j && Array.isArray(j.datas) ? j.datas[0] : null;
+  if (!d) throw new Error('네이버 응답 형식 이상');
+  if (d.marketStatus !== 'OPEN') return null; // 장 마감/장전: 기존(야후) 판단에 맡긴다
+  const num = (raw, txt) => { const v = raw != null ? Number(raw) : Number(String(txt || '').replace(/,/g, '')); return Number.isFinite(v) ? v : NaN; };
+  const open = num(d.openPriceRaw, d.openPrice), high = num(d.highPriceRaw, d.highPrice), low = num(d.lowPriceRaw, d.lowPrice), price = num(d.closePriceRaw, d.closePrice);
+  if (![open, high, low, price].every((v) => v > 0) || low > price || price > high || low > open || open > high) throw new Error('네이버 값이 이상함');
+  const tradedMs = Date.parse(d.localTradedAt);
+  if (!Number.isFinite(tradedMs)) throw new Error('네이버 시각 형식 이상');
+  const date = kstDateFmt.format(new Date(tradedMs));
+  if (date !== kstDateFmt.format(new Date(nowMs))) throw new Error('네이버 값이 오늘 것이 아님: ' + date);
+  if (nowMs - tradedMs > 10 * 60 * 1000) throw new Error('네이버 시세 시각이 멈춰 있음');
+  return { date, open: r2(open), high: r2(high), low: r2(low), price: r2(price), marketTime: Math.floor(tradedMs / 1000), fetchedAt: Math.floor(nowMs / 1000), state: 'open', delaySec: Math.max(0, Math.round((nowMs - tradedMs) / 1000)), source: 'naver' };
+}
+
 function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmAt = 'T21:30:00Z', endExtraMs = 0, endAt = null }) {
   const opt = { fmt: tz === 'America/New_York' ? etDateFmt : new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }), confirmAt, endExtraMs, endAt };
   const KEY = key.toUpperCase();
@@ -2157,9 +2178,13 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
   async function liveRefresh() {
     const nowMs = Date.now();
     try {
-      const body = spxLiveParse(await fetchYahooChart(symbol, '5d', '1d'), nowMs, opt);
+      let body = null;
+      if (key === 'kospi') {
+        try { body = await kospiNaverLive(nowMs); } catch (e) { console.error('[kospi-live] 네이버 실패, 야후로 넘어감:', String((e && e.message) || e)); }
+      }
+      if (!body) body = spxLiveParse(await fetchYahooChart(symbol, '5d', '1d'), nowMs, opt);
       if (cache && body.date > cache.lastDate && nowMs >= Date.parse(body.date + confirmAt)) cache.at = 0;
-      liveCache = { at: nowMs, ttl: SPX_LIVE_TTL_MS, status: 200, body };
+      liveCache = { at: nowMs, ttl: body.source === 'naver' ? 20 * 1000 : SPX_LIVE_TTL_MS, status: 200, body };
     } catch (e) {
       const msg = String((e && e.message) || e);
       const m = /Yahoo HTTP (\d+)/.exec(msg);
@@ -2222,25 +2247,6 @@ app.get('/api/coin/prices', async (_req, res) => {
   } catch (e) {
     coinErr(res, e);
   }
-});
-
-// [임시 확인용 — 확인 후 삭제] 네이버 코스피 지수 응답을 그대로 보여 준다.
-app.get('/api/_probe-kospi', async (_req, res) => {
-  const urls = [
-    'https://api.stock.naver.com/index/KOSPI/basic',
-    'https://api.stock.naver.com/index/KOSPI/price?page=1&pageSize=3',
-    'https://m.stock.naver.com/api/index/KOSPI/basic',
-    'https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI',
-    'https://polling.finance.naver.com/api/realtime?query=SERVICE_INDEX:KOSPI',
-  ];
-  const out = await Promise.all(urls.map(async (u) => {
-    try {
-      const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
-      return { url: u, status: r.status, body: (await r.text()).slice(0, 1800) };
-    } catch (e) { return { url: u, error: String((e && e.message) || e) }; }
-  }));
-  res.set('Cache-Control', 'no-store');
-  res.json({ at: new Date().toISOString(), out });
 });
 
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해

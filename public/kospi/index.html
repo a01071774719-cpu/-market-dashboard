@@ -188,7 +188,7 @@ async function refetchConfirmed(){
  return false;
 }
 async function liveTick(){
- clearTimeout(liveTimer);let next=300000; // 장이 닫혀 있으면 5분마다 장이 열렸는지만 확인
+ clearTimeout(liveTimer);let next=60000; // 장이 닫혀 있으면 1분마다 장이 열렸는지만 확인(서버가 값을 캐시해 부담 없음)
  try{
   if(liveBusy||!cv.offsetWidth||document.hidden){next=60000;return}
   liveBusy=true;

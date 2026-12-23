@@ -1120,7 +1120,7 @@ h1::before {
 .alloc-pair .unit-in::after { right: 9px; font-size: 12px; }
 
 /* ---------- 시장 신호등 ---------- */
-.signal-strip { --st-normal: #2ebd85; --st-caution: #f0b429; --st-alert: #ff8a3d; --st-bear: #f6465c; margin: 0 0 14px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.signal-strip { --st-normal: #2ebd85; --st-caution: #f0b429; --st-alert: #f6465c; --st-bear: #f6465c; margin: 0 0 14px; padding: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
 .signal-head { margin-bottom: 10px; }
 .signal-headline { display: flex; flex-wrap: wrap; gap: 8px; font-size: 18px; font-weight: 700; }
 .signal-chip { padding: 6px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); }
@@ -1135,8 +1135,9 @@ h1::before {
 .signal-badge { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
 .signal-row.normal .signal-badge { background: rgba(46,189,133,.16); color: var(--st-normal); }
 .signal-row.caution .signal-badge { background: rgba(240,180,41,.16); color: var(--st-caution); }
-.signal-row.alert .signal-badge { background: rgba(255,138,61,.16); color: var(--st-alert); }
-.signal-row.bear .signal-badge { background: rgba(246,70,92,.16); color: var(--st-bear); }
+.signal-row.bear .signal-badge { background: var(--st-bear); color: #fff; }
+.signal-row.bear { border-left-width: 6px; }
+.signal-chip.bear { background: var(--st-bear); border-color: var(--st-bear); } .signal-chip.bear b { color: #fff; }
 .signal-detail { flex-basis: 100%; font-size: 12.5px; line-height: 1.55; color: var(--text-dim); }
 .signal-detail b { font-weight: 700; }
 .signal-loading { color: var(--text-dim); font-size: 13px; }

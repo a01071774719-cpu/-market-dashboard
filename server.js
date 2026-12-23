@@ -2533,7 +2533,7 @@ function signalFromRows(rows) {
     since = rows[i][0]; n++;
   }
   // 240일선 단계: 종가가 240일선 아래로 뚫린 날의 종가 대비, 뚫린 뒤 최대 몇 % 빠졌는지로 나눈다.
-  // 정상(240일선 위) / 조심(뚫림, 10% 안) / 경계(10~20%) / 약세장(20% 넘게)
+  // 정상(240일선 위) / 조심(뚫림, 10% 안) / 약세장(뚫린 뒤 10% 이상)
   let stage = 'normal', breakDate = null, breakDepthPct = 0, breakDays = 0;
   if (c < m240) {
     let i0 = rows.length - 1;
@@ -2544,7 +2544,7 @@ function signalFromRows(rows) {
     breakDate = rows[i0][0];
     breakDays = rows.length - i0;
     breakDepthPct = Math.round((1 - low / p0) * 1000) / 10;
-    stage = breakDepthPct >= 20 ? 'bear' : breakDepthPct >= 10 ? 'alert' : 'caution';
+    stage = breakDepthPct >= 10 ? 'bear' : 'caution';
   }
   return {
     stage, breakDate, breakDays, breakDepthPct,

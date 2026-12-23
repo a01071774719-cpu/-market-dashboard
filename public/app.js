@@ -12,7 +12,7 @@ const SECTIONS = [
   {
     id: 'rates',
     title: '국채 금리',
-    tabLabel: '채권',
+    tabLabel: '금리',
     newsCategory: 'bonds', // 카드 아래 "관련 뉴스" 섹션에 쓸 /api/news category
     bondYieldCurve: true, // 2년물 카드 옆에 수익률 곡선 그래프를 붙인다
     items: [
@@ -26,6 +26,13 @@ const SECTIONS = [
         symbol: 'US2Y=TREASURY', unit: '%', label: '2년물 금리 (미국 재무부 공식 일일 수익률)', digits: 2,
         externalUrl: 'https://kr.tradingview.com/symbols/TVC-US02Y/' },
     ],
+  },
+  {
+    id: 'credit',
+    title: '신용 (하이일드 · CCC · MOVE)',
+    tabLabel: '신용',
+    custom: 'credit', // 신용 지표 3종 차트 페이지(/credit/)를 안에 넣는다
+    items: [],
   },
   {
     id: 'fx',
@@ -143,13 +150,6 @@ const SECTIONS = [
         endpoint: '/api/goldkimchi',
         link: 'https://finance.naver.com/marketindex/goldDetail.naver' },
     ],
-  },
-  {
-    id: 'credit',
-    title: '신용 (하이일드 · CCC · MOVE)',
-    tabLabel: '신용',
-    custom: 'credit', // 신용 지표 3종 차트 페이지(/credit/)를 안에 넣는다
-    items: [],
   },
   {
     id: 'feargreed',

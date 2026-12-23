@@ -1736,6 +1736,50 @@ async function intradayRebuild(symbol, tail, empty, tz, filled) {
     return tail;
   }
 }
+// 금 장중 임시 값: 금 코인(PAXG, 현물과 하루 등락률 오차 평균 0.23%)의 움직임을 마지막 확정 현물 종가에 맞춰(비율 보정) 오늘 봉을 만든다.
+// 금 선물(GC=F)은 장 열림·날짜 판단에만 쓴다. 금 코인이 안 되면 선물 움직임을 같은 방식으로 보정해 쓴다.
+function nyCloseMs(date) { // 해당 날짜 뉴욕 17:00 의 UTC 시각(ms) — 서머타임 자동 반영
+  for (const h of [21, 22]) {
+    const t = Date.parse(date + 'T' + h + ':00:00Z');
+    if (new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hour12: false }).format(new Date(t)).replace(/\D/g, '') === '17') return t;
+  }
+  return Date.parse(date + 'T22:00:00Z');
+}
+async function goldLiveAdjust(body, lastRow, nowMs) {
+  const spot = lastRow && lastRow[4];
+  if (!spot) return body;
+  const refMs = nyCloseMs(lastRow[0]);
+  const startMs = nyCloseMs(new Date(Date.parse(body.date + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10)); // 오늘 봉이 시작하는 시각(전날 뉴욕 17:00)
+  try {
+    const r = (await fetchYahooChart('PAXG-USD', '10d', '5m')).chart.result[0];
+    const q = r.indicators.quote[0];
+    const bars = [];
+    (r.timestamp || []).forEach((t, i) => {
+      const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+      if ([o, h, l, c].every((v) => typeof v === 'number' && isFinite(v))) bars.push({ t: t * 1000, o, h, l, c });
+    });
+    const at = (ms) => { let b = null; for (const x of bars) { if (x.t <= ms) b = x; else break; } return b; };
+    const refBar = at(refMs);
+    if (!refBar || refMs - refBar.t > 3 * 3600 * 1000) throw new Error('금 코인 기준 시각 값 없음');
+    const k = spot / refBar.c;
+    const win = bars.filter((x) => x.t >= startMs);
+    if (win.length < 3) throw new Error('금 코인 오늘 봉 부족');
+    const last = win[win.length - 1];
+    if (nowMs - last.t > 30 * 60 * 1000) throw new Error('금 코인 시세 멈춤');
+    return Object.assign(body, {
+      open: r2(win[0].o * k), high: r2(Math.max(...win.map((x) => x.h)) * k), low: r2(Math.min(...win.map((x) => x.l)) * k), price: r2(last.c * k),
+      marketTime: Math.floor(last.t / 1000), source: 'paxg', delaySec: Math.max(0, Math.round((nowMs - last.t) / 1000)),
+      refPrice: r2(last.c * k),
+    });
+  } catch (e) {
+    console.error('[gold-live] 금 코인 실패, 선물 보정으로 대체:', String((e && e.message) || e));
+    // 선물: 어제(직전 확정 선물 종가) 대비 움직임을 현물 종가에 적용
+    const fp = body.prevFutClose;
+    if (!fp) return body;
+    const k = spot / fp;
+    return Object.assign(body, { open: r2(body.open * k), high: r2(body.high * k), low: r2(body.low * k), price: r2(body.price * k), source: 'futures', refPrice: r2(body.price * k) });
+  }
+}
 // 점검 결과: 야후가 빈 칸으로 준 날 중 끝내 못 채운 날
 function missingAfterFill(empty, tail, patchBase) {
   const have = new Set(tail.map((r) => r[0]));
@@ -2256,6 +2300,7 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
       tailError,
       missing,
       filled,
+      lastRow: rows[rows.length - 1],
     };
     return cache;
   }
@@ -2292,7 +2337,16 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
       if (key === 'kospi') {
         try { body = await kospiNaverLive(nowMs); } catch (e) { console.error('[kospi-live] 네이버 실패, 야후로 넘어감:', String((e && e.message) || e)); }
       }
-      if (!body) body = spxLiveParse(await fetchYahooChart(symbol, '5d', '1d'), nowMs, opt);
+      if (!body) {
+        const yj = await fetchYahooChart(symbol, '5d', '1d');
+        body = spxLiveParse(yj, nowMs, opt);
+        if (key === 'gold' && cache && cache.lastRow) {
+          const rq = yj.chart.result[0], cl = rq.indicators.quote[0].close, f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+          for (let i = cl.length - 1; i >= 0; i--) { if (typeof cl[i] === 'number' && f.format(new Date(rq.timestamp[i] * 1000)) < body.date) { body.prevFutClose = cl[i]; break; } }
+          if (body.state === 'open' || body.state === 'closed') body = await goldLiveAdjust(body, cache.lastRow, nowMs);
+          delete body.prevFutClose;
+        }
+      }
       if (cache && body.date > cache.lastDate && nowMs >= Date.parse(body.date + confirmAt)) cache.at = 0;
       liveCache = { at: nowMs, ttl: body.source === 'naver' ? 20 * 1000 : SPX_LIVE_TTL_MS, status: 200, body };
     } catch (e) {

@@ -200,10 +200,10 @@ async function liveTick(){
   if(l.state==='open'&&l.date>lastConfirmed){
    applyLive(l);next=60000;finalWait=l.date;finalTries=0;
    const delay=Math.max(1,Math.round(l.delaySec/60));
-   setLive('on','장중 · 약 '+delay+'분 지연 · 미국 동부 '+etClock(l.marketTime)+' 기준 · 점선 윤곽 봉은 확정 전');
+   setLive('on',(l.source==='paxg'?'장중 임시값 · 금 코인(PAXG) 움직임을 어제 현물 종가에 맞춘 추정치':l.source==='futures'?'장중 임시값 · 금 선물 움직임을 어제 현물 종가에 맞춘 추정치':'장중')+' · 약 '+delay+'분 지연 · 미국 동부 '+etClock(l.marketTime)+' 기준 · 점선 윤곽 봉은 확정 전 · 현물 확정 후 대체');
   }else{
    if(liveIdx>=0)clearLive();
-   setLive('','');
+   setLive(l.refPrice&&l.state==='closed'?'on':'',l.refPrice&&l.state==='closed'?'시장 닫힘 · 금 코인 참고가 약 '+l.refPrice.toLocaleString('en-US')+' (봉 아님, 현물 환산 추정)':'');
    // 방금 장이 끝났다면 한국시간 06:30 이후 저장 자료에 확정 봉이 들어올 때까지 가끔 다시 받아 본다
    if(finalWait&&finalWait>lastConfirmed&&finalTries<18){finalTries++;await refetchConfirmed();}
    else if(finalWait&&finalWait<=Dc[Dc.length-1][0])finalWait=null;

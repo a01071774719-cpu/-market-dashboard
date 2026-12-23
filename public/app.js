@@ -2204,6 +2204,7 @@ const alloc = {
   redis: true,       // 남은 돈으로 1주씩 더 사서 비중 맞추기
   cashSel: Object.assign({}, CFG.cashSel), // 현금 칸에 고른 ETF 종목코드 ('' = 선택 안 함, 금액만 표시)
   fx: { v: null, manual: false, src: '' }, // 원/달러 환율 (달러 탭에서만 사용)
+  holdWon: {}, // key -> 원화로 직접 넣은 종목 평가금액 (달러 탭: 환율로 달러 환산해서 holdVal 에 반영)
   evalSrc: 'usd', evalWon: 0, depSrc: 'usd', depWon: 0, // 원·달러 중 어느 칸에 직접 넣었는지와 원화 입력값
   seq: 0, at: 0, loaded: false, refs: {},
 };
@@ -2216,6 +2217,7 @@ try {
     if (sv.hold && typeof sv.hold === 'object') alloc.hold = sv.hold;
     if (sv.holdVal && typeof sv.holdVal === 'object') alloc.holdVal = sv.holdVal;
     if (typeof sv.redis === 'boolean') alloc.redis = sv.redis;
+    if (sv.holdWon && typeof sv.holdWon === 'object') alloc.holdWon = sv.holdWon;
     if (sv.evalSrc === 'won' && sv.evalWon > 0) { alloc.evalSrc = 'won'; alloc.evalWon = sv.evalWon; }
     if (sv.depSrc === 'won' && sv.depWon > 0) { alloc.depSrc = 'won'; alloc.depWon = sv.depWon; }
     if (sv.fxManual > 0) alloc.fx = { v: sv.fxManual, manual: true, src: '직접 입력' };
@@ -2225,7 +2227,7 @@ try {
   }
 } catch (_) {}
 function allocSave() {
-  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, totalEval: alloc.totalEval, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis, cashSel: alloc.cashSel, cashVer: 2, evalSrc: alloc.evalSrc, evalWon: alloc.evalWon, depSrc: alloc.depSrc, depWon: alloc.depWon, fxManual: alloc.fx.manual ? alloc.fx.v : 0 })); } catch (_) {}
+  try { localStorage.setItem(ALLOC_LS, JSON.stringify({ mode: alloc.mode, deposit: alloc.deposit, totalEval: alloc.totalEval, hold: alloc.hold, holdVal: alloc.holdVal, redis: alloc.redis, cashSel: alloc.cashSel, cashVer: 2, holdWon: alloc.holdWon, evalSrc: alloc.evalSrc, evalWon: alloc.evalWon, depSrc: alloc.depSrc, depWon: alloc.depWon, fxManual: alloc.fx.manual ? alloc.fx.v : 0 })); } catch (_) {}
 }
 
 // 순수 계산: rows=[{key,w}], prices={key:price}, total=총 자산
@@ -2371,11 +2373,16 @@ function buildAllocPanel(sec) {
     if (role === 'hold') {
       const n = Math.floor(allocParseNum(inp.value));
       if (n > 0) alloc.hold[key] = n; else delete alloc.hold[key];
-      delete alloc.holdVal[key]; // 주수를 직접 넣으면 평가금액은 주수×현재가로 다시 계산
+      delete alloc.holdVal[key]; delete alloc.holdWon[key]; // 주수를 직접 넣으면 평가금액은 주수×현재가로 다시 계산
       allocSave();
     } else if (role === 'val') {
       const n = Math.round(allocParseNum(inp.value));
       if (n > 0) alloc.holdVal[key] = n; else delete alloc.holdVal[key];
+      delete alloc.hold[key]; delete alloc.holdWon[key];
+      allocSave();
+    } else if (role === 'valWon') {
+      const n = Math.round(allocParseNum(inp.value));
+      if (n > 0) alloc.holdWon[key] = n; else { delete alloc.holdWon[key]; delete alloc.holdVal[key]; }
       delete alloc.hold[key];
       allocSave();
     } else if (role === 'price') {
@@ -2439,6 +2446,7 @@ function allocBuildRows() {
       <div class="alloc-grid">
         <label>현재가 (${CFG.unit})<input data-role="price" inputmode="decimal" autocomplete="off" /></label>
         <label>보유 주수<input data-role="hold" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
+        ${CFG.fx ? '<label>보유 평가금액 (원)<input data-role="valWon" inputmode="numeric" placeholder="0" autocomplete="off" /></label>' : ''}
         <label>보유 평가금액 (${CFG.unit})<input data-role="val" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
         <div>현재 비중<b data-ref="cur">—</b></div>
         <div>목표 금액<b data-ref="amt">—</b></div>
@@ -2486,6 +2494,11 @@ function allocFillHold() {
     const h = allocHeld(key);
     if (document.activeElement !== hEl) hEl.value = alloc.hold[key] > 0 ? String(alloc.hold[key]) : (h.sh > 0 ? '≈' + h.sh : '');
     if (document.activeElement !== vEl) vEl.value = h.val > 0 ? Math.round(h.val).toLocaleString('en-US') : '';
+    const wEl = row.querySelector('input[data-role="valWon"]');
+    if (wEl && document.activeElement !== wEl) {
+      const fxv = alloc.fx && alloc.fx.v > 0 ? alloc.fx.v : 0;
+      wEl.value = alloc.holdWon[key] > 0 ? alloc.holdWon[key].toLocaleString('en-US') : (h.val > 0 && fxv > 0 ? Math.round(h.val * fxv).toLocaleString('en-US') : '');
+    }
   });
 }
 
@@ -2496,6 +2509,7 @@ function allocUpdate() {
     const fxv = alloc.fx && alloc.fx.v > 0 ? alloc.fx.v : 0;
     if (alloc.evalSrc === 'won') alloc.totalEval = fxv > 0 ? alloc.evalWon / fxv : 0;
     if (alloc.depSrc === 'won') alloc.deposit = fxv > 0 ? alloc.depWon / fxv : 0;
+    for (const k of Object.keys(alloc.holdWon)) { if (fxv > 0) alloc.holdVal[k] = alloc.holdWon[k] / fxv; }
   }
   const mode = ALLOC_MODES[alloc.mode];
   const keyRows = allocRowKeys();

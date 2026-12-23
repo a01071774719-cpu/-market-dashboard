@@ -2640,7 +2640,7 @@ function computeCrisis() {
 app.get('/api/crisis', (_req, res) => {
   try {
     if (!crisisCache) crisisCache = computeCrisis();
-    res.set('Cache-Control', 'public, max-age=3600');
+    res.set('Cache-Control', 'no-store');
     res.json(crisisCache);
   } catch (e) {
     res.status(500).json({ error: String((e && e.message) || e) });

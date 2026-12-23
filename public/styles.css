@@ -1147,3 +1147,15 @@ h1::before {
 .signal-why .st.normal { color: var(--st-normal); } .signal-why .st.caution { color: var(--st-caution); }
 .signal-why .st.alert { color: var(--st-alert); } .signal-why .st.bear { color: var(--st-bear); }
 @media (min-width: 720px) { .signal-detail { flex-basis: auto; margin-left: auto; text-align: right; } }
+
+/* ---------- 역대 큰 하락 표 ---------- */
+.crisis-card { margin: 0 0 14px; }
+.crisis-btn { width: 100%; padding: 12px 14px; text-align: left; border-radius: var(--radius); border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.crisis-body { margin-top: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.crisis-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.crisis-table th, .crisis-table td { padding: 8px 4px; text-align: center; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+.crisis-table thead th { color: var(--text-dim); font-weight: 600; }
+.crisis-table tbody th { text-align: left; font-weight: 700; width: 25%; font-size: 12.5px; word-break: keep-all; }
+.crisis-table td b { display: block; font-size: 18px; margin-bottom: 2px; }
+.crisis-table td small { display: block; color: var(--text-dim); font-size: 11px; line-height: 1.5; white-space: nowrap; }
+.crisis-note { margin: 10px 2px 0; font-size: 12px; line-height: 1.6; color: var(--text-dim); }

@@ -2568,3 +2568,51 @@ app.get('/api/signal', async (_req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json({ items });
 });
+
+// ---------------------------------------------------------------------------
+// /api/crisis : 역대 큰 하락(닷컴버블·금융위기·코로나·2022 금리인상)에서 지수별로 얼마나 빠졌고(전고점→저점 종가), 저점에서 전고점을 되찾기까지 얼마나 걸렸는지.
+// 과거 확정 일봉(data/*-base.json)으로만 계산하므로 한 번 계산하면 서버가 꺼질 때까지 그대로 둔다.
+const CRISES = [
+  { id: 'dotcom', name: '닷컴버블', peak: ['1999-12-01', '2000-12-31'] },
+  { id: 'gfc', name: '금융위기', peak: ['2007-06-01', '2008-03-31'] },
+  { id: 'covid', name: '코로나', peak: ['2020-01-15', '2020-03-01'] },
+  { id: 'rates22', name: '2022 금리인상', peak: ['2021-10-01', '2022-03-01'] },
+];
+let crisisCache = null;
+function computeCrisis() {
+  const out = { crises: CRISES.map((c) => ({ id: c.id, name: c.name })), indices: [] };
+  for (const [key, name, file] of [['sp500', 'S&P 500', 'sp500-base.json'], ['kospi', '코스피', 'kospi-base.json'], ['ixic', '나스닥', 'ixic-base.json']]) {
+    const rows = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', file), 'utf8')).map((r) => [r[0], r[4]]);
+    const items = [];
+    for (const c of CRISES) {
+      const win = rows.filter((r) => r[0] >= c.peak[0] && r[0] <= c.peak[1]);
+      if (!win.length) { items.push({ id: c.id, error: '자료 없음' }); continue; }
+      const pk = win.reduce((a, b) => (b[1] > a[1] ? b : a));
+      const pi = rows.findIndex((r) => r[0] === pk[0]);
+      let rec = null;
+      for (let i = pi + 1; i < rows.length; i++) if (rows[i][1] >= pk[1]) { rec = rows[i]; break; }
+      const end = rec ? rows.findIndex((r) => r[0] === rec[0]) : rows.length - 1;
+      let low = rows[pi];
+      for (let i = pi; i <= end; i++) if (rows[i][1] < low[1]) low = rows[i];
+      const mDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000 / 30.44);
+      items.push({
+        id: c.id, peakDate: pk[0], peak: pk[1], lowDate: low[0], low: low[1],
+        dropPct: Math.round((low[1] / pk[1] - 1) * 1000) / 10,
+        monthsToLow: mDiff(pk[0], low[0]),
+        recoverDate: rec ? rec[0] : null,
+        monthsToRecover: rec ? mDiff(low[0], rec[0]) : null,
+      });
+    }
+    out.indices.push({ key, name, items });
+  }
+  return out;
+}
+app.get('/api/crisis', (_req, res) => {
+  try {
+    if (!crisisCache) crisisCache = computeCrisis();
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.json(crisisCache);
+  } catch (e) {
+    res.status(500).json({ error: String((e && e.message) || e) });
+  }
+});

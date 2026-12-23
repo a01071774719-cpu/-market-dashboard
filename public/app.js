@@ -462,6 +462,45 @@ function buildSignalStrip(sec) {
   }).catch(() => { head.textContent = '신호등을 못 불러왔어요'; });
 }
 
+// 역대 큰 하락 표: 닷컴버블·금융위기·코로나·2022 금리인상 때 지수별로 얼마나 빠졌고(전고점→저점 종가) 저점에서 전고점을 되찾기까지 몇 개월 걸렸는지. /api/crisis
+function buildCrisisCard(sec) {
+  const box = document.createElement('div');
+  box.className = 'crisis-card';
+  box.innerHTML =
+    '<button type="button" class="crisis-btn" aria-expanded="false">역대 큰 하락, 얼마나 빠지고 언제 회복했나 ▾</button>' +
+    '<div class="crisis-body" hidden><div class="signal-loading">불러오는 중…</div></div>';
+  sec.appendChild(box);
+  const btn = box.querySelector('.crisis-btn');
+  const body = box.querySelector('.crisis-body');
+  let loaded = false;
+  const fmtM = (m) => (m == null ? '아직' : m >= 24 ? `${(m / 12).toFixed(1).replace(/\.0$/, '')}년` : `${m}개월`);
+  const load = () => {
+    loaded = true;
+    fetch('/api/crisis').then((r) => r.json()).then((j) => {
+      const idx = j.indices || [];
+      let h = '<table class="crisis-table"><thead><tr><th></th>' + idx.map((i) => `<th>${i.name}</th>`).join('') + '</tr></thead><tbody>';
+      for (const c of j.crises || []) {
+        h += `<tr><th>${c.name}</th>`;
+        for (const i of idx) {
+          const it = (i.items || []).find((x) => x.id === c.id);
+          h += !it || it.error ? '<td>—</td>' :
+            `<td><b class="down">${it.dropPct.toFixed(0)}%</b><small>저점 ${fmtM(it.monthsToLow)}<br>회복 ${fmtM(it.monthsToRecover)}</small></td>`;
+        }
+        h += '</tr>';
+      }
+      h += '</tbody></table><p class="crisis-note">큰 숫자는 전고점 종가에서 저점 종가까지 빠진 %예요. <b>저점</b>은 전고점에서 저점까지 걸린 기간, <b>회복</b>은 저점에서 전고점을 다시 넘기까지 걸린 기간이에요. 과거 자료이고 미래를 보장하지 않아요.</p>';
+      body.innerHTML = h;
+    }).catch(() => { body.innerHTML = '<div class="signal-loading">표를 못 불러왔어요</div>'; });
+  };
+  btn.addEventListener('click', () => {
+    const open = body.hidden;
+    body.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? '역대 큰 하락 표 닫기 ▴' : '역대 큰 하락, 얼마나 빠지고 언제 회복했나 ▾';
+    if (open && !loaded) load();
+  });
+}
+
 function buildSections() {
   const root = document.getElementById('sections');
   root.innerHTML = '';
@@ -490,7 +529,7 @@ function buildSections() {
     }
     sec.appendChild(head);
     root.appendChild(sec);
-    if (section.id === 'indices') buildSignalStrip(sec); // 시장 신호등 (60/240일선)
+    if (section.id === 'indices') { buildSignalStrip(sec); buildCrisisCard(sec); } // 시장 신호등(240일선) + 역대 큰 하락 표
 
     if (section.custom === 'feargreed') {
       buildFearGreedPanel(sec);

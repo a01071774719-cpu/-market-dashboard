@@ -2224,6 +2224,25 @@ app.get('/api/coin/prices', async (_req, res) => {
   }
 });
 
+// [임시 확인용 — 확인 후 삭제] 네이버 코스피 지수 응답을 그대로 보여 준다.
+app.get('/api/_probe-kospi', async (_req, res) => {
+  const urls = [
+    'https://api.stock.naver.com/index/KOSPI/basic',
+    'https://api.stock.naver.com/index/KOSPI/price?page=1&pageSize=3',
+    'https://m.stock.naver.com/api/index/KOSPI/basic',
+    'https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI',
+    'https://polling.finance.naver.com/api/realtime?query=SERVICE_INDEX:KOSPI',
+  ];
+  const out = await Promise.all(urls.map(async (u) => {
+    try {
+      const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      return { url: u, status: r.status, body: (await r.text()).slice(0, 1800) };
+    } catch (e) { return { url: u, error: String((e && e.message) || e) }; }
+  }));
+  res.set('Cache-Control', 'no-store');
+  res.json({ at: new Date().toISOString(), out });
+});
+
 // 개발 중 app.js/스타일이 자주 바뀌므로 브라우저가 옛 버전을 캐시해
 // "탭이 안 눌리는 것처럼" 보이는 문제를 막기 위해 정적 파일은 캐시하지 않는다.
 app.use(

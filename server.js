@@ -2784,3 +2784,104 @@ app.get('/api/corr', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ assets, errors, bondError, today: new Date().toISOString().slice(0, 10) });
 });
+
+// ---------------------------------------------------------------------------
+// /api/maexp : 이평선 예측. 지수별로 ① 지금 5·20·60·120·240일선 ② "앞으로 종가가 P로 계속 유지되면" 60일선이 240일선 아래로(데드크로스) / 위로(골든크로스)
+// 몇 거래일 뒤에 바뀌는지 ③ 가격 수준별 표 ④ 과거 데드크로스 뒤 고점→저점 기록. 모두 일봉 종가에서 매번 계산한다(저장해 둔 해설 없음).
+const MAEXP_ITEMS = [['kospi', '코스피', '1980-01-01'], ['sp500', 'S&P 500', '1960-01-01'], ['ixic', '나스닥 종합', '1971-01-01']];
+const MAEXP_K = 150; // 앞으로 몇 거래일까지 따질지
+function maexpSim(c, price) {
+  const n = c.length;
+  let s60 = 0, s240 = 0;
+  for (let i = n - 60; i < n; i++) s60 += c[i];
+  for (let i = n - 240; i < n; i++) s240 += c[i];
+  const above = s60 / 60 > s240 / 240; // 지금 60일선이 위
+  const ext = c.concat(new Array(MAEXP_K).fill(price));
+  for (let k = 1; k <= MAEXP_K; k++) {
+    const i = n + k - 1;
+    s60 += ext[i] - ext[i - 60];
+    s240 += ext[i] - ext[i - 240];
+    const a = s60 / 60 > s240 / 240;
+    if (a !== above) return k;
+  }
+  return null;
+}
+function maexpAddBizDays(dateStr, k) {
+  const d = new Date(dateStr + 'T12:00:00Z');
+  let left = k;
+  while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w !== 0 && w !== 6) left--; }
+  return d.toISOString().slice(0, 10);
+}
+function maexpHistory(rows, from) {
+  const c = rows.map((r) => r[4]);
+  const n = c.length;
+  const pre = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + c[i];
+  const ma = (i, w) => (i >= w - 1 ? (pre[i + 1] - pre[i + 1 - w]) / w : null);
+  const ev = [];
+  for (let i = 240; i < n; i++) {
+    if (rows[i][0] < from) continue;
+    const a0 = ma(i - 1, 60), b0 = ma(i - 1, 240), a1 = ma(i, 60), b1 = ma(i, 240);
+    if (!(a0 >= b0 && a1 < b1)) continue;
+    let j = i + 1;
+    while (j < n && !(ma(j, 60) > ma(j, 240))) j++;
+    let pk = Math.max(0, i - 251), pi = pk;
+    for (let t = pk; t <= i; t++) if (c[t] >= c[pi]) pi = t;
+    const end = Math.min(j, n); // 골든크로스 전날까지(아직 안 났으면 끝까지)
+    let lo = pi;
+    for (let t = pi; t < end; t++) if (c[t] < c[lo]) lo = t;
+    ev.push({ cross: rows[i][0], peak: rows[pi][0], low: rows[lo][0], drop: c[lo] / c[pi] - 1, already: c[i] / c[pi] - 1, golden: j < n ? rows[j][0] : null });
+  }
+  return ev;
+}
+let maexpCache = null;
+app.get('/api/maexp', async (_req, res) => {
+  if (maexpCache && Date.now() - maexpCache.at < 10 * 60e3) { res.set('Cache-Control', 'no-store'); return res.json(maexpCache.body); }
+  const items = [];
+  for (const [key, name, from] of MAEXP_ITEMS) {
+    try {
+      const rows = JSON.parse((await SIGNAL_SRC[key]()).json).filter((r) => Number.isFinite(r[4]));
+      const c = rows.map((r) => r[4]);
+      const n = c.length, last = rows[n - 1], close = last[4];
+      const sma = (w) => { let s = 0; for (let i = n - w; i < n; i++) s += c[i]; return s / w; };
+      const m = { 5: sma(5), 20: sma(20), 60: sma(60), 120: sma(120), 240: sma(240) };
+      const above = m[60] > m[240];
+      const flat = maexpSim(c, close);
+      const levelPcts = above ? [-0.15, -0.1, -0.05, 0, 0.03, 0.05, 0.1] : [0, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4];
+      const levels = levelPcts.map((p) => {
+        const price = close * (1 + p);
+        const k = maexpSim(c, price);
+        return { pct: p, price, days: k, date: k ? maexpAddBizDays(last[0], k) : null };
+      });
+      // 오늘 하루 변화(종가 그대로일 때): (오늘 들어온 값 − 빠지는 값) ÷ N. 빠지는 값 = 오늘을 1번째로 셌을 때 N+1번째 종가
+      const outgoing = (w) => c[n - 1 - w];
+      // 지금 상태가 언제부터인지(60일선과 240일선 순서가 마지막으로 바뀐 날)
+      let stateSince = null;
+      {
+        const pre = new Float64Array(n + 1);
+        for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + c[i];
+        for (let i = n - 1; i >= 240; i--) {
+          const ab = (pre[i + 1] - pre[i - 59]) / 60 > (pre[i + 1] - pre[i - 239]) / 240;
+          if (ab !== above) { stateSince = rows[i + 1][0]; break; }
+        }
+      }
+      const ev = maexpHistory(rows, from);
+      const thr = [0.1, 0.15, 0.2, 0.3, 0.4].map((t) => ({ t, n: ev.filter((e) => e.drop <= -t).length }));
+      const sorted = ev.map((e) => e.drop).sort((a, b) => a - b);
+      const median = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : null;
+      items.push({
+        series: rows.slice(-520).map((r) => [r[0], r[4]]),
+        key, name, date: last[0], close, ma: m, above, stateSince, gapPct: m[60] / m[240] - 1,
+        out60: outgoing(60), out240: outgoing(240),
+        flat: { days: flat, date: flat ? maexpAddBizDays(last[0], flat) : null }, levels,
+        history: { since: from.slice(0, 4), count: ev.length, thr, median, recent: ev.slice(-6).reverse() },
+      });
+    } catch (e) {
+      items.push({ key, name, error: String((e && e.message) || e) });
+    }
+  }
+  const body = { items, today: new Date().toISOString().slice(0, 10), k: MAEXP_K };
+  if (items.every((i) => !i.error)) maexpCache = { at: Date.now(), body };
+  res.set('Cache-Control', 'no-store');
+  res.json(body);
+});

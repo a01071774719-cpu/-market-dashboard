@@ -42,6 +42,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'maexp',
+    title: '이평선 예측 (데드크로스 · 골든크로스)',
+    tabLabel: '이평선 예측',
+    custom: 'maexp', // 60일선·240일선이 언제 만나는지 자동 계산 화면(/maexp/)을 안에 넣는다
+    items: [],
+  },
+  {
     id: 'corr',
     title: '상관관계표',
     tabLabel: '상관관계',
@@ -584,6 +591,14 @@ function buildSections() {
       fr.className = 'charts-frame';
       fr.title = '경제지표';
       fr.src = '/macro/';
+      sec.appendChild(fr);
+      continue;
+    }
+    if (section.custom === 'maexp') {
+      const fr = document.createElement('iframe');
+      fr.className = 'charts-frame';
+      fr.title = '이평선 예측';
+      fr.src = '/maexp/';
       sec.appendChild(fr);
       continue;
     }

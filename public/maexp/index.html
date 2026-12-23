@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>예측 코너</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--grid:#8884;--card:#f5f6f8}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 16px}
+#bar{display:flex;gap:6px;margin-bottom:8px}
+button{font:inherit;font-size:12.5px;padding:5px 12px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+h2{font-size:14px;margin:16px 0 4px}
+.head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:4px}
+.nm{font-size:16px;font-weight:700}
+.sub{font-size:12px;color:var(--mut);line-height:1.55}
+.state{border-radius:10px;padding:10px 12px;margin:8px 0;line-height:1.6;font-size:13px}
+.state.ok{background:#e0242f1f}
+.state.bad{background:#1f6fe01f}
+.state big{display:block;font-size:17px;font-weight:800;margin:2px 0}
+mark{background:#ffe06655;color:inherit;border-radius:3px;padding:0 3px;font-weight:700}
+.ma{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;margin:6px 0}
+.ma div{background:var(--card);border-radius:7px;padding:6px 0}
+.ma small{display:block;font-size:11px;color:var(--mut)}
+.ma b{font-size:13.5px;font-variant-numeric:tabular-nums}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;vertical-align:0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-size:11.5px;color:var(--mut);font-weight:600;text-align:right;padding:3px 4px}
+th:first-child,td:first-child{text-align:left}
+td{text-align:right;padding:6px 4px;border-top:1px solid var(--grid);font-variant-numeric:tabular-nums}
+td b{font-weight:800}
+.up{color:#e0242f}.dn{color:#1f6fe0}
+.rowme td{background:#3b82f61a}
+.chart{position:relative;margin:8px 0 2px}
+.chart svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.tip{position:absolute;top:0;left:0;font-size:11.5px;line-height:1.5;background:var(--bg);border:1px solid var(--mut);border-radius:6px;padding:3px 7px;pointer-events:none;white-space:nowrap}
+.lg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:var(--mut);margin:2px 0 6px}
+tr.pick{cursor:pointer}
+tr.pick.sel td{background:#3b82f633}
+.bar{height:7px;border-radius:4px;background:#e0242f;display:inline-block;vertical-align:middle;margin-left:6px}
+#foot{font-size:11px;color:var(--mut);margin-top:12px;line-height:1.65}
+.err{font-size:12px;color:#e8590c}
+#topic{border:1px solid #8b5cf6;background:#8b5cf61a;border-radius:10px;padding:10px 12px;margin:0 0 10px;line-height:1.6;font-size:13px}
+#topic small{display:block;color:var(--mut);font-size:11px}
+#topic big{display:block;font-size:16.5px;font-weight:800;margin:2px 0}
+#topic ul{margin:4px 0 0;padding-left:18px;font-size:12.5px}
+</style>
+</head>
+<body>
+<div id="topic"></div>
+<div id="bar"></div>
+<div id="main">불러오는 중…</div>
+<div id="foot"></div>
+<script>
+let D=null,cur='sp500',scen=0;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const n0=v=>Math.round(v).toLocaleString('ko-KR');
+const pct=(v,d=1)=>(v>=0?'+':'−')+Math.abs(v*100).toFixed(d)+'%';
+const md=s=>{const m=+s.slice(5,7),d=+s.slice(8,10);return m+'월 '+d+'일'};
+const dayDiff=(a,b)=>Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);
+const COL={5:'#9aa0a6',20:'#e0242f',60:'#1a9e4a',120:'#2f6fe0',240:'#e83e8c'};
+const bizDates=(d0,k)=>{const out=[];const d=new Date(d0+'T12:00:00Z');while(out.length<k){d.setUTCDate(d.getUTCDate()+1);const w=d.getUTCDay();if(w!==0&&w!==6)out.push(d.toISOString().slice(0,10))}return out};
+function chartSvg(it){
+  const S=it.series,c=S.map(r=>r[1]),n=c.length,P=it.close*(1+scen),KMAX=D.k;
+  const ext=c.concat(new Array(KMAX).fill(P));
+  const pre=new Float64Array(ext.length+1);for(let i=0;i<ext.length;i++)pre[i+1]=pre[i]+ext[i];
+  const ma=(i,w)=>(pre[i+1]-pre[i+1-w])/w;
+  const above0=ma(n-1,60)>ma(n-1,240);
+  let kc=null;for(let k=1;k<=KMAX;k++){if((ma(n+k-1,60)>ma(n+k-1,240))!==above0){kc=k;break}}
+  const F=kc?Math.min(kc+15,KMAX):60;
+  const PAST=120,i0=n-PAST,i1=n+F-1,N=i1-i0;
+  const fd=bizDates(S[n-1][0],F);
+  const dateAt=i=>i<n?S[i][0]:fd[i-n];
+  const W=640,H=300,L=46,R=10,T=10,B=24;
+  const lines=[[5,'currentColor',1.2,''],[20,COL[20],1.6,''],[60,COL[60],2.8,''],[120,COL[120],1.6,'5 4'],[240,COL[240],2.8,'']];
+  let lo=Infinity,hi=-Infinity;
+  for(let i=i0;i<=i1;i++){for(const [w] of lines){const v=ma(i,w);if(v<lo)lo=v;if(v>hi)hi=v}const v=ext[i];if(v<lo)lo=v;if(v>hi)hi=v}
+  const pad=(hi-lo)*0.06;lo-=pad;hi+=pad;
+  const x=i=>L+(W-L-R)*(i-i0)/N,y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  const rawStep=(hi-lo)/5,mag=Math.pow(10,Math.floor(Math.log10(rawStep)));const step=[1,2,5,10].map(m=>m*mag).find(s=>s>=rawStep);
+  let g='';for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const yy=y(v).toFixed(1);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="#8884" stroke-width=".6"/><text x="${L-4}" y="${(+yy+3).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity=".7">${n0(v)}</text>`}
+  let xl='',lastM='';
+  for(let i=i0;i<=i1;i++){const d=dateAt(i),m=d.slice(0,7);if(m===lastM)continue;lastM=m;
+    const first=i===i0;if(first)continue;
+    if(+m.slice(5,7)%2===1||i>=n)xl+=`<text x="${x(i).toFixed(1)}" y="${H-6}" font-size="10" text-anchor="${x(i)>W-30?'end':'middle'}" fill="currentColor" opacity=".7">${m.slice(2,4)}.${m.slice(5,7)}</text>`}
+  const seg=(w,from,to)=>{let s='';for(let i=from;i<=to;i++)s+=x(i).toFixed(1)+','+y(w==='p'?ext[i]:ma(i,w)).toFixed(1)+' ';return s};
+  let body='';
+  // 오늘 이후 칸 옅게 칠하기
+  body+=`<rect x="${x(n-1).toFixed(1)}" y="${T}" width="${(x(i1)-x(n-1)).toFixed(1)}" height="${H-T-B}" fill="#8881"/>`;
+  body+=`<polyline points="${seg('p',i0,n-1)}" fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1"/>`;
+  body+=`<polyline points="${x(n-1).toFixed(1)},${y(P).toFixed(1)} ${x(i1).toFixed(1)},${y(P).toFixed(1)}" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2 3"/>`;
+  for(const [w,col,sw,da] of lines){
+    body+=`<polyline points="${seg(w,i0,n-1)}" fill="none" stroke="${col}" stroke-width="${sw}" ${da?`stroke-dasharray="${da}"`:''} stroke-linejoin="round"/>`;
+    body+=`<polyline points="${seg(w,n-1,i1)}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${da||'6 4'}" opacity=".9" stroke-linejoin="round"/>`;
+  }
+  body+=`<line x1="${x(n-1).toFixed(1)}" x2="${x(n-1).toFixed(1)}" y1="${T}" y2="${H-B}" stroke="currentColor" stroke-opacity=".6" stroke-width="1"/><text x="${(x(n-1)-4).toFixed(1)}" y="${T+10}" font-size="10.5" text-anchor="end" fill="currentColor" opacity=".8">오늘</text><text x="${(x(n-1)+4).toFixed(1)}" y="${T+10}" font-size="10.5" fill="currentColor" opacity=".8">예상 →</text>`;
+  let note='';
+  if(kc){
+    const ci=n+kc-1,cx=x(ci),cy=y((ma(ci,60)+ma(ci,240))/2);
+    const label=(above0?'데드크로스 ':'골든크로스 ')+md(fd[kc-1])+'경';
+    const tx=Math.min(Math.max(cx,70),W-70);
+    body+=`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="9" fill="#8b5cf633" stroke="#8b5cf6" stroke-width="2.2"/>`;
+    const ty=cy>H*0.55?cy-18:cy+26;
+    body+=`<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" font-size="12" font-weight="700" text-anchor="middle" fill="#8b5cf6" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${label}</text>`;
+  }
+  body+=`<line id="cur" y1="${T}" y2="${H-B}" stroke="currentColor" stroke-width=".8" opacity=".5" style="display:none"/>`;
+  const svg=`<svg viewBox="0 0 ${W} ${H}" data-i0="${i0}" data-n="${N}" id="csvg">${g}${xl}${body}</svg>`;
+  window._chart={i0,N,W,L,R,dateAt,ext,ma,n,P};
+  return svg;
+}
+function bindChart(){
+  const box=document.getElementById('cbox');if(!box||!window._chart)return;
+  const C=window._chart,svg=box.querySelector('svg'),tip=document.getElementById('tip'),cur=document.getElementById('cur');
+  const move=e=>{
+    const rc=svg.getBoundingClientRect(),px=((e.touches?e.touches[0].clientX:e.clientX)-rc.left)/rc.width*C.W;
+    const i=Math.max(C.i0,Math.min(C.i0+C.N,Math.round(C.i0+(px-C.L)/(C.W-C.L-C.R)*C.N)));
+    const xx=C.L+(C.W-C.L-C.R)*(i-C.i0)/C.N;
+    cur.setAttribute('x1',xx);cur.setAttribute('x2',xx);cur.style.display='';
+    const fut=i>=C.n;
+    tip.style.display='';
+    tip.innerHTML=`${C.dateAt(i)}${fut?' (예상)':''}<br>${fut?'가정 종가':'종가'} ${n0(C.ext[i])}<br>5일선 ${n0(C.ma(i,5))}<br><span style="color:${COL[60]}">60일선 ${n0(C.ma(i,60))}</span><br><span style="color:${COL[240]}">240일선 ${n0(C.ma(i,240))}</span>`;
+    const tx=xx/C.W*rc.width;tip.style.left=Math.max(0,Math.min(rc.width-tip.offsetWidth,tx-tip.offsetWidth/2))+'px';
+  };
+  svg.addEventListener('pointermove',move);svg.addEventListener('pointerdown',move);
+  svg.addEventListener('touchmove',move,{passive:true});svg.addEventListener('touchstart',move,{passive:true});
+}
+function draw(it){
+  if(it.error)return `<div class="err">자료를 못 받았습니다 (${esc(it.error)})</div>`;
+  const kind=it.above?'데드크로스':'골든크로스';
+  const d60=(it.close-it.out60)/60,d240=(it.close-it.out240)/240;
+  let h=`<div class="head"><span class="nm">${esc(it.name)}</span><span class="sub">${it.date} 종가 ${n0(it.close)}</span></div>`;
+  // 상태
+  if(it.above){
+    h+=`<div class="state ok">60일선이 240일선보다 <b>${pct(it.gapPct)}</b> 위에 있어요. 아직 데드크로스 전이에요. <small class="sub">(${it.stateSince?md(it.stateSince)+'부터 이 상태':''})</small>`+
+      (it.flat.days?`<big>종가가 그대로면 약 <mark>${it.flat.days}거래일 뒤</mark> (${md(it.flat.date)}경) 데드크로스</big>`:`<big>종가가 그대로여도 <mark>${D.k}거래일 안에는</mark> 안 일어나요</big>`)+`</div>`;
+  }else{
+    const since=it.stateSince?dayDiff(it.stateSince,it.date):null;
+    h+=`<div class="state bad">60일선이 240일선보다 <b>${pct(it.gapPct)}</b> 아래에 있어요. <b>이미 데드크로스 상태</b>예요. <small class="sub">(${it.stateSince?md(it.stateSince)+'부터'+(since!==null?', '+since+'일째':''):''})</small>`+
+      (it.flat.days?`<big>종가가 그대로면 약 <mark>${it.flat.days}거래일 뒤</mark> (${md(it.flat.date)}경) 골든크로스</big>`:`<big>종가가 그대로면 <mark>${D.k}거래일 안에는</mark> 골든크로스가 안 와요</big>`)+`</div>`;
+  }
+  // 차트
+  h+=`<div class="chart" id="cbox">${chartSvg(it)}<div class="tip" id="tip" style="display:none"></div></div>`+
+    `<div class="lg"><span><span class="dot" style="background:currentColor"></span>5일선(검정)</span><span><span class="dot" style="background:${COL[20]}"></span>20일선</span><span><span class="dot" style="background:${COL[60]}"></span>60일선(굵게)</span><span><span class="dot" style="background:${COL[120]}"></span>120일선(점선)</span><span><span class="dot" style="background:${COL[240]}"></span>240일선(굵게)</span><span>연한 회색 = 종가</span><span style="color:#8b5cf6">○ 두 선이 만나는 곳</span></div>`+
+    `<div class="sub">오늘 오른쪽은 <b>앞으로 종가가 ${scen===0?'오늘 종가':pct(scen,0)+' 가격'}에 계속 머문다고 가정</b>한 예상이에요(점선). 아래 표에서 줄을 누르면 그 가격으로 다시 그려요. 차트를 누르거나 끌면 날짜별 값이 보여요.</div>`;
+  // 선 값
+  h+=`<div class="ma">`+[5,20,60,120,240].map(k=>`<div><small><span class="dot" style="background:${COL[k]}"></span>${k}일선</small><b>${n0(it.ma[k])}</b></div>`).join('')+`</div>`;
+  h+=`<div class="sub">종가가 그대로라면 하루에 <b>60일선은 ${d60>=0?'+':'−'}${Math.abs(d60).toFixed(Math.abs(d60)<10?1:0)}</b>, <b>240일선은 ${d240>=0?'+':'−'}${Math.abs(d240).toFixed(Math.abs(d240)<10?1:0)}</b> 움직여요. (오늘 들어오는 값과 빠지는 옛 값의 차이 ÷ 일수)</div>`;
+  // 가격별 표
+  h+=`<h2>종가가 앞으로 이 가격으로 계속 유지되면?</h2><table><tr><th>가격</th><th>지금보다</th><th>${kind}까지</th></tr>`+
+    it.levels.map(l=>{const me=l.pct===0;return `<tr class="pick ${l.pct===scen?'sel':''}" data-p="${l.pct}"><td>${n0(l.price)}${me?' (오늘 종가)':''}</td><td class="${l.pct>0?'up':l.pct<0?'dn':''}">${l.pct===0?'0%':pct(l.pct,0)}</td><td>${l.days?`<b>${l.days}거래일</b> · ${md(l.date)}경`:`<span class="sub">${D.k}거래일 안엔 없어요</span>`}</td></tr>`}).join('')+`</table>`;
+  // 과거 기록
+  const H=it.history;
+  h+=`<h2>과거 기록: 데드크로스가 난 뒤 얼마나 빠졌나</h2><div class="sub">${H.since}년 이후 데드크로스 <b>${H.count}번</b>. 고점(그날 기준 지난 1년 최고 종가)에서 저점(다음 골든크로스 전 최저 종가)까지 하락률이에요. 중앙값 <b>${pct(H.median,0)}</b>.</div><table><tr><th>하락 폭</th><th>횟수</th><th>비율</th></tr>`+
+    H.thr.map(t=>{const r=t.n/H.count;return `<tr><td>${t.t===0.4?'−40% 이상 (중공황급)':'−'+Math.round(t.t*100)+'% 이상'}</td><td>${t.n}번</td><td>${(r*100).toFixed(0)}%<span class="bar" style="width:${Math.round(r*70)}px"></span></td></tr>`}).join('')+`</table>`;
+  h+=`<h2>가장 최근 데드크로스 ${H.recent.length}번</h2><table><tr><th>크로스 날</th><th>고점→저점</th><th>골든크로스</th></tr>`+
+    H.recent.map(e=>`<tr><td>${e.cross}</td><td class="dn"><b>${pct(e.drop,0)}</b></td><td>${e.golden||'<span class="sub">아직(진행 중)</span>'}</td></tr>`).join('')+`</table>`;
+  return h;
+}
+function topicHtml(){
+  const ok=D.items.filter(i=>!i.error);
+  const kind=i=>i.above?'데드크로스':'골든크로스';
+  const near=ok.filter(i=>i.flat&&i.flat.days).sort((a,b)=>a.flat.days-b.flat.days);
+  let h='<small>오늘의 화두 (매일 자동으로 바뀌어요)</small>';
+  if(near.length){
+    const t=near[0];
+    h+=`<big>${esc(t.name)}, 종가가 그대로면 ${t.flat.days}거래일 뒤(${md(t.flat.date)}경) ${kind(t)}</big>`;
+    h+=`<ul>`+near.map(i=>`<li>${esc(i.name)}: ${i.above?'데드크로스 전':'데드크로스 상태'} → ${kind(i)} ${i.flat.days}거래일 뒤</li>`).join('')+ok.filter(i=>!(i.flat&&i.flat.days)).map(i=>`<li>${esc(i.name)}: ${i.above?'데드크로스':'골든크로스'}는 ${D.k}거래일 안에는 안 옴${i.above?'':' (이미 데드크로스 상태)'}</li>`).join('')+`</ul>`;
+    window._topicKey=t.key;
+  }else{
+    const t=ok[0];
+    h+=`<big>지금은 가까운 교차가 없어요</big><ul>`+ok.map(i=>`<li>${esc(i.name)}: ${i.above?'60일선이 240일선 위':'이미 데드크로스 상태'} (${pct(i.gapPct)}), ${D.k}거래일 안에는 교차 없음</li>`).join('')+`</ul>`;
+  }
+  h+=`<small style="margin-top:4px">예측이 아니라 계산이에요. "종가가 그대로라면" 하고 놓고 센 값이에요.</small>`;
+  return h;
+}
+function render(){
+  document.getElementById('topic').innerHTML=topicHtml();
+  document.getElementById('bar').innerHTML=D.items.map(i=>`<button data-k="${i.key}"${i.key===cur?' class="on"':''}>${esc(i.name)}</button>`).join('');
+  document.querySelectorAll('#bar button').forEach(b=>b.onclick=()=>{cur=b.dataset.k;scen=0;render()});
+  document.getElementById('main').innerHTML=draw(D.items.find(i=>i.key===cur));
+  bindChart();
+  document.querySelectorAll('tr.pick').forEach(tr=>tr.onclick=()=>{scen=+tr.dataset.p;const y=window.scrollY;render();window.scrollTo(0,y)});
+}
+async function load(){
+  try{
+    const r=await fetch('/api/maexp',{cache:'no-store'});D=await r.json();
+    document.getElementById('foot').innerHTML=
+      `매일 종가가 들어오면 <b>저절로 다시 계산</b>돼요(저장해 둔 해설 없음). 일봉 종가 기준이고 배당·이자·세금은 빠진 가격지수예요.<br>`+
+      `"종가가 그대로면"은 앞으로 매일 같은 종가가 나온다고 놓고 계산한 값이에요. 실제 종가는 매일 달라서 날짜가 하루 이틀 달라질 수 있고, 휴장일은 빼지 않아서 날짜는 대략이에요. 가격이 높을수록 데드크로스는 늦어지고(골든크로스는 빨라지고), 낮을수록 그 반대예요.<br>`+
+      `계산 결과를 보여 주는 화면이고 사고파는 신호가 아니에요. 과거에 몇 번 안 되는 기록이라 확률은 오차가 커요.`;
+    if(!D.items.find(i=>i.key===cur&&!i.error)){const ok=D.items.find(i=>!i.error);if(ok)cur=ok.key}
+    render();if(window._topicKey&&!window._init){window._init=1;cur=window._topicKey;render()}
+  }catch(e){document.getElementById('main').innerHTML='<div class="err">자료를 못 받았습니다 ('+esc(e.message||e)+')</div>'}
+}
+load();
+</script>
+</body>
+</html>

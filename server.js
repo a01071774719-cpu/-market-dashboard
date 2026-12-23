@@ -1774,6 +1774,7 @@ async function goldLiveAdjust(body, lastRow, nowMs) {
   } catch (e) {
     console.error('[gold-live] 금 코인 실패, 선물 보정으로 대체:', String((e && e.message) || e));
     // 선물: 어제(직전 확정 선물 종가) 대비 움직임을 현물 종가에 적용
+    if (body.shifted) throw new Error('금 코인 실패, 새 거래일 봉은 선물로 못 만듦');
     const fp = body.prevFutClose;
     if (!fp) return body;
     const k = spot / fp;
@@ -2340,11 +2341,21 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
       if (!body) {
         const yj = await fetchYahooChart(symbol, '5d', '1d');
         body = spxLiveParse(yj, nowMs, opt);
+        if (key === 'gold' && body.state === 'closed') {
+          // 뉴욕 18:00 이후엔 다음 거래일 봉이 이미 시작된 것(야후는 날짜를 전날로 적어 닫힘으로 보임). 금~토 저녁은 진짜 휴장.
+          const etD = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(nowMs));
+          const wd = new Date(etD + 'T12:00:00Z').getUTCDay();
+          if (nowMs >= nyCloseMs(etD) + 3600000 && wd >= 0 && wd <= 4) {
+            body.date = new Date(Date.parse(etD + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+            body.state = 'open';
+            body.shifted = true;
+          }
+        }
         if (key === 'gold' && cache && cache.lastRow) {
           const rq = yj.chart.result[0], cl = rq.indicators.quote[0].close, f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
           for (let i = cl.length - 1; i >= 0; i--) { if (typeof cl[i] === 'number' && f.format(new Date(rq.timestamp[i] * 1000)) < body.date) { body.prevFutClose = cl[i]; break; } }
           if (body.state === 'open' || body.state === 'closed') body = await goldLiveAdjust(body, cache.lastRow, nowMs);
-          delete body.prevFutClose;
+          delete body.prevFutClose; delete body.shifted;
         }
       }
       if (cache && body.date > cache.lastDate && nowMs >= Date.parse(body.date + confirmAt)) cache.at = 0;

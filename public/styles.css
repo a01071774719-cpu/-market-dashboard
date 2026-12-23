@@ -1107,3 +1107,14 @@ h1::before {
 .alloc-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .alloc-fxline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--text-dim); font-size: 13px; }
 .alloc-fx { width: 90px; text-align: right; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border, #3333); background: transparent; color: var(--text); font-size: 14px; }
+
+/* 자산배분 금액 칸 단위 표시(원/달러) */
+.unit-wrap { display: block; }
+.unit-in { position: relative; display: block; }
+.kr-amt { display: block; min-height: 15px; margin-top: 2px; text-align: right; font-size: 12px; font-weight: 600; color: var(--accent, #3b82f6); }
+.kr-amt:empty { min-height: 0; margin: 0; }
+.unit-in::after { content: attr(data-unit); position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--text-dim); font-size: 13px; font-weight: 600; pointer-events: none; }
+.unit-in > input { padding-right: 44px; text-align: right; }
+.unit-in > .alloc-total { padding-right: 48px; }
+.alloc-pair .alloc-total { font-size: 17px; padding: 10px 8px; padding-right: 34px; }
+.alloc-pair .unit-in::after { right: 9px; font-size: 12px; }

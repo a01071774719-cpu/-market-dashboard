@@ -2273,6 +2273,46 @@ function allocCalc(rows, prices, total, redis) {
   return { rows: out, budget, spent: spent(), left: budget - spent() };
 }
 
+// 금액 칸 옆에 단위(원/달러)를 붙인다. (칸 안 오른쪽에 표시, 입력과는 별개)
+function allocU(unit, inputHtml) { return `<span class="unit-wrap"><span class="unit-in" data-unit="${unit}">${inputHtml}</span>${unit === '원' ? '<small class="kr-amt"></small>' : ''}</span>`; }
+// 원 금액을 한글로 읽어 준다: 300000000 → "3억 원", 33481700 → "3,348만 원", 30000000 → "3천만 원", 123456789 → "1억 2,345만 원"
+function allocKoreanWon(n) {
+  n = Math.round(n);
+  if (!(n >= 10000)) return '';
+  const eok = Math.floor(n / 1e8), man = Math.floor((n % 1e8) / 1e4), rest = n % 1e4;
+  const parts = [];
+  if (eok > 0) parts.push(eok.toLocaleString('en-US') + '억');
+  if (man > 0) parts.push(man % 1000 === 0 && man < 10000 ? (man / 1000) + '천만' : man.toLocaleString('en-US') + '만');
+  if (n < 100000 && rest > 0) parts.push(rest.toLocaleString('en-US')); // 10만 미만은 나머지도 읽어 준다
+  return parts.join(' ') + ' 원';
+}
+function allocKrAll() {
+  const root = alloc.refs.list && alloc.refs.list.closest('.alloc-panel');
+  if (!root) return;
+  root.querySelectorAll('.unit-in[data-unit="원"]').forEach((w) => {
+    const inp = w.querySelector('input'), sm = w.parentElement.querySelector('.kr-amt');
+    if (!inp || !sm) return;
+    sm.textContent = allocKoreanWon(allocParseNum(inp.value));
+  });
+}
+// 금액 칸에 숫자를 치는 동안 천 단위 쉼표를 바로 넣는다. (커서 위치는 숫자 개수 기준으로 유지)
+const ALLOC_MONEY_ROLES = new Set(['eval', 'evalWon', 'deposit', 'depWon', 'val', 'valWon']);
+function allocCommaFormat(inp) {
+  const raw = inp.value;
+  const caret = inp.selectionStart == null ? raw.length : inp.selectionStart;
+  const digitsBefore = raw.slice(0, caret).replace(/[^\d]/g, '').length;
+  const hadDot = raw.indexOf('.');
+  let intPart = (hadDot >= 0 ? raw.slice(0, hadDot) : raw).replace(/[^\d]/g, '');
+  const decPart = hadDot >= 0 ? raw.slice(hadDot + 1).replace(/[^\d]/g, '') : null;
+  intPart = intPart.replace(/^0+(?=\d)/, '');
+  const out = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (decPart != null ? '.' + decPart : '');
+  if (out === raw) return;
+  inp.value = out;
+  let seen = 0, pos = out.length;
+  if (digitsBefore === 0) pos = 0;
+  else for (let i = 0; i < out.length; i++) { if (/\d/.test(out[i])) seen++; if (seen === digitsBefore) { pos = i + 1; break; } }
+  try { inp.setSelectionRange(pos, pos); } catch (_) {}
+}
 function allocParseNum(str) {
   const n = parseFloat(String(str == null ? '' : str).replace(/[^\d.]/g, ''));
   return isFinite(n) ? n : 0;
@@ -2320,21 +2360,21 @@ function buildAllocPanel(sec) {
       <div class="alloc-fxline">환율 <input class="alloc-fx" data-role="fx" inputmode="decimal" autocomplete="off" aria-label="원/달러 환율" /> 원/달러 <span class="alloc-note" data-ref="fxNote">불러오는 중…</span></div>
       <div class="alloc-total-label">총 평가금액 (보유 종목 합계) · 원 또는 달러 중 한 곳만 입력
         <div class="alloc-pair">
-          <input class="alloc-total" data-role="evalWon" inputmode="numeric" placeholder="원화 (₩)" autocomplete="off" />
-          <input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="달러 ($)" autocomplete="off" />
+          ${allocU('원', '<input class="alloc-total" data-role="evalWon" inputmode="numeric" placeholder="원화" autocomplete="off" />')}
+          ${allocU('달러', '<input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="달러" autocomplete="off" />')}
         </div>
       </div>
       <div class="alloc-total-label">예수금 (남은 현금) · 원 또는 달러 중 한 곳만 입력
         <div class="alloc-pair">
-          <input class="alloc-total" data-role="depWon" inputmode="numeric" placeholder="원화 (₩)" autocomplete="off" />
-          <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="달러 ($)" autocomplete="off" />
+          ${allocU('원', '<input class="alloc-total" data-role="depWon" inputmode="numeric" placeholder="원화" autocomplete="off" />')}
+          ${allocU('달러', '<input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="달러" autocomplete="off" />')}
         </div>
       </div>` : `
       <label class="alloc-total-label">총 평가금액 (보유 종목 합계) · ${CFG.unit}
-        <input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="${CFG.phEval}" autocomplete="off" />
+        ${allocU(CFG.unit, `<input class="alloc-total" data-role="eval" inputmode="numeric" placeholder="${CFG.phEval}" autocomplete="off" />`)}
       </label>
       <label class="alloc-total-label">예수금 (남은 현금) · ${CFG.unit}
-        <input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="${CFG.phDep}" autocomplete="off" />
+        ${allocU(CFG.unit, `<input class="alloc-total" data-role="deposit" inputmode="numeric" placeholder="${CFG.phDep}" autocomplete="off" />`)}
       </label>`}
       <div class="alloc-hint"><b>총 평가금액 + 예수금 = 총 자산</b>입니다. 총 평가금액만 넣으면 종목별 <b>목표 주수</b>가 나오니 지금 들고 있는 주수와 비교하세요. 종목마다 보유 주수(또는 평가금액)를 넣으면 "몇 주 사고 팔지"를 자동으로 계산하고, 이때 총 평가금액은 종목 합계로 자동 계산됩니다.</div>
       <label class="alloc-check"><input type="checkbox" data-role="redis" /> 남은 돈으로 1주씩 더 사서 비중 맞추기</label>
@@ -2347,6 +2387,11 @@ function buildAllocPanel(sec) {
   sec.appendChild(wrap);
   wrap.querySelectorAll('[data-ref]').forEach((el) => { alloc.refs[el.dataset.ref] = el; });
   const r = alloc.refs;
+  wrap.addEventListener('input', (e) => {
+    const inp = e.target;
+    if (inp && inp.matches && inp.matches('input[data-role]') && ALLOC_MONEY_ROLES.has(inp.dataset.role)) allocCommaFormat(inp);
+    allocKrAll();
+  }, true); // 캡처 단계: 아래 계산용 입력 처리보다 먼저 쉼표를 넣는다
   const depEl = wrap.querySelector('[data-role="deposit"]');
   const evalEl = wrap.querySelector('[data-role="eval"]');
   alloc.refs.evalEl = evalEl;
@@ -2459,10 +2504,10 @@ function allocBuildRows() {
       </div>
       ${picker}
       <div class="alloc-grid">
-        <label>현재가 (${CFG.unit})<input data-role="price" inputmode="decimal" autocomplete="off" /></label>
+        <label>현재가 (${CFG.unit})${allocU(CFG.unit, '<input data-role="price" inputmode="decimal" autocomplete="off" />')}</label>
         <label>보유 주수<input data-role="hold" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
-        ${CFG.fx ? '<label>보유 평가금액 (원)<input data-role="valWon" inputmode="numeric" placeholder="0" autocomplete="off" /></label>' : ''}
-        <label>보유 평가금액 (${CFG.unit})<input data-role="val" inputmode="numeric" placeholder="0" autocomplete="off" /></label>
+        ${CFG.fx ? '<label>보유 평가금액 (원)' + allocU('원', '<input data-role="valWon" inputmode="numeric" placeholder="0" autocomplete="off" />') + '</label>' : ''}
+        <label>보유 평가금액 (${CFG.unit})${allocU(CFG.unit, '<input data-role="val" inputmode="numeric" placeholder="0" autocomplete="off" />')}</label>
         <div>현재 비중<b data-ref="cur">—</b></div>
         <div>목표 금액<b data-ref="amt">—</b></div>
         <div>목표 주수<b data-ref="tgt">—</b></div>
@@ -2603,6 +2648,7 @@ function allocUpdate() {
   r.status.textContent = hh
     ? `시세: 야후 파이낸스 · 마지막 확인 ${hh} · 1분마다 갱신(탭이 열려 있을 때)` + (failN ? ` · ${failN}종목 시세 실패(직접 입력 가능)` : '')
     : '시세를 불러오는 중…';
+  allocKrAll();
 }
 
 function allocFillFx(evalUsd) {

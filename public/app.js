@@ -459,7 +459,18 @@ function buildSignalStrip(sec) {
       const st = SIGNAL_STAGE[it.stage];
       return `<span class="signal-chip ${st.cls} go-chart" data-go="${it.key}">${label} <b>${st.label}</b></span>`;
     };
-    const goChart = (key) => { chartsUi.sub = key; showTab('charts'); window.scrollTo({ top: 0 }); };
+    const panels = {};
+    const toggleChart = (key, forceOpen) => {
+      const pn = panels[key];
+      if (!pn) return;
+      const open = forceOpen ? true : pn.box.hidden;
+      pn.box.hidden = !open;
+      pn.row.classList.toggle('open', open);
+      pn.hint.textContent = open ? '차트 닫기 ˄' : '차트 보기 ›';
+      if (open && !pn.fr.getAttribute('src')) pn.fr.setAttribute('src', pn.src);
+      if (open) pn.row.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    };
+    const goChart = (key) => toggleChart(key, true);
     head.innerHTML = `${chip('한국', by.kospi)}${chip('미국', by.sp500)}`;
     head.querySelectorAll('.go-chart').forEach((el) => el.addEventListener('click', () => goChart(el.dataset.go)));
     rows.innerHTML = '';
@@ -481,9 +492,22 @@ function buildSignalStrip(sec) {
       if (!it.error && CHART_SUBS.some((c) => c.id === it.key)) {
         row.classList.add('go-chart');
         row.insertAdjacentHTML('beforeend', '<span class="go-hint">차트 보기 ›</span>');
-        row.addEventListener('click', () => goChart(it.key));
+        row.addEventListener('click', () => toggleChart(it.key));
       }
       rows.appendChild(row);
+      const cs = CHART_SUBS.find((c) => c.id === it.key);
+      if (!it.error && cs) {
+        const box = document.createElement('div');
+        box.className = 'signal-chart';
+        box.hidden = true;
+        const fr = document.createElement('iframe');
+        fr.className = 'charts-frame';
+        fr.title = cs.title;
+        fr.setAttribute('allow', 'fullscreen');
+        box.appendChild(fr);
+        rows.appendChild(box);
+        panels[it.key] = { row, box, fr, src: cs.src, hint: row.querySelector('.go-hint') };
+      }
     }
   }).catch(() => { head.textContent = '신호등을 못 불러왔어요'; });
 }

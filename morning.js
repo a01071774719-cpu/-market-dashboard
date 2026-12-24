@@ -14,6 +14,7 @@ const ITEMS = [
   { key: 'googl', sym: 'GOOGL', name: '구글', group: 'bigtech', dig: 2, unit: '$' },
   { key: 'meta', sym: 'META', name: '메타', group: 'bigtech', dig: 2, unit: '$' },
   { key: 'tsla', sym: 'TSLA', name: '테슬라', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'ant', sym: 'ANT', name: '앤트로픽', group: 'bigtech', dig: 2, unit: '$' },
   { key: 'es', sym: 'ES=F', name: 'S&P 500 선물', group: 'fut', dig: 2, h24: true },
   { key: 'nq', sym: 'NQ=F', name: '나스닥 100 선물', group: 'fut', dig: 2, h24: true },
   { key: 'kospi', sym: '^KS11', name: '코스피', group: 'kr', dig: 2 },

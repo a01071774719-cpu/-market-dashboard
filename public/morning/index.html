@@ -31,7 +31,7 @@ h2{font-size:13px;color:var(--mut);margin:14px 0 4px;letter-spacing:.02em}
 <div id="list"></div>
 <div id="foot">시세는 야후 파이낸스 일봉(전날 종가 대비 등락률)이에요. 1분마다 저절로 새로 받아요. 야후가 안 되면 이지 인베스팅(하루쯤 늦을 수 있음)을, 그것도 안 되면 마지막 값을 보여 주고 줄 옆에 표시해요. 한국시간 7시 10분 이후 처음 만든 화면은 "7:10 초안"으로 따로 볼 수 있어요. 선물·환율·금·비트코인은 24시간 움직이는 값이라 "지금" 기준이에요. 투자 추천이 아니에요.</div>
 <script>
-const GROUPS=[['us','미국 증시'],['bigtech','미국 빅테크'],['fut','미국 선물 (지금)'],['kr','한국 증시'],['ind','지표 (금리·환율·원자재·코인)']];
+const GROUPS=[['us','미국 증시'],['bigtech','미국 주요 종목'],['fut','미국 선물 (지금)'],['kr','한국 증시'],['ind','지표 (금리·환율·원자재·코인)']];
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const num=(v,d)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const md=d=>d?(+d.slice(5,7))+'/'+(+d.slice(8,10)):'';

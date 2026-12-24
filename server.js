@@ -2652,7 +2652,7 @@ function bt240(rows, fromDate, yld) {
       bh *= r[i][4] / r[i - 1][4];
       if (hold) heldDays++;
       if (yld) {
-        const g = r[i][4] / r[i - 1][4] - 1 + (yld[r[i][0].slice(0, 7)] || 0) / 252;
+        const g = r[i][4] / r[i - 1][4] - 1 + ((typeof yld === 'number' ? yld : yld[r[i][0].slice(0, 7)]) || 0) / 252;
         deq *= dhold ? 1 + g : 1 + CASH_D; dbh *= 1 + g;
       }
     }
@@ -2673,6 +2673,7 @@ function bt240(rows, fromDate, yld) {
     strat: { cagr: pct(Math.pow(eq, 1 / yrs) - 1), mdd: pct(mdd), mult: Math.round(eq * 10) / 10 },
     hold: { cagr: pct(Math.pow(bh, 1 / yrs) - 1), mdd: pct(bmdd), mult: Math.round(bh * 10) / 10 },
     div: yld ? {
+      approx: typeof yld === 'number',
       strat: { cagr: pct(Math.pow(deq, 1 / yrs) - 1), mdd: pct(dmdd), mult: Math.round(deq * 10) / 10 },
       hold: { cagr: pct(Math.pow(dbh, 1 / yrs) - 1), mdd: pct(dbmdd), mult: Math.round(dbh * 10) / 10 },
     } : null,
@@ -2684,7 +2685,7 @@ app.get('/api/bt240', async (_req, res) => {
   const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
     try {
       const rows = JSON.parse((await SIGNAL_SRC[key]()).json);
-      const yld = key === 'sp500' ? SP_DIV_YIELD : null; // 배당 자료는 S&P 500 만(실러 월별 자료)
+      const yld = key === 'sp500' ? SP_DIV_YIELD : key === 'ixic' ? 0.01 : null; // S&P 500: 실러 월별 배당수익률 / 나스닥: 연 1% 일정(어림) / 코스피: 자료 준비 중
       return { key, name, all: bt240(rows, '1972-01-17', yld), since2000: bt240(rows, '2000-01-01', yld) };
     } catch (e) { return { key, name, error: String((e && e.message) || e) }; }
   }));

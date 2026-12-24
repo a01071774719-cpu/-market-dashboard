@@ -1221,3 +1221,6 @@ h1::before {
 .bt-basis{padding-top:0}
 .bt-row span{white-space:nowrap}.bt-row b{font-size:19px}
 .bt-why{padding:4px 14px 0;font-size:12px;line-height:1.5;color:var(--muted,#8b95a5)}
+.bt-toggle{display:block;width:100%;text-align:left;border:0;color:inherit;font:inherit;cursor:pointer}
+.bt-arrow{float:right;font-size:13px;font-weight:700;color:#2ec28b;padding-top:3px}
+.bt-open[hidden]{display:none}

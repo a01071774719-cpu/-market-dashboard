@@ -2925,6 +2925,16 @@ async function staticRefresh() {
     const out = JSON.parse(JSON.stringify(STATIC_FILE));
     let ok = 0, bad = 0;
     for (const a of out.assets) {
+      if (a.cand) { // 이더리움: 이지 인베스팅 일봉에서 달 마지막 종가(끝난 달만)로 월 지수를 만든다
+        try {
+          const cs = await dynCandles(a.cand), last = {}; const nowM = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+          for (const c of cs) { const k = c.date.slice(0, 7); if (k < nowM) last[k] = c.close; }
+          const ks = Object.keys(last).sort(); if (ks.length < 60) throw new Error('short');
+          const m = {}; for (const k of ks) m[k] = Math.round(last[k] / last[ks[0]] * 1e6) / 1e4;
+          a.m = m; a.start = ks[0]; a.end = ks[ks.length - 1]; ok++;
+        } catch (_) { bad++; }
+        continue;
+      }
       if (!a.src) continue;
       try {
         const m = await staticOne(a.src, a.cur);

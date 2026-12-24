@@ -3227,6 +3227,33 @@ const RB_MAP = {
 let rbJumpSeen = {};
 let rbJump = -1; // 정적 탭에서 '리밸런싱으로 보내기'를 누르면 방금 저장한 구성 번호
 const RB_SPOT = { btc: '현물(거래소에서 직접 매수)' };
+// 금액 칸 도우미(내 리밸런싱 탭과 같은 동작): 한글 금액 읽기, 입력 중 천 단위 쉼표
+function rbKoreanWon(n) {
+  n = Math.round(n);
+  if (!(n >= 10000)) return '';
+  const eok = Math.floor(n / 1e8), man = Math.floor((n % 1e8) / 1e4), rest = n % 1e4;
+  const parts = [];
+  if (eok > 0) parts.push(eok.toLocaleString('en-US') + '억');
+  if (man > 0) parts.push(man % 1000 === 0 && man < 10000 ? (man / 1000) + '천만' : man.toLocaleString('en-US') + '만');
+  if (n < 100000 && rest > 0) parts.push(rest.toLocaleString('en-US')); // 10만 미만은 나머지도 읽어 준다
+  return parts.join(' ') + ' 원';
+}
+function rbCommaFormat(inp) {
+  const raw = inp.value;
+  const caret = inp.selectionStart == null ? raw.length : inp.selectionStart;
+  const digitsBefore = raw.slice(0, caret).replace(/[^\d]/g, '').length;
+  const hadDot = raw.indexOf('.');
+  let intPart = (hadDot >= 0 ? raw.slice(0, hadDot) : raw).replace(/[^\d]/g, '');
+  const decPart = hadDot >= 0 ? raw.slice(hadDot + 1).replace(/[^\d]/g, '') : null;
+  intPart = intPart.replace(/^0+(?=\d)/, '');
+  const out = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (decPart != null ? '.' + decPart : '');
+  if (out === raw) return;
+  inp.value = out;
+  let seen = 0, pos = out.length;
+  if (digitsBefore === 0) pos = 0;
+  else for (let i = 0; i < out.length; i++) { if (/\d/.test(out[i])) seen++; if (seen === digitsBefore) { pos = i + 1; break; } }
+  try { inp.setSelectionRange(pos, pos); } catch (_) {}
+}
 function rbMake(cur) {
   const KR = cur === 'KR', MAP = RB_MAP[cur], LS = 'rb.v2.' + cur;
   const rb = { dep: 0, ev: 0, sel: 0, price: {}, seq: 0, at: 0, loaded: false, box: null };
@@ -3281,14 +3308,17 @@ function rbMake(cur) {
     const it = saved[rb.sel], keys = Object.keys(it.w).filter((k) => it.w[k] > 0).sort((a, b) => it.w[b] - it.w[a]);
     h += '<div class="dyn-cardh">① 구성 고르기</div><div class="rb-pick">' + saved.map((s, i) => `<button type="button" data-i="${i}" class="${i === rb.sel ? 'active' : ''}"><b>${s.name}</b><small>${Object.entries(s.w).filter(([, v]) => v > 0).map(([k, v]) => `${RB_NAMES[k] || k} ${v}%`).join(' · ')}</small></button>`).join('') + '</div>';
     h += `<div class="dyn-cardh">② 내 돈 <small>(증권사 앱에서 보이는 두 숫자만)</small></div>`;
-    h += `<label class="rb-in"><span>총 평가금액 <em>${KR ? '원' : '달러'} · 지금 들고 있는 종목의 합계</em></span><input class="rb-ev" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 12,000,000' : '예: 8,000'}" value="${rb.ev > 0 ? rb.ev.toLocaleString('en-US') : ''}"></label>`;
-    h += `<label class="rb-in"><span>예수금 <em>${KR ? '원' : '달러'} · 남은 현금</em></span><input class="rb-dep" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 3,000,000' : '예: 2,000'}" value="${rb.dep > 0 ? rb.dep.toLocaleString('en-US') : ''}"></label>`;
+    h += `<label class="rb-in"><span>총 평가금액 <em>${KR ? '원' : '달러'} · 지금 들고 있는 종목의 합계</em></span><input class="rb-ev" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 12,000,000' : '예: 8,000'}" value="${rb.ev > 0 ? rb.ev.toLocaleString('en-US') : ''}"><small class="rb-ko"></small></label>`;
+    h += `<label class="rb-in"><span>예수금 <em>${KR ? '원' : '달러'} · 남은 현금</em></span><input class="rb-dep" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 3,000,000' : '예: 2,000'}" value="${rb.dep > 0 ? rb.dep.toLocaleString('en-US') : ''}"><small class="rb-ko"></small></label>`;
     h += '<div class="rb-note">입력한 숫자는 이 폰 브라우저에만 저장되고 서버로 보내지 않아요.</div>';
     h += '<div class="rb-out"></div>';
     body.innerHTML = h;
     body.querySelectorAll('.rb-pick button').forEach((b) => b.addEventListener('click', () => { rb.sel = Number(b.dataset.i); save(); draw(); out(); }));
-    body.querySelector('.rb-ev').addEventListener('input', (e) => { rb.ev = num(e.target.value); save(); out(); });
-    body.querySelector('.rb-dep').addEventListener('input', (e) => { rb.dep = num(e.target.value); save(); out(); });
+    const ko = (inp) => { const sm = inp.parentElement.querySelector('.rb-ko'); if (sm) sm.textContent = KR ? rbKoreanWon(num(inp.value)) : ''; };
+    const evI = body.querySelector('.rb-ev'), depI = body.querySelector('.rb-dep');
+    evI.addEventListener('input', () => { rbCommaFormat(evI); rb.ev = num(evI.value); ko(evI); save(); out(); });
+    depI.addEventListener('input', () => { rbCommaFormat(depI); rb.dep = num(depI.value); ko(depI); save(); out(); });
+    ko(evI); ko(depI);
     out();
   }
   function out() {

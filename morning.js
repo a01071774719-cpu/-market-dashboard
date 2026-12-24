@@ -1,0 +1,110 @@
+'use strict';
+// 아침 시황: 전날 미국·한국 시장과 주요 지표를 한 번에 정리한다. 시세는 야후 일봉(fetchChart 로 받음)만 쓴다.
+// 숫자는 "마지막 봉 종가 대 그 전 봉 종가" 등락률. 장중이면 live=true 로 표시한다.
+const ITEMS = [
+  // group: us(미국 마감) / bigtech / fut(선물, 지금) / kr(한국) / ind(지표)
+  { key: 'spx', sym: '^GSPC', name: 'S&P 500', group: 'us', dig: 2 },
+  { key: 'ndx', sym: '^IXIC', name: '나스닥', group: 'us', dig: 2 },
+  { key: 'dji', sym: '^DJI', name: '다우', group: 'us', dig: 2 },
+  { key: 'sox', sym: '^SOX', name: '반도체지수(필라델피아)', group: 'us', dig: 2 },
+  { key: 'nvda', sym: 'NVDA', name: '엔비디아', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'aapl', sym: 'AAPL', name: '애플', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'msft', sym: 'MSFT', name: '마이크로소프트', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'amzn', sym: 'AMZN', name: '아마존', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'googl', sym: 'GOOGL', name: '구글', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'meta', sym: 'META', name: '메타', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'tsla', sym: 'TSLA', name: '테슬라', group: 'bigtech', dig: 2, unit: '$' },
+  { key: 'es', sym: 'ES=F', name: 'S&P 500 선물', group: 'fut', dig: 2, h24: true },
+  { key: 'nq', sym: 'NQ=F', name: '나스닥 100 선물', group: 'fut', dig: 2, h24: true },
+  { key: 'kospi', sym: '^KS11', name: '코스피', group: 'kr', dig: 2 },
+  { key: 'kosdaq', sym: '^KQ11', name: '코스닥', group: 'kr', dig: 2 },
+  { key: 'sec', sym: '005930.KS', name: '삼성전자', group: 'kr', dig: 0, unit: '원' },
+  { key: 'hynix', sym: '000660.KS', name: 'SK하이닉스', group: 'kr', dig: 0, unit: '원' },
+  { key: 'vix', sym: '^VIX', name: 'VIX (공포지수)', group: 'ind', dig: 2 },
+  { key: 'us10y', sym: '^TNX', name: '미국 10년물 금리', group: 'ind', dig: 3, unit: '%', bp: true },
+  { key: 'dxy', sym: 'DX-Y.NYB', name: '달러인덱스', group: 'ind', dig: 2, h24: true },
+  { key: 'usdkrw', sym: 'KRW=X', name: '달러/원', group: 'ind', dig: 2, unit: '원', h24: true },
+  { key: 'wti', sym: 'CL=F', name: 'WTI 원유', group: 'ind', dig: 2, unit: '$', h24: true },
+  { key: 'gold', sym: 'GC=F', name: '금', group: 'ind', dig: 2, unit: '$', h24: true },
+  { key: 'btc', sym: 'BTC-USD', name: '비트코인', group: 'ind', dig: 0, unit: '$', h24: true },
+];
+
+function dateIn(tz, epochSec) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(epochSec * 1000)).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}`;
+  } catch (_) { return new Date(epochSec * 1000).toISOString().slice(0, 10); }
+}
+
+function quoteFrom(it, chart, nowSec) {
+  const tz = chart.exchangeTz;
+  const byDate = new Map();
+  for (const b of chart.series || []) if (Number.isFinite(b.close)) byDate.set(dateIn(tz, b.time), b.close);
+  const days = [...byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  if (days.length < 2) return { ...meta(it), error: '자료 부족' };
+  const [d1, c1] = days[days.length - 1];
+  const [, c0] = days[days.length - 2];
+  const live = !it.h24 && chart.tradingStart && chart.tradingEnd && nowSec >= chart.tradingStart && nowSec < chart.tradingEnd;
+  const chg = c1 - c0;
+  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live };
+}
+function meta(it) { return { key: it.key, name: it.name, group: it.group, dig: it.dig, unit: it.unit || '', h24: !!it.h24 }; }
+
+const sg = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
+const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
+const num = (v, d) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+function headline(q, signals) {
+  const by = Object.fromEntries(q.filter((x) => !x.error).map((x) => [x.key, x]));
+  const lines = [];
+  const us = ['ndx', 'spx', 'dji'].filter((k) => by[k]);
+  if (us.length) {
+    const d = by[us[0]].date;
+    const live = us.some((k) => by[k].live);
+    let t = `미국 (${md(d)}${live ? ' 장중' : ' 마감'}): ` + us.map((k) => `${by[k].name} ${sg(by[k].pct)}`).join(', ');
+    if (by.sox) t += `. 반도체지수 ${sg(by.sox.pct)}`;
+    if (by.nvda) t += `, 엔비디아 ${sg(by.nvda.pct)}`;
+    lines.push(t + '.');
+  }
+  const kr = ['kospi', 'kosdaq'].filter((k) => by[k]);
+  if (kr.length) {
+    let t = `한국 (${md(by[kr[0]].date)}${by[kr[0]].live ? ' 장중' : ' 마감'}): ` + kr.map((k) => `${by[k].name} ${sg(by[k].pct)} (${num(by[k].price, 2)})`).join(', ');
+    if (by.sec && by.hynix) t += `. 삼성전자 ${sg(by.sec.pct)}, SK하이닉스 ${sg(by.hynix.pct)}`;
+    lines.push(t + '.');
+  }
+  const ind = [];
+  if (by.us10y) ind.push(`미국 10년물 ${num(by.us10y.price, 2)}% (${by.us10y.bp > 0 ? '+' : by.us10y.bp < 0 ? '−' : ''}${Math.abs(by.us10y.bp).toFixed(1)}bp)`);
+  if (by.usdkrw) ind.push(`달러/원 ${num(by.usdkrw.price, 1)}원 (${sg(by.usdkrw.pct, 2)})`);
+  if (by.vix) ind.push(`VIX ${num(by.vix.price, 1)}`);
+  if (by.wti) ind.push(`WTI $${num(by.wti.price, 1)} (${sg(by.wti.pct)})`);
+  if (by.gold) ind.push(`금 $${num(by.gold.price, 0)} (${sg(by.gold.pct)})`);
+  if (by.btc) ind.push(`비트코인 $${num(by.btc.price, 0)} (${sg(by.btc.pct)})`);
+  if (ind.length) lines.push('지표: ' + ind.join(' · ') + '.');
+  if (by.es && by.nq) lines.push(`미국 선물(지금): S&P 500 ${sg(by.es.pct)}, 나스닥 100 ${sg(by.nq.pct)}.`);
+  // 가장 크게 움직인 것(환율·금리 제외한 가격 자산)
+  const movers = q.filter((x) => !x.error && !['us10y', 'vix', 'es', 'nq', 'usdkrw', 'dxy'].includes(x.key)).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+  if (movers[0] && Math.abs(movers[0].pct) >= 2) lines.push(`가장 크게 움직인 것: ${movers[0].name} ${sg(movers[0].pct)}.`);
+  if (signals && signals.length) {
+    const st = { normal: '상승장', caution: '하락장(노랑)', bear: '하락장(빨강)' };
+    lines.push('신호등: ' + signals.filter((s) => !s.error).map((s) => `${s.name} ${st[s.stage] || s.stage}`).join(' · ') + '.');
+  }
+  return lines;
+}
+
+async function buildMorning(fetchChart, getSignals) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const out = [];
+  let i = 0;
+  const worker = async () => {
+    while (i < ITEMS.length) {
+      const it = ITEMS[i++];
+      try { out[ITEMS.indexOf(it)] = quoteFrom(it, await fetchChart(it.sym), nowSec); }
+      catch (e) { out[ITEMS.indexOf(it)] = { ...meta(it), error: String((e && e.message) || e) }; }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  let signals = null;
+  try { signals = getSignals ? await getSignals() : null; } catch (_) {}
+  return { items: out, lines: headline(out, signals), builtAt: Date.now() };
+}
+module.exports = { buildMorning, ITEMS };

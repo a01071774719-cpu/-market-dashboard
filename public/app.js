@@ -10,6 +10,13 @@
 // type: 'quote'(캔들, /api/chart) | 'index'(캔들+출처, /api/index) | 'premium'
 const SECTIONS = [
   {
+    id: 'morning',
+    title: '아침 시황 (전날 미국·한국 시장 + 지표)',
+    tabLabel: '아침 시황',
+    custom: 'morning', // 전날 미국·한국 시장과 지표 정리 화면(/morning/)을 안에 넣는다
+    items: [],
+  },
+  {
     id: 'rates',
     title: '국채 금리',
     tabLabel: '금리',
@@ -767,6 +774,14 @@ function buildSections() {
       fr.className = 'charts-frame';
       fr.title = '경제지표';
       fr.src = '/macro/';
+      sec.appendChild(fr);
+      continue;
+    }
+    if (section.custom === 'morning') {
+      const fr = document.createElement('iframe');
+      fr.className = 'charts-frame';
+      fr.title = '아침 시황';
+      fr.src = '/morning/';
       sec.appendChild(fr);
       continue;
     }

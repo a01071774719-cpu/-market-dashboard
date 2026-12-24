@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>아침 시황</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--grid:#8884;--card:#f5f6f8}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 18px}
+#bar{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+button{font:inherit;font-size:12.5px;padding:5px 12px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+#stamp{font-size:12px;color:var(--mut)}
+#sum{background:var(--card);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px;line-height:1.7}
+#sum p{margin:0 0 6px}#sum p:last-child{margin:0}
+h2{font-size:13px;color:var(--mut);margin:14px 0 4px;letter-spacing:.02em}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--grid)}
+.nm{font-size:14.5px;font-weight:600}
+.nm small{font-weight:400;color:var(--mut);font-size:11px;margin-left:4px}
+.r{text-align:right;white-space:nowrap}
+.px{font-size:14.5px}
+.pc{font-size:14px;font-weight:700;margin-left:8px;display:inline-block;min-width:62px}
+.up{color:#e0242f}.dn{color:#1f6fe0}
+.err{font-size:12px;color:#e8590c}
+#foot{font-size:11px;color:var(--mut);margin-top:12px;line-height:1.55}
+</style>
+</head>
+<body>
+<div id="bar"><button id="re">지금 값으로 새로고침</button><span id="stamp"></span></div>
+<div id="sum">불러오는 중…</div>
+<div id="list"></div>
+<div id="foot">시세는 야후 파이낸스 일봉(전날 종가 대비 등락률)이에요. 한국시간 7시 10분 이후 처음 만든 화면을 그날 "7:10 초안"으로 두고, 버튼을 누르면 지금 값으로 다시 계산해요. 선물·환율·금·비트코인은 24시간 움직이는 값이라 "지금" 기준이에요. 투자 추천이 아니에요.</div>
+<script>
+const GROUPS=[['us','미국 증시'],['bigtech','미국 빅테크'],['fut','미국 선물 (지금)'],['kr','한국 증시'],['ind','지표 (금리·환율·원자재·코인)']];
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const num=(v,d)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const md=d=>d?(+d.slice(5,7))+'/'+(+d.slice(8,10)):'';
+function row(q){
+  if(q.error)return `<div class="row"><span class="nm">${esc(q.name)}</span><span class="err">못 불러왔어요</span></div>`;
+  const cls=q.pct>0?'up':q.pct<0?'dn':'';
+  const chg=q.bp!=null?(q.bp>0?'+':q.bp<0?'−':'')+Math.abs(q.bp).toFixed(1)+'bp':(q.pct>0?'+':q.pct<0?'−':'')+Math.abs(q.pct).toFixed(2)+'%';
+  const tag=q.h24?'':` <small>${md(q.date)}${q.live?' 장중':''}</small>`;
+  return `<div class="row"><span class="nm">${esc(q.name)}${tag}</span><span class="r"><span class="px">${q.unit==='$'?'$':''}${num(q.price,q.dig)}${q.unit&&q.unit!=='$'?q.unit:''}</span><span class="pc ${cls}">${chg}</span></span></div>`;
+}
+function hm(ms){const d=new Date(ms+9*3600e3);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}
+async function load(fresh){
+  const b=document.getElementById('re');b.disabled=true;
+  try{
+    const r=await fetch('/api/morning'+(fresh?'?fresh=1':''));const j=await r.json();
+    if(!r.ok||j.error)throw new Error(j.error||'HTTP '+r.status);
+    document.getElementById('sum').innerHTML=(j.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'정리할 자료가 없어요';
+    document.getElementById('list').innerHTML=GROUPS.map(([g,t])=>{const rows=j.items.filter(x=>x.group===g);return rows.length?`<h2>${t}</h2>`+rows.map(row).join(''):'';}).join('');
+    document.getElementById('stamp').textContent=(j.mode==='draft'?'7:10 초안 · ':'지금 값 · ')+hm(j.builtAt)+' 기준'+(j.mode==='live'&&j.draftAt?' (오늘 초안은 '+hm(j.draftAt)+')':'');
+  }catch(e){document.getElementById('sum').textContent='시황을 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.';}
+  b.disabled=false;
+}
+document.getElementById('re').onclick=()=>load(true);
+load(false);
+</script>
+</body>
+</html>

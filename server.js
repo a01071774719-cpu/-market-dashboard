@@ -2761,8 +2761,8 @@ function signalFromRows(rows, col = 9) {
     ma60Gap240Pct: Math.round((m60 / m240 - 1) * 1000) / 10,
   };
 }
-app.get('/api/signal', async (_req, res) => {
-  const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
+async function signalItems() {
+  return Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
     try {
       const c = await SIGNAL_SRC[key]();
       const sig = signalFromRows(JSON.parse(c.json), maColOf(key));
@@ -2771,8 +2771,47 @@ app.get('/api/signal', async (_req, res) => {
       return { key, name, error: String((e && e.message) || e) };
     }
   }));
+}
+app.get('/api/signal', async (_req, res) => {
+  const items = await signalItems();
   res.set('Cache-Control', 'public, max-age=300');
   res.json({ items });
+});
+
+// ---------------------------------------------------------------------------
+// /api/morning : 아침 시황 탭. 전날 미국·한국 시장 + 주요 지표 정리.
+// 한국시간 매일 07:10 이후 처음 만들어진 것을 "7:10 초안"으로 그날 하루 보관하고, ?fresh=1 이면 지금 값으로 새로 만든다.
+const { buildMorning } = require('./morning');
+const morningFetch = async (sym) => parseChart(await fetchYahooChart(sym, '10d', '1d'));
+let morningLive = null, morningDraft = null, morningBusy = null;
+async function morningBuild() {
+  if (morningBusy) return morningBusy;
+  morningBusy = buildMorning(morningFetch, signalItems).finally(() => { morningBusy = null; });
+  return morningBusy;
+}
+function morningTick() {
+  const kn = krNow();
+  if (kn.min < 7 * 60 + 10) return;
+  if (morningDraft && morningDraft.kstDate === kn.date) return;
+  morningBuild().then((d) => { if (d.items.some((x) => !x.error)) morningDraft = { kstDate: kn.date, at: d.builtAt, data: d }; }).catch(() => {});
+}
+setInterval(morningTick, 60 * 1000);
+setTimeout(morningTick, 15 * 1000);
+app.get('/api/morning', async (req, res) => {
+  try {
+    const kn = krNow();
+    const fresh = req.query.fresh === '1';
+    let draft = morningDraft && morningDraft.kstDate === kn.date ? morningDraft : null;
+    res.set('Cache-Control', 'no-store');
+    if (!fresh && draft) return res.json({ mode: 'draft', ...draft.data, draftAt: draft.at });
+    const age = morningLive ? Date.now() - morningLive.builtAt : Infinity;
+    if (age > (fresh ? 15 : 60) * 1000) morningLive = await morningBuild();
+    if (!draft && kn.min >= 7 * 60 + 10 && morningLive.items.some((x) => !x.error)) { // 07:10 이후 처음 만든 것을 그날 초안으로 보관
+      draft = morningDraft = { kstDate: kn.date, at: morningLive.builtAt, data: morningLive };
+      if (!fresh) return res.json({ mode: 'draft', ...morningLive, draftAt: draft.at });
+    }
+    res.json({ mode: 'live', ...morningLive, draftAt: draft ? draft.at : null });
+  } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }
 });
 
 // /api/bt240 : 240일선 백테스트(규칙은 한 가지로 고정). 지수별로 계산해 지수 탭에 그대로 보여 준다.

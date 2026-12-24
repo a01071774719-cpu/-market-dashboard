@@ -547,7 +547,7 @@ function buildBt240Card(sec) {
   }));
   fetch('/api/bt240').then((r) => r.json()).then((j) => {
     data = j;
-    box.querySelector('.bt-rule').textContent = '규칙: ' + j.rule + '. 비교 대상은 같은 기간 그냥 보유(수수료 없음). 과거 숫자라 앞날을 보장하지 않아요.';
+    box.querySelector('.bt-rule').textContent = '규칙: ' + j.rule + '. 비교 대상은 같은 기간 그냥 보유(수수료 없음). 지수 가격만 계산했고 배당은 들어 있지 않아요(실제 총수익은 이보다 높아요). 과거 숫자라 앞날을 보장하지 않아요.';
     draw();
   }).catch(() => { body.textContent = '백테스트를 못 불러왔어요'; });
 }

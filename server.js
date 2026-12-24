@@ -2925,13 +2925,14 @@ async function staticRefresh() {
     const out = JSON.parse(JSON.stringify(STATIC_FILE));
     let ok = 0, bad = 0;
     for (const a of out.assets) {
-      if (a.cand) { // 이더리움: 이지 인베스팅 일봉에서 달 마지막 종가(끝난 달만)로 월 지수를 만든다
+      if (a.cand) { // 이더리움: 저장된 월 자료(코인베이스 종가) 뒤에, 이지 인베스팅 일봉의 끝난 달을 이어 붙인다(이어지는 달 값으로 크기를 맞춤)
         try {
           const cs = await dynCandles(a.cand), last = {}; const nowM = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
           for (const c of cs) { const k = c.date.slice(0, 7); if (k < nowM) last[k] = c.close; }
-          const ks = Object.keys(last).sort(); if (ks.length < 60) throw new Error('short');
-          const m = {}; for (const k of ks) m[k] = Math.round(last[k] / last[ks[0]] * 1e6) / 1e4;
-          a.m = m; a.start = ks[0]; a.end = ks[ks.length - 1]; ok++;
+          if (last[a.end] == null) throw new Error('no join');
+          const ratio = a.m[a.end] / last[a.end], m = { ...a.m };
+          for (const k of Object.keys(last).sort()) if (k > a.end) m[k] = Math.round(last[k] * ratio * 1e4) / 1e4;
+          a.m = m; a.end = Object.keys(m).sort().pop(); ok++;
         } catch (_) { bad++; }
         continue;
       }

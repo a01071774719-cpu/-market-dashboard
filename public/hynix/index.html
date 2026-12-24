@@ -245,6 +245,7 @@ function setTF(t){
  if(t==='d')liveTick();
 }
 function setLive(){}function liveTick(){}
+['d','w','m'].forEach(x=>{$('tf-'+x).onclick=()=>{if(TF!==x)setTF(x)}});
 </script>
 </body>
 </html>

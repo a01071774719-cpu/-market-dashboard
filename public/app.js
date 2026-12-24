@@ -544,8 +544,8 @@ function buildBt240Card(sec) {
       return `<div class="bt-item">` +
         `<div class="bt-head"><span class="bt-name">${it.name}</span><span class="bt-pill ${holdNow ? 'on' : 'off'}">${holdNow ? '지금 보유' : '지금 현금'}</span><span class="bt-per">${d.from.slice(0, 4)}~${d.to.slice(0, 4)} · ${d.years}년</span></div>` +
         `<div class="bt-grid">` +
-        `<div class="bt-stat"><div class="bt-lab">연 수익</div><div class="bt-big ${cls(d.strat.cagr)}">${f(d.strat.cagr)}</div><div class="bt-small">전략 · 그냥 보유 ${f(d.hold.cagr)}</div></div>` +
-        `<div class="bt-stat"><div class="bt-lab">최대 낙폭 (MDD)</div><div class="bt-big good">${d.strat.mdd.toFixed(1)}%</div><div class="bt-small">전략 · 그냥 보유 ${d.hold.mdd.toFixed(1)}%</div></div>` +
+        `<div class="bt-stat strat"><div class="bt-tag">240일선 전략</div><div class="bt-row"><span>연 수익</span><b class="${cls(d.strat.cagr)}">${f(d.strat.cagr)}</b></div><div class="bt-row"><span>최대 낙폭</span><b class="down">${d.strat.mdd.toFixed(1)}%</b></div></div>` +
+        `<div class="bt-stat hold"><div class="bt-tag">존버 (그냥 보유)</div><div class="bt-row"><span>연 수익</span><b class="${cls(d.hold.cagr)}">${f(d.hold.cagr)}</b></div><div class="bt-row"><span>최대 낙폭</span><b class="down">${d.hold.mdd.toFixed(1)}%</b></div></div>` +
         `</div>` +
         `<div class="bt-bars">${bar('전략', d.strat.mdd, mx, 'g')}${bar('보유', d.hold.mdd, mx, 'r')}</div>` +
         dv +

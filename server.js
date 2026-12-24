@@ -2644,6 +2644,8 @@ app.get('/api/signal', async (_req, res) => {
 // 현금일 때는 연 3% 이자(거래일 252일로 나눠 매일 붙임). 비교 대상은 같은 기간 그냥 보유(수수료 없음).
 let SP_DIV_YIELD = null;
 try { SP_DIV_YIELD = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'sp500-div-yield.json'), 'utf8')); } catch (_) {}
+let KOSPI_DIV_YIELD = null; // KRX 월별 코스피 배당수익률(월 → 소수). 1996년 이전 자료는 없어 배당 0으로 둠
+try { KOSPI_DIV_YIELD = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'kospi-div-yield.json'), 'utf8')); } catch (_) {}
 function bt240(rows, fromDate, yld, col = 9) {
   // 시작일은 240일선이 생기는 날로 고정(120일선·240일선 비교가 같은 기간이 되게)
   const r = rows.filter((x) => Number.isFinite(x[4]) && x[9] != null && x[col] != null && (!fromDate || x[0] >= fromDate));
@@ -2691,7 +2693,7 @@ app.get('/api/bt240', async (_req, res) => {
   const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
     try {
       const rows = JSON.parse((await SIGNAL_SRC[key]()).json);
-      const yld = key === 'sp500' ? SP_DIV_YIELD : key === 'ixic' ? 0.01 : null; // S&P 500: 실러 월별 배당수익률 / 나스닥: 연 1% 일정(어림) / 코스피: 자료 준비 중
+      const yld = key === 'sp500' ? SP_DIV_YIELD : key === 'ixic' ? 0.01 : key === 'kospi' ? KOSPI_DIV_YIELD : null; // S&P 500: 실러 월별 배당수익률 / 나스닥: 연 1% 일정(어림) / 코스피: KRX 월별 배당수익률(1996년~)
       const col = maColOf(key);
       const out = { key, name, maN: maDaysOf(key), all: bt240(rows, '1972-01-17', yld, col), since2000: bt240(rows, '2000-01-01', yld, col) };
       if (col !== 9) { // 참고용: 같은 지수를 240일선으로 했을 때

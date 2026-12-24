@@ -55,7 +55,7 @@ function draw(){
  clampFirst();
  const i0=Math.max(0,Math.floor(first)-1),i1=Math.min(D.length-1,Math.ceil(first+nvis())+1);
  let lo=1e9,hi=-1e9;
- for(let i=i0;i<=i1;i++){lo=Math.min(lo,D[i][3]);hi=Math.max(hi,D[i][2]);for(let k=5;k<=10;k++){const v=D[i][k];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}}
+ for(let i=i0;i<=i1;i++){lo=Math.min(lo,D[i][3]);hi=Math.max(hi,D[i][2]);for(let k=5;k<=(TF==='d'?10:9);k++){const v=D[i][k];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}}
  const useLog=logMode==='on'||(logMode==='auto'&&hi/lo>3);
  const f=useLog?Math.log:(v=>v);
  let flo=f(lo),fhi=f(hi);const pad=(fhi-flo)*0.06;flo-=pad;fhi+=pad;
@@ -97,7 +97,7 @@ function draw(){
  if(candleMode){for(let i=Math.max(i0,cutIdx);i<=i1;i++)candle(i,D[i][4]>=D[i][1]?RED:BLUE)}
  MA.forEach(([n,col,wd,dash],k)=>{
   if(k===5){ // 매매 기준선: 종가가 선 위면 빨강, 아래면 파랑 점선
-   ctx.lineWidth=3;ctx.setLineDash([14,10]);
+   if(TF!=='d')return;ctx.lineWidth=3;ctx.setLineDash([30,18]);
    for(let i=Math.max(i0,1);i<=i1;i++){const a=D[i-1][10],b=D[i][10];if(a==null||b==null)continue;
     ctx.strokeStyle=D[i][4]>=b?RED:BLUE;ctx.beginPath();ctx.moveTo(xOf(i-1),y(a));ctx.lineTo(xOf(i),y(b));ctx.stroke()}
    ctx.setLineDash([]);return}
@@ -123,14 +123,14 @@ function draw(){
 function info(){
  const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],chg=(d[4]/p-1)*100,col=chg>=0?RED:BLUE;
  let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · ')+'<br>';
- {const u=UNIT[TF];s+=`5${u} ${fmt(d[5])} · <span style="color:${RED}">20${u} ${fmt(d[6])}</span> · <span style="color:#1a9a30">60${u} ${fmt(d[7])}</span> · <span style="color:${BLUE}">120${u} ${fmt(d[8])}</span> · <span style="color:#ff69b4">240${u} ${fmt(d[9])}</span><br><b style="color:#8e24aa">★ 100${u}선(매매 기준) ${fmt(d[10])}</b>`;}
+ {const u=UNIT[TF];s+=`5${u} ${fmt(d[5])} · <span style="color:${RED}">20${u} ${fmt(d[6])}</span> · <span style="color:#1a9a30">60${u} ${fmt(d[7])}</span> · <span style="color:${BLUE}">120${u} ${fmt(d[8])}</span> · <span style="color:#ff69b4">240${u} ${fmt(d[9])}</span>`+(TF==='d'?`<br><b style="color:#8e24aa">★ 100${u}선(매매 기준) ${fmt(d[10])}</b>`:'');}
  s+=measureText();
  document.getElementById('info').innerHTML=s;
  badgeUpd();
 }
 
 function badgeUpd(){ // 맨 오른쪽(가장 최근) 봉의 종가가 매매 기준선 위면 달동네, 아래면 물동네
- const b=document.getElementById('badge'),d=D[D.length-1];if(!b||!d||d[10]==null){if(b)b.textContent='';return}
+ const b=document.getElementById('badge'),d=D[D.length-1];if(!b||!d||d[10]==null||TF!=='d'){if(b)b.textContent='';return}
  const up=d[4]>=d[10],u=UNIT[TF],n=MA[5][0];
  b.style.background=up?'#e00000':'#1f4fe0';
  b.textContent=(up?'🌝 달동네':'🪣😭 물동네')+' · '+n+u+'선 '+(up?'위':'아래');

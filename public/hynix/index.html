@@ -97,9 +97,13 @@ function draw(){
  if(candleMode){for(let i=Math.max(i0,cutIdx);i<=i1;i++)candle(i,D[i][4]>=D[i][1]?RED:BLUE)}
  MA.forEach(([n,col,wd,dash],k)=>{
   if(k===5){ // 매매 기준선: 종가가 선 위면 빨강, 아래면 파랑 점선
-   if(TF!=='d')return;ctx.lineWidth=3;ctx.setLineDash([110,60]);
+   if(TF!=='d')return;ctx.lineWidth=3;ctx.setLineDash([18,14]);
+   let cc=null,op=false;
    for(let i=Math.max(i0,1);i<=i1;i++){const a=D[i-1][10],b=D[i][10];if(a==null||b==null)continue;
-    ctx.strokeStyle=D[i][4]>=b?RED:BLUE;ctx.beginPath();ctx.moveTo(xOf(i-1),y(a));ctx.lineTo(xOf(i),y(b));ctx.stroke()}
+    const c=D[i][4]>=b?RED:BLUE;
+    if(c!==cc){if(op)ctx.stroke();ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(xOf(i-1),y(a));cc=c;op=true}
+    ctx.lineTo(xOf(i),y(b))}
+   if(op)ctx.stroke();
    ctx.setLineDash([]);return}
   ctx.strokeStyle=(n===5&&dark())?'#fff':col;ctx.lineWidth=wd;ctx.setLineDash(dash);ctx.beginPath();let st=false;
   for(let i=i0;i<=i1;i++){const v=D[i][5+k];if(v==null)continue;const x=xOf(i),yy=y(v);if(!st){ctx.moveTo(x,yy);st=true}else ctx.lineTo(x,yy)}

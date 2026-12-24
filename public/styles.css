@@ -1252,3 +1252,4 @@ h1::before {
 .dyn-rec th,.dyn-rec td{text-align:left;font-size:13px;white-space:normal}.dyn-rec th{width:72px}
 .dyn-rule,.dyn-note{margin-top:12px;font-size:12.5px;line-height:1.65;color:var(--text-dim,#8b95a5)}.dyn-rule b{color:var(--text,#e6edf3)}
 .dyn-cardh small{font-weight:400;font-size:12px;color:var(--text-dim,#8b95a5)}
+.rebal-pick{padding:0 0 8px}

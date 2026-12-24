@@ -2712,6 +2712,93 @@ app.get('/api/bt240', async (_req, res) => {
 // 이번 달 보유 = 이지 인베스팅 currentPos(지난 월말 기준). 다음 달 미리보기(preview)는 저장 자료의 직접 계산값이며 월말에 갱신한다.
 let DYN_BASE = null;
 try { DYN_BASE = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'dyn-base.json'), 'utf8')); } catch (_) {}
+// 직접 계산: 이지 인베스팅 ETF 일봉(배당 포함 종가)에서 월말 값을 뽑아 두 전략의 신호를 계산한다.
+const DYN_TICKERS = ['SPY', 'QQQ', 'EFA', 'VEA', 'IEMG', 'BND', 'BNDX', 'SHY', 'IEF', 'TLT', 'TIP', 'LQD', 'HYG', 'EMB', 'PDBC', 'BIL'];
+async function dynCandles(t) {
+  const r = await fetch('https://easyinvesting.app/api/stock/chart?ticker=' + t, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(t + ' http ' + r.status);
+  const j = await r.json();
+  if (!j || !Array.isArray(j.candles) || !j.candles.length) throw new Error(t + ' shape');
+  return j.candles;
+}
+function dynMonthEnds(candlesBy, upto) { // upto: 'YYYY-MM' 이하 달만. 오늘(미국 날짜) 봉은 장중일 수 있어 뺀다.
+  const todayET = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const me = {}; let lastDate = '';
+  for (const t of DYN_TICKERS) {
+    me[t] = {};
+    for (const c of candlesBy[t]) {
+      if (c.date >= todayET) continue;
+      const m = c.date.slice(0, 7);
+      if (upto && m > upto) continue;
+      if (c.close > 0) me[t][m] = c.close;
+      if (c.date > lastDate) lastDate = c.date;
+    }
+  }
+  const months = [...new Set(DYN_TICKERS.flatMap((t) => Object.keys(me[t])))].sort();
+  return { me, months, lastDate };
+}
+function dynCalc(candlesBy, upto) {
+  const { me, months, lastDate } = dynMonthEnds(candlesBy, upto);
+  const n = months.length, cur = months[n - 1];
+  const ret = (t, k) => { const a = me[t][months[n - 1 - k]], b = me[t][cur]; return a && b ? b / a - 1 : null; };
+  const m13612w = (t) => { const r = [1, 3, 6, 12].map((k) => ret(t, k)); return r.includes(null) ? null : (12 * r[0] + 4 * r[1] + 2 * r[2] + r[3]) / 19; };
+  const ratio = (t) => { const v = months.slice(-13).map((m) => me[t][m]); return v.length < 13 || v.includes(undefined) ? null : v[12] / (v.reduce((a, b) => a + b, 0) / 13); };
+  const pct = (v) => (v * 100).toFixed(1) + '%';
+  const rd = (w) => { const o = {}; for (const k of Object.keys(w)) o[k] = Math.round(w[k] * 10) / 10; return o; };
+  const out = { asof: lastDate, month: cur };
+  // 변형 듀얼 모멘텀
+  const r12 = { SPY: ret('SPY', 12), EFA: ret('EFA', 12) };
+  let mw, mnote;
+  if (r12.SPY == null || r12.EFA == null) throw new Error('mdm data');
+  if (r12.SPY > 0) {
+    const pick = r12.SPY >= r12.EFA ? 'SPY' : 'EFA'; mw = { [pick]: 100 };
+    mnote = `최근 1년 수익 SPY ${pct(r12.SPY)} · EFA ${pct(r12.EFA)}`;
+  } else {
+    const bonds = ['SHY', 'IEF', 'TLT', 'TIP', 'LQD', 'HYG', 'BNDX', 'EMB'];
+    const b = Object.fromEntries(bonds.map((t) => [t, ret(t, 6)]));
+    if (Object.values(b).includes(null)) throw new Error('mdm bond data');
+    const top = bonds.slice().sort((x, y) => b[y] - b[x]).slice(0, 3); mw = {};
+    for (const t of top) { const k = b[t] <= 0 ? 'BIL' : t; mw[k] = (mw[k] || 0) + 100 / 3; }
+    mnote = `SPY 1년 수익 ${pct(r12.SPY)}(0 이하) → 채권 쪽, 6개월 수익 상위 ${top.join('·')}`;
+  }
+  out.modified_dm = { weights: rd(mw), note: mnote };
+  // BAA 공격형
+  const can = Object.fromEntries(['SPY', 'IEMG', 'VEA', 'BND'].map((t) => [t, m13612w(t)]));
+  if (Object.values(can).includes(null)) throw new Error('baa data');
+  let bw, bnote;
+  if (Object.values(can).every((v) => v > 0)) {
+    const off = Object.fromEntries(['QQQ', 'IEMG', 'VEA', 'BND'].map((t) => [t, ratio(t)]));
+    const pick = Object.keys(off).sort((x, y) => off[y] - off[x])[0]; bw = { [pick]: 100 };
+    bnote = '카나리아 4개(SPY·IEMG·VEA·BND) 모두 통과 → 공격, 평균선 대비 가장 높은 ' + pick;
+  } else {
+    const dt = ['TIP', 'PDBC', 'BIL', 'IEF', 'TLT', 'LQD', 'BND'];
+    const de = Object.fromEntries(dt.map((t) => [t, ratio(t)]));
+    if (Object.values(de).includes(null)) throw new Error('baa def data');
+    const top = dt.slice().sort((x, y) => de[y] - de[x]).slice(0, 3); bw = {};
+    for (const t of top) { const k = de[t] < de.BIL ? 'BIL' : t; bw[k] = (bw[k] || 0) + 100 / 3; }
+    const bad = Object.keys(can).filter((t) => can[t] <= 0);
+    bnote = `카나리아 ${bad.join('·')}가 0 이하 → 방어, 상위 ${top.join('·')}(현금보다 못한 칸은 현금)`;
+  }
+  out.baa_aggressive = { weights: rd(bw), note: bnote };
+  return out;
+}
+const dynSame = (a, b) => { const ks = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]); for (const k of ks) if (Math.abs((a[k] || 0) - (b[k] || 0)) > 0.2) return false; return true; };
+async function dynMine(out) { // 미리보기와 지난 월말 검증을 out.strategies 에 채운다
+  const candlesBy = {};
+  await Promise.all(DYN_TICKERS.map(async (t) => { candlesBy[t] = await dynCandles(t); }));
+  const now = dynCalc(candlesBy, null);
+  for (const k of Object.keys(out.strategies)) {
+    const st = out.strategies[k];
+    st.preview = { weights: now[k].weights, asof: now.asof, note: now[k].note };
+    const basis = ((st.currentPos || {}).basis_date || '').slice(0, 7);
+    if (basis) {
+      try {
+        const old = dynCalc(candlesBy, basis);
+        st.check = { month: basis, mine: old[k].weights, match: dynSame(old[k].weights, st.currentPos.weights) };
+      } catch (_) {}
+    }
+  }
+}
 let dynCache = null; // { at, data }
 async function dynLive(key) {
   const r = await fetch('https://easyinvesting.app/api/dynamic/backtest', {
@@ -2739,6 +2826,7 @@ app.get('/api/dyn', async (_req, res) => {
       }
       out.live = ok === Object.keys(out.strategies).length;
     } catch (_) {}
+    try { await dynMine(out); out.mine = true; } catch (e) { out.mine = false; out.mineErr = String((e && e.message) || e); }
     dynCache = { at: out.live ? Date.now() : Date.now() - 3000e3, data: out }; // 못 받았으면 10분 뒤 다시 시도
   }
   res.set('Cache-Control', 'public, max-age=300');

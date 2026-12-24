@@ -136,10 +136,18 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'dynalloc',
+    title: '동적 자산배분',
+    tabLabel: '동적 배분',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '동적',
+    custom: 'dynalloc', // 변형 듀얼 모멘텀 · BAA 공격형: 이번 달 보유 / 수익률·낙폭 / 백테스트 (/api/dyn)
+    items: [],
+  },
+  {
     id: 'alloc',
     title: '자산배분 · ISA·연금저축 (원화)',
     tabLabel: '배분 원화',
-    group: 'alloc', groupLabel: '자산배분', subLabel: '정적 원화',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '리밸런싱',
     custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
     items: [],
   },
@@ -147,16 +155,8 @@ const SECTIONS = [
     id: 'allocus',
     title: '자산배분 · 달러 직접투자 (미국 ETF)',
     tabLabel: '배분 달러',
-    group: 'alloc', groupLabel: '자산배분', subLabel: '정적 달러',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '리밸런싱', subHidden: true, // 하위 탭 줄에는 '리밸런싱' 하나만 보이고, 안에서 원화/달러로 나뉜다
     custom: 'allocus', // 같은 계산기, 미국 상장 ETF를 달러로 직접 사는 구성
-    items: [],
-  },
-  {
-    id: 'dynalloc',
-    title: '동적 자산배분',
-    tabLabel: '동적 배분',
-    group: 'alloc', groupLabel: '자산배분', subLabel: '동적',
-    custom: 'dynalloc', // 변형 듀얼 모멘텀 · BAA 공격형: 이번 달 보유 / 수익률·낙폭 / 백테스트 (/api/dyn)
     items: [],
   },
   {
@@ -325,17 +325,29 @@ function buildGroupSubbars() {
     if (!sec) continue;
     const bar = document.createElement('div');
     bar.className = 'charts-subbar group-subbar';
-    for (const m of SECTIONS.filter((x) => x.group === section.group)) {
+    for (const m of SECTIONS.filter((x) => x.group === section.group && !x.subHidden)) {
       const b = document.createElement('button');
       b.dataset.sub = m.id;
       b.textContent = m.subLabel || m.tabLabel;
-      b.className = m.id === section.id ? 'active' : '';
+      b.className = m.id === subOf(section.id) ? 'active' : '';
       b.addEventListener('click', () => showTab(m.id));
       bar.appendChild(b);
     }
     sec.insertBefore(bar, sec.firstChild);
+    if (section.id === 'alloc' || section.id === 'allocus') { // 리밸런싱 안의 원화/달러 선택
+      const cur = document.createElement('div');
+      cur.className = 'bt-tabs rebal-pick';
+      for (const [id, label] of [['alloc', '원화 (ISA·연금저축)'], ['allocus', '달러 (미국 ETF)']]) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label; b.className = id === section.id ? 'active' : '';
+        b.addEventListener('click', () => showTab(id));
+        cur.appendChild(b);
+      }
+      bar.after(cur);
+    }
   }
 }
+function subOf(id) { return id === 'allocus' ? 'alloc' : id; } // 달러 리밸런싱도 '리밸런싱' 하위 탭 소속
 
 // 활성 탭의 섹션만 보이게 한다. (폴링은 전체 카드가 계속 갱신됨)
 function showTab(tabId) {
@@ -345,7 +357,7 @@ function showTab(tabId) {
     b.classList.toggle('active', tabGroupOf(b.dataset.tab) === tabGroupOf(tabId))
   );
   document.querySelectorAll('.group-subbar button').forEach((b) =>
-    b.classList.toggle('active', b.dataset.sub === tabId)
+    b.classList.toggle('active', b.dataset.sub === subOf(tabId))
   );
   document.querySelectorAll('.market-section').forEach((sec) => {
     sec.hidden = sec.dataset.section !== tabId;
@@ -3076,6 +3088,9 @@ function dynDraw() {
   const [by, bm] = (cp.basis_date || '').split('-');
   const holdMonthLabel = bm ? `${bm === '12' ? Number(by) + 1 : by}년 ${bm === '12' ? 1 : Number(bm) + 1}월` : '이번 달';
   const changed = cp.changed ? `<span class="dyn-chg">지난달과 달라졌어요</span>` : `<span class="dyn-same">지난달과 같아요</span>`;
+  const ck = st.check;
+  const chk = ck ? (ck.match ? `직접 계산(${ck.month} 말)이 이지 인베스팅과 <b>일치</b> ✓` : `직접 계산(${ck.month} 말)이 이지 인베스팅과 <b>달라서 그 사이트 값</b>을 썼어요`) : '이지 인베스팅 값이에요';
+  const pvWarn = ck && !ck.match ? ' <b class="dyn-chg">직접 계산이 지난 신호에서 틀렸으니 참고만 하세요</b>' : '';
   const pvSame = JSON.stringify(Object.entries(pv.weights).sort()) === JSON.stringify(Object.entries(cp.weights).sort());
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const cell = (v) => v == null ? '<td></td>' : `<td class="${v >= 0 ? 'up' : 'down'}">${v.toFixed(1)}</td>`;
@@ -3084,15 +3099,15 @@ function dynDraw() {
     years.map((y) => `<tr><th>${y.year}${y.is_live ? '<sup>*</sup>' : ''}</th><td class="${y.annual >= 0 ? 'up' : 'down'}"><b>${y.annual.toFixed(1)}</b></td>${MON.map((mn) => cell(y.months[mn])).join('')}</tr>`).join('') + '</tbody></table></div>';
   const recent = st.livePositions.slice().reverse().map((p) => `<tr><th>${p.date}</th><td>${dynWeightsText(p.weights)}</td></tr>`).join('');
   body.innerHTML =
-    `<div class="dyn-hero"><div class="dyn-hl">${holdMonthLabel} 보유 <small>(${cp.basis_date} 월말 신호)</small></div>${dynWeights(cp.weights)}<div class="dyn-sub">${changed} · 이지 인베스팅 ${dyn.data.live ? '실시간 값' : '저장해 둔 값'}과 같은 기준이에요</div></div>` +
-    `<div class="dyn-prev"><div class="dyn-pl">다음 달 미리보기 <small>(${pv.asof} 종가 기준 · 확정 아님)</small></div><div class="dyn-pw">${dynWeightsText(pv.weights)} ${pvSame ? '<span class="dyn-same">지금과 같음</span>' : '<span class="dyn-chg">지금과 달라짐</span>'}</div><div class="dyn-pn">${pv.note}. 진짜 신호는 <b>월 마지막 거래일 종가</b>로 정해져요.</div></div>` +
+    `<div class="dyn-hero"><div class="dyn-hl">${holdMonthLabel} 보유 <small>(${cp.basis_date} 월말 신호)</small></div>${dynWeights(cp.weights)}<div class="dyn-sub">${changed} · ${chk}</div></div>` +
+    `<div class="dyn-prev"><div class="dyn-pl">다음 달 미리보기 <small>(${pv.asof} 종가 기준 · 확정 아님)</small></div><div class="dyn-pw">${dynWeightsText(pv.weights)} ${pvSame ? '<span class="dyn-same">지금과 같음</span>' : '<span class="dyn-chg">지금과 달라짐</span>'}</div><div class="dyn-pn">${pv.note}. 진짜 신호는 <b>월 마지막 거래일 종가</b>로 정해져요.${pvWarn}</div></div>` +
     `<div class="dyn-stats"><div class="bt-stat strat"><div class="bt-tag">연복리 수익률 (CAGR)</div><div class="dyn-big up">${f(m.cagr)}</div></div><div class="bt-stat hold"><div class="bt-tag">최대 낙폭 (MDD)</div><div class="dyn-big down">${m.mdd.toFixed(1)}%</div></div><div class="bt-stat"><div class="bt-tag">샤프</div><div class="dyn-big">${m.sharpe}</div></div></div>` +
     `<div class="dyn-per">${m.start} ~ ${m.end} (${(m.months / 12).toFixed(1)}년) · 월간 리밸런싱 · 이지 인베스팅 백테스트 값</div>` +
     `<div class="dyn-cardh">백테스트: 100으로 시작 (로그 눈금)</div><div class="dyn-chart" id="dynChart"></div><div class="dyn-leg"><i class="g"></i>${st.name} <i class="y"></i>SPY(S&amp;P 500) 그냥 보유</div>` +
     `<div class="dyn-cardh">월별 수익률 (%) <small>옆으로 밀어서 보세요</small></div>${table}<div class="dyn-note">* 이번 해(실시간 계산 구간). 2026년 3월까지는 엑셀 백테스트, 4월부터는 이지 인베스팅이 실시간으로 계산한 값이에요.</div>` +
     `<div class="dyn-cardh">최근 월별 보유 (실시간 계산 구간)</div><table class="dyn-table dyn-rec"><tbody>${recent}</tbody></table>` +
     `<div class="dyn-rule">${DYN_RULES[dyn.key]}</div>` +
-    `<div class="dyn-note">출처: 이지 인베스팅(easyinvesting.app) 동적 자산배분. 자료 종류: ${st.dataSource || ''}. 수익률·낙폭은 그 사이트 계산값이고, 다음 달 미리보기만 직접 계산한 값이에요(10·11월 말 신호는 이 사이트와 똑같이 나왔어요). 과거 숫자라 앞날을 보장하지 않아요.</div>`;
+    `<div class="dyn-note">출처: 이지 인베스팅(easyinvesting.app) 동적 자산배분. 자료 종류: ${st.dataSource || ''}. 수익률·낙폭은 그 사이트 계산값이고, 다음 달 미리보기는 서버가 같은 자료로 직접 계산한 값이에요(지난 월말 신호를 이 사이트와 맞춰 보고, 다르면 사이트 값을 써요). 과거 숫자라 앞날을 보장하지 않아요.</div>`;
   // 차트
   const el = body.querySelector('#dynChart');
   if (dyn.chart) { try { dyn.chart.remove(); } catch (_) {} dyn.chart = null; }

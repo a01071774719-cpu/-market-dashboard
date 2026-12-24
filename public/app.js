@@ -571,46 +571,6 @@ function buildSignalStrip(sec) {
       }
     }
   }).catch(() => { head.textContent = '신호등을 못 불러왔어요'; });
-  buildSignalLog(box, fmtD);
-}
-
-// 신호등 바뀐 날 기록 + "지난 방문 이후 바뀐 것" 알림줄. 마지막으로 본 날짜는 이 폰 브라우저에만 저장한다(못 써도 그냥 넘어감).
-function buildSignalLog(box, fmtD) {
-  const wrap = document.createElement('div');
-  wrap.className = 'signal-log';
-  wrap.innerHTML = '<div class="signal-log-alert" hidden></div>' +
-    '<button type="button" class="signal-why-btn signal-log-btn" aria-expanded="false">최근 신호등이 바뀐 날 ▾</button>' +
-    '<div class="signal-log-body" hidden>불러오는 중…</div>';
-  box.appendChild(wrap);
-  const alertEl = wrap.querySelector('.signal-log-alert');
-  const btn = wrap.querySelector('.signal-log-btn');
-  const body = wrap.querySelector('.signal-log-body');
-  btn.addEventListener('click', () => {
-    const open = body.hidden;
-    body.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
-    btn.textContent = open ? '최근 신호등이 바뀐 날 ▴' : '최근 신호등이 바뀐 날 ▾';
-  });
-  fetch('/api/signal-log').then((r) => r.json()).then((j) => {
-    const items = (j.items || []).filter((it) => !it.error);
-    let last = null;
-    try { last = localStorage.getItem('signalLog.seen'); } catch (_) {}
-    const today = new Date().toISOString().slice(0, 10);
-    const fresh = [];
-    if (last) items.forEach((it) => it.flips.forEach((f) => { if (f.date > last) fresh.push({ name: it.name, ...f }); }));
-    if (fresh.length) {
-      fresh.sort((x, y) => (x.date < y.date ? 1 : -1));
-      alertEl.hidden = false;
-      alertEl.innerHTML = '🔔 지난번 본 뒤로 바뀐 신호: ' + fresh.map((f) => `${f.name} <b class="${f.to === 'up' ? 'up' : 'down'}">${f.to === 'up' ? '상승장으로' : '하락장으로'}</b> (${fmtD(f.date)})`).join(', ');
-    }
-    try { localStorage.setItem('signalLog.seen', today); } catch (_) {}
-    body.innerHTML = items.map((it) => {
-      const lis = it.flips.length
-        ? it.flips.map((f) => `<li>${fmtD(f.date)} <b class="${f.to === 'up' ? 'up' : 'down'}">${f.to === 'up' ? '상승장 됨' : '하락장 됨'}</b> <span class="dim">(종가 ${f.close.toLocaleString('ko-KR', { maximumFractionDigits: 2 })})</span></li>`).join('')
-        : '<li>바뀐 기록이 없어요</li>';
-      return `<div class="signal-log-item"><b>${it.name}</b> <span class="dim">(${it.maN}일선 기준, 지금까지 총 ${it.total}번)</span><ul>${lis}</ul></div>`;
-    }).join('') + '<p class="dim">선을 잠깐 넘나드는 거짓 신호도 그대로 적혀 있어요. 투자 추천이 아니에요.</p>';
-  }).catch(() => { body.textContent = '기록을 못 불러왔어요'; });
 }
 
 // 240일선 백테스트 카드: 서버 /api/bt240 숫자를 그대로 보여 준다(규칙 한 가지로 고정, 계산은 서버에서만).

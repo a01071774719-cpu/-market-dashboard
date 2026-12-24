@@ -2775,31 +2775,6 @@ app.get('/api/signal', async (_req, res) => {
   res.json({ items });
 });
 
-// /api/signal-log : 신호등이 바뀐 날 기록. 종가가 이동평균선(코스피 120일·나머지 240일) 위↔아래로 넘어간 날을 최근 것부터 6개.
-// 화면의 신호등과 같은 기준(종가 < 선이면 하락장). 날짜와 종가만 보여 주고 수익률 계산은 하지 않는다.
-function signalFlips(rows, col) {
-  const out = [];
-  let prev = null;
-  for (let i = 0; i < rows.length; i++) {
-    const c = rows[i][4], m = rows[i][col];
-    if (!Number.isFinite(c) || m == null) continue;
-    const up = c >= m;
-    if (prev !== null && up !== prev) out.push({ date: rows[i][0], to: up ? 'up' : 'down', close: c });
-    prev = up;
-  }
-  return { flips: out.slice(-6).reverse(), total: out.length };
-}
-app.get('/api/signal-log', async (_req, res) => {
-  const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
-    try {
-      const rows = JSON.parse((await SIGNAL_SRC[key]()).json);
-      return { key, name, maN: maDaysOf(key), asOf: rows[rows.length - 1][0], ...signalFlips(rows, maColOf(key)) };
-    } catch (e) { return { key, name, error: String((e && e.message) || e) }; }
-  }));
-  res.set('Cache-Control', 'public, max-age=300');
-  res.json({ items });
-});
-
 // /api/bt240 : 240일선 백테스트(규칙은 한 가지로 고정). 지수별로 계산해 지수 탭에 그대로 보여 준다.
 // 규칙: 종가가 240일선 이상이면 보유, 아래면 현금. 신호가 난 날 종가로 사고판다. 한 번 바꿀 때마다 편도 수수료 0.05% + 슬리피지 0.05%,
 // 현금일 때는 연 3% 이자(거래일 252일로 나눠 매일 붙임). 비교 대상은 같은 기간 그냥 보유(수수료 없음).

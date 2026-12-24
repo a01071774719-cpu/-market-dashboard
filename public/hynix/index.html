@@ -16,7 +16,7 @@ h1{font-size:16px;margin:0 0 4px}
 button{font:inherit;font-size:12.5px;padding:5px 9px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
 button.on{background:#ff9800;border-color:#ff9800;color:#000}
 #wrap{flex:1;min-height:0;position:relative}
-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 #health{font-size:12px;color:#e8590c}#health:empty{display:none}#live{font-size:12px;margin-top:2px;min-height:0}#live.on{color:#e8590c}#live.fail{color:var(--mut)}
 body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #info{font-size:11.5px;line-height:1.4}body.fs #bar{padding:2px 10px;gap:4px}body.fs button{font-size:11px;padding:3px 7px}body.fs #live{margin-top:0}
 #badge{position:absolute;top:6px;right:58px;padding:4px 10px;border-radius:16px;font-size:14px;font-weight:700;color:#fff;pointer-events:none;box-shadow:0 1px 4px #0005}#badge:empty{display:none}
@@ -58,7 +58,7 @@ function draw(){
  for(let i=i0;i<=i1;i++){lo=Math.min(lo,D[i][3]);hi=Math.max(hi,D[i][2]);for(let k=5;k<=(TF==='d'?10:9);k++){const v=D[i][k];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}}
  const useLog=logMode==='on'||(logMode==='auto'&&hi/lo>3);
  const f=useLog?Math.log:(v=>v);
- let flo=f(lo),fhi=f(hi);const pad=(fhi-flo)*0.06;flo-=pad;fhi+=pad;
+ let flo=f(lo),fhi=f(hi);const pad=(fhi-flo)*0.06;flo-=pad;fhi+=pad;{const rg=fhi-flo;flo+=voff*rg;fhi+=voff*rg}
  const ph=H-PADB-PADT,y=v=>PADT+(fhi-f(v))/(fhi-flo)*ph;
  yMap=y;
  const fg=dark()?'#eee':'#111',gr=dark()?'#ffffff22':'#0000001a';
@@ -191,21 +191,21 @@ function measureDraw(y){
  ctx.fillStyle=dk?'#ddd':'#333';ctx.font='12px sans-serif';ctx.fillText(t2,bx+bwid/2,by+35);
  ctx.restore();
 }
-const ptrs=new Map();let drag=null,pinch=null,mdrag=null;
+let voff=0;document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('button');if(b&&!['zin','zout','box','meas','log','fs'].includes(b.id))voff=0},true);const ptrs=new Map();let drag=null,pinch=null,mdrag=null;
 cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
- if(ptrs.size===1){if(measureOn){drag=null;const c=candAt(e);mdrag=c.inPlot?{sx:e.clientX,sy:e.clientY,start:c,moved:false}:null}else drag={x:e.clientX,first,moved:false,sx:e.clientX}}
+ if(ptrs.size===1){if(measureOn){drag=null;const c=candAt(e);mdrag=c.inPlot?{sx:e.clientX,sy:e.clientY,start:c,moved:false}:null}else drag={x:e.clientX,first,moved:false,sx:e.clientX,y:e.clientY,v0:voff}}
  if(ptrs.size===2){const [a,b]=[...ptrs.values()];const cx=(a.x+b.x)/2-cv.getBoundingClientRect().left;pinch={d:Math.hypot(a.x-b.x,a.y-b.y),bw,cx,idx:first+cx/bw};drag=null;mdrag=null}});
 cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
  if(mdrag&&ptrs.size===1){ // 등락률: 시작 캔들을 누른 채 끝 캔들까지 끌면 계산
   if(!mdrag.moved&&Math.hypot(e.clientX-mdrag.sx,e.clientY-mdrag.sy)<8)return;
   mdrag.moved=true;const c=candAt(e);mp=[measurePt(mdrag.start.i,mdrag.start.ty),measurePt(c.i,c.ty)];measureBtn();draw();return}
  if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);bw=Math.max(MINBW,Math.min(MAXBW,pinch.bw*d/pinch.d));first=pinch.idx-pinch.cx/bw;draw()}
- else if(drag){if(Math.abs(e.clientX-drag.sx)>4)drag.moved=true;first=drag.first-(e.clientX-drag.x)/bw;draw()}});
+ else if(drag){if(Math.abs(e.clientX-drag.sx)>4||Math.abs(e.clientY-drag.y)>4)drag.moved=true;first=drag.first-(e.clientX-drag.x)/bw;const ph2=Math.max(100,cv.clientHeight-PADB-PADT);voff=Math.max(-1.5,Math.min(1.5,drag.v0+(e.clientY-drag.y)/ph2));draw()}});
 cv.addEventListener('pointerup',e=>{
  if(mdrag){const md=mdrag;mdrag=null;if(!md.moved&&ptrs.size===1){measureTap(md.start.i,md.start.ty);draw()}
   ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===0)drag=null;return}
  if(drag&&!drag.moved&&ptrs.size===1){const r=cv.getBoundingClientRect(),i=Math.round(first+(e.clientX-r.left)/bw-0.5);if(i>=0&&i<D.length&&e.clientX-r.left<plotW()){if(measureOn)measureTap(i,e.clientY-r.top);else sel=i;draw()}}
- ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===0)drag=null;if(ptrs.size===1){const [p]=[...ptrs.values()];drag={x:p.x,first,moved:true,sx:p.x}}});
+ ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===0)drag=null;if(ptrs.size===1){const [p]=[...ptrs.values()];drag={x:p.x,first,moved:true,sx:p.x,y:p.y,v0:voff}}});
 cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null;drag=null;mdrag=null});
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),cx=e.clientX-r.left;
  if(e.ctrlKey||Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.shiftKey){const idx=first+cx/bw;bw=Math.max(MINBW,Math.min(MAXBW,bw*(e.deltaY<0?1.12:1/1.12)));first=idx-cx/bw}

@@ -1218,3 +1218,5 @@ h1::before {
 .bt-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:3px 0}
 .bt-row span{font-size:12px;color:var(--muted,#8b95a5)}
 .bt-row b{font-size:21px;font-weight:800}
+.bt-basis{padding-top:0}
+.bt-row span{white-space:nowrap}.bt-row b{font-size:19px}

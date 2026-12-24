@@ -519,30 +519,33 @@ function buildBt240Card(sec) {
   box.innerHTML =
     '<div class="bt-hero"><div class="bt-title">📊 240일선 백테스트</div><div class="bt-sub">위에 서면 사고, 아래면 판다</div><div class="bt-take"></div></div>' +
     '<div class="bt-tabs"><button type="button" data-p="all" class="active">전체 기간</button><button type="button" data-p="since2000">2000년 이후</button></div>' +
+    '<div class="bt-tabs bt-basis"><button type="button" data-b="price" class="active">가격만 (배당 빼고)</button><button type="button" data-b="div">배당 포함</button></div>' +
     '<div class="bt-body"><div class="signal-loading">불러오는 중…</div></div>' +
     '<div class="bt-rule"></div>';
   sec.appendChild(box);
   const body = box.querySelector('.bt-body');
-  let data = null, per = 'all';
+  let data = null, per = 'all', basis = 'price';
   const f = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
   const cls = (v) => (v >= 0 ? 'up' : 'down');
   const bar = (label, v, mx, c) => `<div class="bt-bar"><span class="bt-bl">${label}</span><span class="bt-track"><i class="${c}" style="width:${Math.max(3, Math.round((Math.abs(v) / mx) * 100))}%"></i></span><b>${v.toFixed(1)}%</b></div>`;
   const draw = () => {
     if (!data) return;
-    const ok = data.items.filter((it) => !it.error && it[per]);
+    const pick = (it) => (basis === 'div' ? (it[per] && it[per].div ? { ...it[per], strat: it[per].div.strat, hold: it[per].div.hold } : null) : it[per]);
+    const ok = data.items.filter((it) => !it.error && pick(it));
     if (ok.length) {
-      const cut = ok.map((it) => Math.abs(it[per].hold.mdd) - Math.abs(it[per].strat.mdd));
+      const cut = ok.map((it) => Math.abs(pick(it).hold.mdd) - Math.abs(pick(it).strat.mdd));
       const avg = cut.reduce((a, v) => a + v, 0) / cut.length;
       box.querySelector('.bt-take').innerHTML = `큰 하락(MDD)이 평균 <b>${avg.toFixed(0)}%p</b> 줄었어요`;
     }
     body.innerHTML = data.items.map((it) => {
-      const d = it[per];
-      if (it.error || !d) return `<div class="bt-item"><b>${it.name}</b> 계산 불가</div>`;
+      const d = pick(it);
+      if (it.error || !it[per]) return `<div class="bt-item"><b>${it.name}</b> 계산 불가</div>`;
+      if (!d) return `<div class="bt-item"><div class="bt-head"><span class="bt-name">${it.name}</span></div><div class="bt-div">배당 포함 숫자는 아직 없어요 (배당 자료 준비 중). 위 "가격만"을 누르면 가격 기준 숫자가 나와요.</div></div>`;
       const holdNow = d.now === 'hold';
       const mx = Math.max(Math.abs(d.strat.mdd), Math.abs(d.hold.mdd));
-      const dv = d.div ? `<div class="bt-div"><b>배당 포함(어림)</b> 전략 <b class="${cls(d.div.strat.cagr)}">${f(d.div.strat.cagr)}</b> · 낙폭 <b class="down">${d.div.strat.mdd.toFixed(1)}%</b> &nbsp;/&nbsp; 보유 <b class="${cls(d.div.hold.cagr)}">${f(d.div.hold.cagr)}</b> · 낙폭 <b class="down">${d.div.hold.mdd.toFixed(1)}%</b></div>` : '';
+      const dv = false ? `<div class="bt-div"><b>배당 포함(어림)</b> 전략 <b class="${cls(d.div.strat.cagr)}">${f(d.div.strat.cagr)}</b> · 낙폭 <b class="down">${d.div.strat.mdd.toFixed(1)}%</b> &nbsp;/&nbsp; 보유 <b class="${cls(d.div.hold.cagr)}">${f(d.div.hold.cagr)}</b> · 낙폭 <b class="down">${d.div.hold.mdd.toFixed(1)}%</b></div>` : '';
       return `<div class="bt-item">` +
-        `<div class="bt-head"><span class="bt-name">${it.name}</span><span class="bt-pill ${holdNow ? 'on' : 'off'}">${holdNow ? '지금 보유' : '지금 현금'}</span><span class="bt-per">${d.from.slice(0, 4)}~${d.to.slice(0, 4)} · ${d.years}년</span></div>` +
+        `<div class="bt-head"><span class="bt-name">${it.name}</span><span class="bt-pill ${holdNow ? 'on' : 'off'}">${holdNow ? '지금 보유' : '지금 현금'}</span><span class="bt-per">${d.from.slice(0, 4)}~${d.to.slice(0, 4)} · ${d.years}년 · ${basis === 'div' ? '배당 포함' : '가격만'}</span></div>` +
         `<div class="bt-grid">` +
         `<div class="bt-stat strat"><div class="bt-tag">240일선 전략</div><div class="bt-row"><span>연 수익</span><b class="${cls(d.strat.cagr)}">${f(d.strat.cagr)}</b></div><div class="bt-row"><span>최대 낙폭</span><b class="down">${d.strat.mdd.toFixed(1)}%</b></div></div>` +
         `<div class="bt-stat hold"><div class="bt-tag">존버 (그냥 보유)</div><div class="bt-row"><span>연 수익</span><b class="${cls(d.hold.cagr)}">${f(d.hold.cagr)}</b></div><div class="bt-row"><span>최대 낙폭</span><b class="down">${d.hold.mdd.toFixed(1)}%</b></div></div>` +
@@ -553,13 +556,13 @@ function buildBt240Card(sec) {
     }).join('');
   };
   box.querySelectorAll('.bt-tabs button').forEach((b) => b.addEventListener('click', () => {
-    per = b.dataset.p;
-    box.querySelectorAll('.bt-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+    if (b.dataset.p) per = b.dataset.p; else basis = b.dataset.b;
+    b.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
     draw();
   }));
   fetch('/api/bt240').then((r) => r.json()).then((j) => {
     data = j;
-    box.querySelector('.bt-rule').textContent = '규칙: ' + j.rule + '. 비교 대상은 같은 기간 그냥 보유(수수료 없음). 큰 숫자는 지수 가격만 계산한 값이라 배당이 없어요. 배당 포함은 S&P 500만 실러 월별 자료로 어림 계산했어요. 과거 숫자라 앞날을 보장하지 않아요.';
+    box.querySelector('.bt-rule').textContent = '규칙: ' + j.rule + '. 비교 대상은 같은 기간 그냥 보유(수수료 없음). "가격만"은 배당이 빠진 숫자예요. "배당 포함"은 지금 S&P 500만 있고(실러 월별 자료로 어림 계산), 코스피·나스닥은 자료를 받는 대로 넣어요. 과거 숫자라 앞날을 보장하지 않아요.';
     draw();
   }).catch(() => { body.textContent = '백테스트를 못 불러왔어요'; });
 }

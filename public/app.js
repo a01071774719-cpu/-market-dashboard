@@ -139,7 +139,7 @@ const SECTIONS = [
     id: 'alloc',
     title: '자산배분 · ISA·연금저축 (원화)',
     tabLabel: '배분 원화',
-    group: 'alloc', groupLabel: '자산배분', subLabel: '원화',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '정적 원화',
     custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
     items: [],
   },
@@ -147,8 +147,16 @@ const SECTIONS = [
     id: 'allocus',
     title: '자산배분 · 달러 직접투자 (미국 ETF)',
     tabLabel: '배분 달러',
-    group: 'alloc', groupLabel: '자산배분', subLabel: '달러',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '정적 달러',
     custom: 'allocus', // 같은 계산기, 미국 상장 ETF를 달러로 직접 사는 구성
+    items: [],
+  },
+  {
+    id: 'dynalloc',
+    title: '동적 자산배분',
+    tabLabel: '동적 배분',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '동적',
+    custom: 'dynalloc', // 변형 듀얼 모멘텀 · BAA 공격형: 이번 달 보유 / 수익률·낙폭 / 백테스트 (/api/dyn)
     items: [],
   },
   {
@@ -353,6 +361,7 @@ function showTab(tabId) {
   if (tabId === 'lazy') lazyOnShow();
   if (tabId === 'alloc') ALLOC_KR.onShow();
   if (tabId === 'allocus') ALLOC_US.onShow();
+  if (tabId === 'dynalloc') dynOnShow();
   if (tabId === 'charts') chartsOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
@@ -676,6 +685,10 @@ function buildSections() {
     }
     if (section.custom === 'allocus') {
       ALLOC_US.buildPanel(sec);
+      continue;
+    }
+    if (section.custom === 'dynalloc') {
+      buildDynPanel(sec);
       continue;
     }
     if (section.custom === 'charts') {
@@ -3014,6 +3027,89 @@ const ALLOC_US = allocMake({
   cashSel: { usd: 'SGOV' },
   etfs: ETFS_US, cash: CASH_US, modes: MODES_US,
 });
+
+// ---- 동적 자산배분 탭 (변형 듀얼 모멘텀 · BAA 공격형) ---------------------------------------
+// 이지 인베스팅 동적 자산배분과 같은 모양: 이번 달 보유 → 연복리·낙폭·샤프 → 백테스트 차트 → 월별 수익표 → 최근 월별 보유.
+const DYN_NAMES = { SPY: '미국 대형주 (SPY)', EFA: '선진국 주식 (EFA)', BIL: '현금 (BIL)', PDBC: '원자재 (PDBC)', IEMG: '신흥국 주식 (IEMG)', VEA: '선진국 주식 (VEA)', QQQ: '나스닥 100 (QQQ)', BND: '미국 종합채권 (BND)', TIP: '물가연동채 (TIP)', IEF: '미국 7~10년 국채 (IEF)', TLT: '미국 20년+ 국채 (TLT)', SHY: '미국 1~3년 국채 (SHY)', LQD: '투자등급 회사채 (LQD)', HYG: '하이일드 (HYG)', BNDX: '해외채권 (BNDX)', EMB: '신흥국 채권 (EMB)' };
+const DYN_RULES = {
+  modified_dm: '<b>규칙(월말에 한 번)</b><br>① 공격: SPY와 EFA 중 <b>최근 12개월 수익이 더 큰 쪽 100%</b>. 단, SPY의 12개월 수익이 0 이하면 안전 쪽으로 가요.<br>② 안전: 채권 8개(SHY·IEF·TLT·TIP·LQD·HYG·BNDX·EMB) 중 <b>최근 6개월 수익 상위 3개를 1/3씩</b>. 6개월 수익이 0 이하인 칸은 현금(BIL)이에요.',
+  baa_aggressive: '<b>규칙(월말에 한 번)</b><br>① 경보 4개(SPY·IEMG·VEA·BND)의 모멘텀(1·3·6·12개월 수익 가중평균)을 봐요. <b>하나라도 0 이하면 방어</b>.<br>② 공격(경보 모두 통과): QQQ·IEMG·VEA·BND 중 <b>12개월 평균선 대비 가장 높은 1개 100%</b>.<br>③ 방어: TIP·PDBC·BIL·IEF·TLT·LQD·BND 중 같은 기준 상위 3개를 1/3씩. 현금(BIL)보다 못한 칸은 현금이에요.',
+};
+const dyn = { data: null, key: 'modified_dm', chart: null, started: false };
+function dynWeights(w) {
+  const ent = Object.entries(w || {}).sort((a, b) => b[1] - a[1]);
+  return ent.map(([t, v]) => `<div class="dyn-w"><span class="dyn-wn">${DYN_NAMES[t] || t}</span><span class="dyn-wt"><i style="width:${Math.max(3, v)}%"></i></span><b>${(Math.round(v * 10) / 10)}%</b></div>`).join('');
+}
+function dynWeightsText(w) {
+  return Object.entries(w || {}).sort((a, b) => b[1] - a[1]).map(([t, v]) => `${t} ${Math.round(v * 10) / 10}%`).join(' + ');
+}
+function buildDynPanel(sec) {
+  const box = document.createElement('div');
+  box.className = 'dyn-panel';
+  box.innerHTML =
+    '<div class="bt-tabs dyn-pick"><button type="button" data-k="modified_dm" class="active">변형 듀얼 모멘텀</button><button type="button" data-k="baa_aggressive">BAA 공격형</button></div>' +
+    '<div class="dyn-body"><div class="signal-loading">불러오는 중…</div></div>';
+  sec.appendChild(box);
+  box.querySelectorAll('.dyn-pick button').forEach((b) => b.addEventListener('click', () => {
+    dyn.key = b.dataset.k;
+    box.querySelectorAll('.dyn-pick button').forEach((x) => x.classList.toggle('active', x === b));
+    dynDraw();
+  }));
+  dyn.box = box;
+}
+function dynOnShow() {
+  if (!dyn.started) {
+    dyn.started = true;
+    fetch('/api/dyn').then((r) => r.json()).then((j) => { dyn.data = j; dynDraw(); })
+      .catch(() => { dyn.box.querySelector('.dyn-body').textContent = '자료를 못 불러왔어요'; });
+  } else if (dyn.chart) {
+    try { dyn.chart.timeScale().fitContent(); } catch (_) {}
+  }
+}
+function dynDraw() {
+  if (!dyn.data) return;
+  const st = dyn.data.strategies[dyn.key];
+  const body = dyn.box.querySelector('.dyn-body');
+  const m = st.metrics, cp = st.currentPos, pv = st.preview;
+  const lastMonth = (st.livePositions[st.livePositions.length - 1] || {}).date || '';
+  const f = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  const [by, bm] = (cp.basis_date || '').split('-');
+  const holdMonthLabel = bm ? `${bm === '12' ? Number(by) + 1 : by}년 ${bm === '12' ? 1 : Number(bm) + 1}월` : '이번 달';
+  const changed = cp.changed ? `<span class="dyn-chg">지난달과 달라졌어요</span>` : `<span class="dyn-same">지난달과 같아요</span>`;
+  const pvSame = JSON.stringify(Object.entries(pv.weights).sort()) === JSON.stringify(Object.entries(cp.weights).sort());
+  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const cell = (v) => v == null ? '<td></td>' : `<td class="${v >= 0 ? 'up' : 'down'}">${v.toFixed(1)}</td>`;
+  const years = st.annualTable.slice().reverse();
+  const table = '<div class="dyn-tw"><table class="dyn-table"><thead><tr><th>연도</th><th>연간</th>' + MON.map((_, i) => `<th>${i + 1}월</th>`).join('') + '</tr></thead><tbody>' +
+    years.map((y) => `<tr><th>${y.year}${y.is_live ? '<sup>*</sup>' : ''}</th><td class="${y.annual >= 0 ? 'up' : 'down'}"><b>${y.annual.toFixed(1)}</b></td>${MON.map((mn) => cell(y.months[mn])).join('')}</tr>`).join('') + '</tbody></table></div>';
+  const recent = st.livePositions.slice().reverse().map((p) => `<tr><th>${p.date}</th><td>${dynWeightsText(p.weights)}</td></tr>`).join('');
+  body.innerHTML =
+    `<div class="dyn-hero"><div class="dyn-hl">${holdMonthLabel} 보유 <small>(${cp.basis_date} 월말 신호)</small></div>${dynWeights(cp.weights)}<div class="dyn-sub">${changed} · 이지 인베스팅 ${dyn.data.live ? '실시간 값' : '저장해 둔 값'}과 같은 기준이에요</div></div>` +
+    `<div class="dyn-prev"><div class="dyn-pl">다음 달 미리보기 <small>(${pv.asof} 종가 기준 · 확정 아님)</small></div><div class="dyn-pw">${dynWeightsText(pv.weights)} ${pvSame ? '<span class="dyn-same">지금과 같음</span>' : '<span class="dyn-chg">지금과 달라짐</span>'}</div><div class="dyn-pn">${pv.note}. 진짜 신호는 <b>월 마지막 거래일 종가</b>로 정해져요.</div></div>` +
+    `<div class="dyn-stats"><div class="bt-stat strat"><div class="bt-tag">연복리 수익률 (CAGR)</div><div class="dyn-big up">${f(m.cagr)}</div></div><div class="bt-stat hold"><div class="bt-tag">최대 낙폭 (MDD)</div><div class="dyn-big down">${m.mdd.toFixed(1)}%</div></div><div class="bt-stat"><div class="bt-tag">샤프</div><div class="dyn-big">${m.sharpe}</div></div></div>` +
+    `<div class="dyn-per">${m.start} ~ ${m.end} (${(m.months / 12).toFixed(1)}년) · 월간 리밸런싱 · 이지 인베스팅 백테스트 값</div>` +
+    `<div class="dyn-cardh">백테스트: 100으로 시작 (로그 눈금)</div><div class="dyn-chart" id="dynChart"></div><div class="dyn-leg"><i class="g"></i>${st.name} <i class="y"></i>SPY(S&amp;P 500) 그냥 보유</div>` +
+    `<div class="dyn-cardh">월별 수익률 (%) <small>옆으로 밀어서 보세요</small></div>${table}<div class="dyn-note">* 이번 해(실시간 계산 구간). 2026년 3월까지는 엑셀 백테스트, 4월부터는 이지 인베스팅이 실시간으로 계산한 값이에요.</div>` +
+    `<div class="dyn-cardh">최근 월별 보유 (실시간 계산 구간)</div><table class="dyn-table dyn-rec"><tbody>${recent}</tbody></table>` +
+    `<div class="dyn-rule">${DYN_RULES[dyn.key]}</div>` +
+    `<div class="dyn-note">출처: 이지 인베스팅(easyinvesting.app) 동적 자산배분. 자료 종류: ${st.dataSource || ''}. 수익률·낙폭은 그 사이트 계산값이고, 다음 달 미리보기만 직접 계산한 값이에요(10·11월 말 신호는 이 사이트와 똑같이 나왔어요). 과거 숫자라 앞날을 보장하지 않아요.</div>`;
+  // 차트
+  const el = body.querySelector('#dynChart');
+  if (dyn.chart) { try { dyn.chart.remove(); } catch (_) {} dyn.chart = null; }
+  const ch = LightweightCharts.createChart(el, {
+    width: el.clientWidth || 340, height: 240,
+    layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8ba396', fontSize: 11 },
+    grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.06)' } },
+    rightPriceScale: { mode: 1, borderVisible: false }, timeScale: { borderVisible: false }, handleScroll: false, handleScale: false,
+  });
+  const t = (d) => d + '-01';
+  const a = ch.addLineSeries({ color: '#2ec28b', lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+  const b = ch.addLineSeries({ color: '#f0b43c', lineWidth: 1, priceLineVisible: false, lastValueVisible: true });
+  a.setData(st.chart.dates.map((d, i) => ({ time: t(d), value: st.chart.portfolio[i] })));
+  b.setData(st.chart.dates.map((d, i) => ({ time: t(d), value: st.chart.spy[i] })));
+  ch.timeScale().fitContent();
+  dyn.chart = ch;
+}
 
 // ---- 차트 탭 (하위 탭) -------------------------------------------------------
 // 완성된 차트 페이지를 iframe 으로 끼워 넣는다. 새 차트(나스닥·코스피·금·은·환율·비트코인·이더리움…)는

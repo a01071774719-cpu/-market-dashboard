@@ -2708,6 +2708,44 @@ app.get('/api/bt240', async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// /api/dyn : 동적 자산배분(변형 듀얼 모멘텀 · BAA 공격형). 이지 인베스팅 백테스트(1970~)를 받아 오고, 못 받으면 저장해 둔 자료(data/dyn-base.json)를 쓴다.
+// 이번 달 보유 = 이지 인베스팅 currentPos(지난 월말 기준). 다음 달 미리보기(preview)는 저장 자료의 직접 계산값이며 월말에 갱신한다.
+let DYN_BASE = null;
+try { DYN_BASE = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'dyn-base.json'), 'utf8')); } catch (_) {}
+let dynCache = null; // { at, data }
+async function dynLive(key) {
+  const r = await fetch('https://easyinvesting.app/api/dynamic/backtest', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
+    body: JSON.stringify({ strategy: key }), signal: AbortSignal.timeout(12000),
+  });
+  if (!r.ok) throw new Error('http ' + r.status);
+  const d = await r.json();
+  if (!d || !d.metrics || !d.chart || !d.currentPos) throw new Error('shape');
+  return {
+    metrics: d.metrics, dataSource: d.dataSource && d.dataSource.label,
+    chart: { dates: d.chart.dates, portfolio: d.chart.portfolio, spy: d.chart.spy, crisis: d.chart.crisis_bands || [] },
+    annualTable: d.annualTable, livePositions: d.livePositions, currentPos: d.currentPos,
+  };
+}
+app.get('/api/dyn', async (_req, res) => {
+  if (!DYN_BASE) return res.status(500).json({ error: 'no data' });
+  if (!dynCache || Date.now() - dynCache.at > 3600e3) {
+    const out = JSON.parse(JSON.stringify(DYN_BASE));
+    out.live = false;
+    try {
+      let ok = 0;
+      for (const k of Object.keys(out.strategies)) {
+        try { Object.assign(out.strategies[k], await dynLive(k)); ok++; } catch (_) {}
+      }
+      out.live = ok === Object.keys(out.strategies).length;
+    } catch (_) {}
+    dynCache = { at: out.live ? Date.now() : Date.now() - 3000e3, data: out }; // 못 받았으면 10분 뒤 다시 시도
+  }
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(dynCache.data);
+});
+
+// ---------------------------------------------------------------------------
 // /api/crisis : 역대 큰 하락(닷컴버블·금융위기·코로나·2022 금리인상)에서 지수별로 얼마나 빠졌고(전고점→저점 종가), 저점에서 전고점을 되찾기까지 얼마나 걸렸는지.
 // 과거 확정 일봉(data/*-base.json)으로만 계산하므로 한 번 계산하면 서버가 꺼질 때까지 그대로 둔다.
 const CRISES = [

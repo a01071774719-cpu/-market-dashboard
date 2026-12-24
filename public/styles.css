@@ -1225,3 +1225,30 @@ h1::before {
 .bt-arrow{float:right;font-size:13px;font-weight:700;color:#2ec28b;padding-top:3px}
 .bt-open[hidden]{display:none}
 .bt-remark{margin:10px 14px 0;padding:10px 12px;border-radius:10px;background:rgba(46,194,139,.08);border:1px solid rgba(46,194,139,.3);font-size:12.5px;line-height:1.6}
+
+/* 동적 자산배분 탭 */
+.dyn-panel{padding:0 0 18px}
+.dyn-pick{padding:12px 0 6px;flex-wrap:wrap}
+.dyn-hero{margin:8px 0;padding:14px;border:1px solid rgba(46,194,139,.45);border-radius:14px;background:linear-gradient(135deg,rgba(46,194,139,.22),rgba(46,194,139,.05))}
+.dyn-hl{font-size:16px;font-weight:800;margin-bottom:8px}.dyn-hl small,.dyn-pl small{font-size:12px;font-weight:400;color:var(--text-dim,#8b95a5)}
+.dyn-w{display:grid;grid-template-columns:1fr 52px;gap:2px 8px;align-items:center;margin:7px 0}
+.dyn-wn{font-size:14px}.dyn-w b{text-align:right;font-size:18px}
+.dyn-wt{grid-column:1 / -1;order:3;height:7px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden}.dyn-wt i{display:block;height:100%;background:#2ec28b}
+.dyn-sub{margin-top:8px;font-size:12.5px;color:var(--text-dim,#8b95a5)}
+.dyn-same{color:#8b95a5;font-weight:700}.dyn-chg{color:#f0b43c;font-weight:700}
+.dyn-prev{margin:8px 0;padding:12px 14px;border:1px dashed var(--border,#2a3038);border-radius:14px}
+.dyn-pl{font-size:14px;font-weight:700}.dyn-pw{font-size:16px;font-weight:800;margin:6px 0}.dyn-pn{font-size:12.5px;line-height:1.55;color:var(--text-dim,#8b95a5)}
+.dyn-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
+.dyn-big{font-size:21px;font-weight:800;margin-top:4px}
+.dyn-per{font-size:12px;color:var(--text-dim,#8b95a5);margin-bottom:6px}
+.dyn-cardh{margin:16px 2px 6px;font-size:14px;font-weight:700}
+.dyn-chart{width:100%;height:240px}
+.dyn-leg{font-size:12px;color:var(--text-dim,#8b95a5);margin-top:4px}.dyn-leg i{display:inline-block;width:14px;height:3px;margin:0 5px 3px 8px;vertical-align:middle}.dyn-leg i.g{background:#2ec28b;margin-left:0}.dyn-leg i.y{background:#f0b43c}
+.dyn-tw{max-height:360px;overflow:auto;border:1px solid var(--border,#2a3038);border-radius:10px}
+.dyn-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.dyn-table th,.dyn-table td{padding:5px 3px;text-align:right;border-bottom:1px solid var(--border,#2a3038);white-space:nowrap}
+.dyn-table thead th{position:sticky;top:0;background:var(--panel,#10161d);color:var(--text-dim,#8b95a5)}
+.dyn-table tbody th{text-align:left;padding-left:6px;position:sticky;left:0;background:var(--panel,#10161d)}
+.dyn-rec th,.dyn-rec td{text-align:left;font-size:13px;white-space:normal}.dyn-rec th{width:72px}
+.dyn-rule,.dyn-note{margin-top:12px;font-size:12.5px;line-height:1.65;color:var(--text-dim,#8b95a5)}.dyn-rule b{color:var(--text,#e6edf3)}
+.dyn-cardh small{font-weight:400;font-size:12px;color:var(--text-dim,#8b95a5)}

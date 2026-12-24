@@ -522,6 +522,7 @@ function buildBt240Card(sec) {
     '<div class="bt-tabs"><button type="button" data-p="all" class="active">1972년부터</button><button type="button" data-p="since2000">2000년 이후</button></div>' +
     '<div class="bt-tabs bt-basis"><button type="button" data-b="price" class="active">가격만 (배당 빼고)</button><button type="button" data-b="div">배당 포함</button></div>' +
     '<div class="bt-why">※ 1972년부터 같은 기간으로 맞췄어요 (나스닥이 1972년에 생겼기 때문). 코스피는 자료가 1980년 말부터 있어서 그때부터예요.</div>' +
+    '<div class="bt-remark"><b>💡 왜 기간마다 수익이 다를까?</b><br>· <b>1972년부터</b>: 1973~74년·2000년·2008년 폭락이 들어 있지만, 1980~90년대 큰 상승(특히 1995~2000년 급등)이 같이 들어 있어서 수익이 높아요.<br>· <b>2000년 이후</b>: 시작이 닷컴버블 꼭대기라서 2000~2012년 13년이 거의 제자리였어요(존버 연수익 S&amp;P −0.2%, 나스닥 −2.4%). 그래서 평균이 크게 떨어져요.<br>· 2013년 이후 대세 상승장은 두 기간 모두에 들어 있어서 둘의 차이를 만들지는 않아요.</div>' +
     '<div class="bt-body"><div class="signal-loading">불러오는 중…</div></div>' +
     '<div class="bt-rule"></div></div>';
   sec.appendChild(box);

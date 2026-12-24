@@ -26,10 +26,10 @@ h2{font-size:13px;color:var(--mut);margin:14px 0 4px;letter-spacing:.02em}
 </style>
 </head>
 <body>
-<div id="bar"><button id="re">지금 값으로 새로고침</button><span id="stamp"></span></div>
+<div id="bar"><button id="re">새로고침</button><button id="dr" hidden>7:10 초안 보기</button><span id="stamp"></span></div>
 <div id="sum">불러오는 중…</div>
 <div id="list"></div>
-<div id="foot">시세는 야후 파이낸스 일봉(전날 종가 대비 등락률)이에요. 한국시간 7시 10분 이후 처음 만든 화면을 그날 "7:10 초안"으로 두고, 버튼을 누르면 지금 값으로 다시 계산해요. 선물·환율·금·비트코인은 24시간 움직이는 값이라 "지금" 기준이에요. 투자 추천이 아니에요.</div>
+<div id="foot">시세는 야후 파이낸스 일봉(전날 종가 대비 등락률)이에요. 1분마다 저절로 새로 받아요. 야후가 안 되면 이지 인베스팅(하루쯤 늦을 수 있음)을, 그것도 안 되면 마지막 값을 보여 주고 줄 옆에 표시해요. 한국시간 7시 10분 이후 처음 만든 화면은 "7:10 초안"으로 따로 볼 수 있어요. 선물·환율·금·비트코인은 24시간 움직이는 값이라 "지금" 기준이에요. 투자 추천이 아니에요.</div>
 <script>
 const GROUPS=[['us','미국 증시'],['bigtech','미국 빅테크'],['fut','미국 선물 (지금)'],['kr','한국 증시'],['ind','지표 (금리·환율·원자재·코인)']];
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -39,23 +39,30 @@ function row(q){
   if(q.error)return `<div class="row"><span class="nm">${esc(q.name)}</span><span class="err">못 불러왔어요</span></div>`;
   const cls=q.pct>0?'up':q.pct<0?'dn':'';
   const chg=q.bp!=null?(q.bp>0?'+':q.bp<0?'−':'')+Math.abs(q.bp).toFixed(1)+'bp':(q.pct>0?'+':q.pct<0?'−':'')+Math.abs(q.pct).toFixed(2)+'%';
-  const tag=q.h24?'':` <small>${md(q.date)}${q.live?' 장중':''}</small>`;
+  const src=q.src==='backup'?' · 예비 통로':q.src==='stale'?' · 이전 값':'';
+  const tag=(q.h24&&!src)?'':` <small>${q.h24?'':md(q.date)}${q.live?' 장중':''}${src}</small>`;
   return `<div class="row"><span class="nm">${esc(q.name)}${tag}</span><span class="r"><span class="px">${q.unit==='$'?'$':''}${num(q.price,q.dig)}${q.unit&&q.unit!=='$'?q.unit:''}</span><span class="pc ${cls}">${chg}</span></span></div>`;
 }
 function hm(ms){const d=new Date(ms+9*3600e3);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}
-async function load(fresh){
+let showDraft=false;
+async function load(){
   const b=document.getElementById('re');b.disabled=true;
   try{
-    const r=await fetch('/api/morning'+(fresh?'?fresh=1':''));const j=await r.json();
+    const r=await fetch('/api/morning'+(showDraft?'?draft=1':''));const j=await r.json();
     if(!r.ok||j.error)throw new Error(j.error||'HTTP '+r.status);
+    if(j.mode==='nodraft'){showDraft=false;return load();}
+    document.getElementById('dr').hidden=!j.draftAt;
+    document.getElementById('dr').textContent=showDraft?'지금 값으로 돌아가기':'7:10 초안 보기';
     document.getElementById('sum').innerHTML=(j.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'정리할 자료가 없어요';
     document.getElementById('list').innerHTML=GROUPS.map(([g,t])=>{const rows=j.items.filter(x=>x.group===g);return rows.length?`<h2>${t}</h2>`+rows.map(row).join(''):'';}).join('');
-    document.getElementById('stamp').textContent=(j.mode==='draft'?'7:10 초안 · ':'지금 값 · ')+hm(j.builtAt)+' 기준'+(j.mode==='live'&&j.draftAt?' (오늘 초안은 '+hm(j.draftAt)+')':'');
+    document.getElementById('stamp').textContent=(j.mode==='draft'?'7:10 초안 · ':'지금 값 (1분마다 자동 갱신) · ')+hm(j.builtAt)+' 기준'+(j.mode==='draft'?' (한국시간 7시 10분 이후 처음 만든 화면)':'');
   }catch(e){document.getElementById('sum').textContent='시황을 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.';}
   b.disabled=false;
 }
-document.getElementById('re').onclick=()=>load(true);
-load(false);
+document.getElementById('re').onclick=()=>load();
+document.getElementById('dr').onclick=()=>{showDraft=!showDraft;load();};
+load();
+setInterval(()=>{if(!showDraft&&!document.hidden)load();},60000);
 </script>
 </body>
 </html>

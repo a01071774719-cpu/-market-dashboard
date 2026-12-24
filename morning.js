@@ -39,17 +39,19 @@ function dateIn(tz, epochSec) {
 function quoteFrom(it, chart, nowSec) {
   const tz = chart.exchangeTz;
   const byDate = new Map();
-  for (const b of chart.series || []) if (Number.isFinite(b.close)) byDate.set(dateIn(tz, b.time), b.close);
+  if (chart.days) for (const [d, c] of chart.days) byDate.set(d, c); // 예비 통로는 날짜별 종가를 바로 준다
+  else for (const b of chart.series || []) if (Number.isFinite(b.close)) byDate.set(dateIn(tz, b.time), b.close);
   const days = [...byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   if (days.length < 2) return { ...meta(it), error: '자료 부족' };
   const [d1, c1] = days[days.length - 1];
   const [, c0] = days[days.length - 2];
   const live = !it.h24 && chart.tradingStart && chart.tradingEnd && nowSec >= chart.tradingStart && nowSec < chart.tradingEnd;
   const chg = c1 - c0;
-  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live };
+  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo' };
 }
 function meta(it) { return { key: it.key, name: it.name, group: it.group, dig: it.dig, unit: it.unit || '', h24: !!it.h24 }; }
 
+const tg = (x) => (x.src === 'backup' || x.src === 'stale' ? `[${x.src === 'stale' ? '이전 값' : '예비'} ${md(x.date)} 기준]` : '');
 const sg = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
 const num = (v, d) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -61,15 +63,15 @@ function headline(q, signals) {
   if (us.length) {
     const d = by[us[0]].date;
     const live = us.some((k) => by[k].live);
-    let t = `미국 (${md(d)}${live ? ' 장중' : ' 마감'}): ` + us.map((k) => `${by[k].name} ${sg(by[k].pct)}`).join(', ');
-    if (by.sox) t += `. 반도체지수 ${sg(by.sox.pct)}`;
-    if (by.nvda) t += `, 엔비디아 ${sg(by.nvda.pct)}`;
+    let t = `미국 (${md(d)}${live ? ' 장중' : ' 마감'}): ` + us.map((k) => `${by[k].name} ${sg(by[k].pct)}${tg(by[k])}`).join(', ');
+    if (by.sox) t += `. 반도체지수 ${sg(by.sox.pct)}${tg(by.sox)}`;
+    if (by.nvda) t += `, 엔비디아 ${sg(by.nvda.pct)}${tg(by.nvda)}`;
     lines.push(t + '.');
   }
   const kr = ['kospi', 'kosdaq'].filter((k) => by[k]);
   if (kr.length) {
-    let t = `한국 (${md(by[kr[0]].date)}${by[kr[0]].live ? ' 장중' : ' 마감'}): ` + kr.map((k) => `${by[k].name} ${sg(by[k].pct)} (${num(by[k].price, 2)})`).join(', ');
-    if (by.sec && by.hynix) t += `. 삼성전자 ${sg(by.sec.pct)}, SK하이닉스 ${sg(by.hynix.pct)}`;
+    let t = `한국 (${md(by[kr[0]].date)}${by[kr[0]].live ? ' 장중' : ' 마감'}): ` + kr.map((k) => `${by[k].name} ${sg(by[k].pct)} (${num(by[k].price, 2)})${tg(by[k])}`).join(', ');
+    if (by.sec && by.hynix) t += `. 삼성전자 ${sg(by.sec.pct)}${tg(by.sec)}, SK하이닉스 ${sg(by.hynix.pct)}${tg(by.hynix)}`;
     lines.push(t + '.');
   }
   const ind = [];
@@ -82,7 +84,7 @@ function headline(q, signals) {
   if (ind.length) lines.push('지표: ' + ind.join(' · ') + '.');
   if (by.es && by.nq) lines.push(`미국 선물(지금): S&P 500 ${sg(by.es.pct)}, 나스닥 100 ${sg(by.nq.pct)}.`);
   // 가장 크게 움직인 것(환율·금리 제외한 가격 자산)
-  const movers = q.filter((x) => !x.error && !['us10y', 'vix', 'es', 'nq', 'usdkrw', 'dxy'].includes(x.key)).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+  const movers = q.filter((x) => !x.error && x.src !== 'backup' && x.src !== 'stale' && !['us10y', 'vix', 'es', 'nq', 'usdkrw', 'dxy'].includes(x.key)).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
   if (movers[0] && Math.abs(movers[0].pct) >= 2) lines.push(`가장 크게 움직인 것: ${movers[0].name} ${sg(movers[0].pct)}.`);
   if (signals && signals.length) {
     const st = { normal: '상승장', caution: '하락장(노랑)', bear: '하락장(빨강)' };
@@ -91,15 +93,30 @@ function headline(q, signals) {
   return lines;
 }
 
-async function buildMorning(fetchChart, getSignals) {
+const LAST_GOOD = new Map(); // 심볼 → 마지막으로 받은 값(둘 다 실패하면 이걸 "이전 값"으로 보여 준다)
+async function buildMorning(fetchChart, getSignals, fetchBackup) {
   const nowSec = Math.floor(Date.now() / 1000);
   const out = [];
   let i = 0;
   const worker = async () => {
     while (i < ITEMS.length) {
       const it = ITEMS[i++];
-      try { out[ITEMS.indexOf(it)] = quoteFrom(it, await fetchChart(it.sym), nowSec); }
-      catch (e) { out[ITEMS.indexOf(it)] = { ...meta(it), error: String((e && e.message) || e) }; }
+      const k = ITEMS.indexOf(it);
+      let q = null, err = '';
+      for (const [f, tag] of [[fetchChart, 'yahoo'], [fetchBackup, 'backup']]) {
+        if (!f) continue;
+        try {
+          const c = await f(it.sym);
+          if (tag === 'backup') c.src = 'backup';
+          const x = quoteFrom(it, c, nowSec);
+          if (!x.error) { q = x; break; }
+          err = x.error;
+        } catch (e) { err = String((e && e.message) || e); }
+      }
+      if (q) LAST_GOOD.set(it.sym, q);
+      else if (LAST_GOOD.has(it.sym)) q = { ...LAST_GOOD.get(it.sym), src: 'stale' };
+      else q = { ...meta(it), error: err || '못 받음' };
+      out[k] = q;
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);

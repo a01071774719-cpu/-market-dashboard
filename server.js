@@ -2783,10 +2783,19 @@ app.get('/api/signal', async (_req, res) => {
 // 한국시간 매일 07:10 이후 처음 만들어진 것을 "7:10 초안"으로 그날 하루 보관하고, ?fresh=1 이면 지금 값으로 새로 만든다.
 const { buildMorning } = require('./morning');
 const morningFetch = async (sym) => parseChart(await fetchYahooChart(sym, '10d', '1d'));
+// 예비 통로: 이지 인베스팅(야후 심볼 그대로 받음). 하루쯤 늦은 값이 있을 수 있다.
+async function morningBackup(sym) {
+  const r = await fetch('https://easyinvesting.app/api/stock/chart?ticker=' + encodeURIComponent(sym), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error('예비 통로 HTTP ' + r.status);
+  const j = await r.json();
+  const c = (j && j.candles) || [];
+  if (c.length < 2) throw new Error('예비 통로 자료 없음');
+  return { days: c.slice(-10).filter((x) => x.close > 0).map((x) => [x.date, x.close]) };
+}
 let morningLive = null, morningDraft = null, morningBusy = null;
 async function morningBuild() {
   if (morningBusy) return morningBusy;
-  morningBusy = buildMorning(morningFetch, signalItems).finally(() => { morningBusy = null; });
+  morningBusy = buildMorning(morningFetch, signalItems, morningBackup).finally(() => { morningBusy = null; });
   return morningBusy;
 }
 function morningTick() {
@@ -2800,16 +2809,15 @@ setTimeout(morningTick, 15 * 1000);
 app.get('/api/morning', async (req, res) => {
   try {
     const kn = krNow();
-    const fresh = req.query.fresh === '1';
     let draft = morningDraft && morningDraft.kstDate === kn.date ? morningDraft : null;
     res.set('Cache-Control', 'no-store');
-    if (!fresh && draft) return res.json({ mode: 'draft', ...draft.data, draftAt: draft.at });
-    const age = morningLive ? Date.now() - morningLive.builtAt : Infinity;
-    if (age > (fresh ? 15 : 60) * 1000) morningLive = await morningBuild();
-    if (!draft && kn.min >= 7 * 60 + 10 && morningLive.items.some((x) => !x.error)) { // 07:10 이후 처음 만든 것을 그날 초안으로 보관
-      draft = morningDraft = { kstDate: kn.date, at: morningLive.builtAt, data: morningLive };
-      if (!fresh) return res.json({ mode: 'draft', ...morningLive, draftAt: draft.at });
+    if (req.query.draft === '1') { // 오늘 07:10 이후 처음 만든 화면(초안)
+      if (draft) return res.json({ mode: 'draft', ...draft.data, draftAt: draft.at });
+      return res.json({ mode: 'nodraft' });
     }
+    const age = morningLive ? Date.now() - morningLive.builtAt : Infinity;
+    if (age > 45 * 1000) morningLive = await morningBuild(); // 기본은 지금 값(45초 안에 또 부르면 같은 값)
+    if (!draft && kn.min >= 7 * 60 + 10 && morningLive.items.some((x) => !x.error)) draft = morningDraft = { kstDate: kn.date, at: morningLive.builtAt, data: morningLive };
     res.json({ mode: 'live', ...morningLive, draftAt: draft ? draft.at : null });
   } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }
 });

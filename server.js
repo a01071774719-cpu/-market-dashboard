@@ -2644,7 +2644,7 @@ app.get('/api/signal', async (_req, res) => {
 // 현금일 때는 연 3% 이자(거래일 252일로 나눠 매일 붙임). 비교 대상은 같은 기간 그냥 보유(수수료 없음).
 let SP_DIV_YIELD = null;
 try { SP_DIV_YIELD = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'sp500-div-yield.json'), 'utf8')); } catch (_) {}
-let KOSPI_DIV_YIELD = null; // KRX 월별 코스피 배당수익률(월 → 소수). 1996년 이전 자료는 없어 배당 0으로 둠
+let KOSPI_DIV_YIELD = null; // KRX 월별 코스피 배당수익률(월 → 소수). 1996년 이전 자료는 없어 연 1%로 둔 어림(1980-12~1995-12)
 try { KOSPI_DIV_YIELD = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'kospi-div-yield.json'), 'utf8')); } catch (_) {}
 function bt240(rows, fromDate, yld, col = 9) {
   // 시작일은 240일선이 생기는 날로 고정(120일선·240일선 비교가 같은 기간이 되게)

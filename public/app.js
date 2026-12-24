@@ -512,6 +512,46 @@ function buildSignalStrip(sec) {
   }).catch(() => { head.textContent = '신호등을 못 불러왔어요'; });
 }
 
+// 240일선 백테스트 카드: 서버 /api/bt240 숫자를 그대로 보여 준다(규칙 한 가지로 고정, 계산은 서버에서만).
+function buildBt240Card(sec) {
+  const box = document.createElement('div');
+  box.className = 'bt-card';
+  box.innerHTML =
+    '<div class="bt-title">240일선 백테스트 <span class="bt-sub">위에 서면 사고, 아래면 판다</span></div>' +
+    '<div class="bt-tabs"><button type="button" data-p="all" class="active">전체 기간</button><button type="button" data-p="since2000">2000년 이후</button></div>' +
+    '<div class="bt-body"><div class="signal-loading">불러오는 중…</div></div>' +
+    '<div class="bt-rule"></div>';
+  sec.appendChild(box);
+  const body = box.querySelector('.bt-body');
+  let data = null, per = 'all';
+  const f = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  const cls = (v) => (v >= 0 ? 'up' : 'down');
+  const draw = () => {
+    if (!data) return;
+    body.innerHTML = data.items.map((it) => {
+      const d = it[per];
+      if (it.error || !d) return `<div class="bt-item"><b>${it.name}</b> 계산 불가</div>`;
+      const now = d.now === 'hold' ? '지금: 보유 중' : '지금: 현금';
+      const better = d.strat.cagr >= d.hold.cagr;
+      return `<div class="bt-item"><div class="bt-head"><b>${it.name}</b><span>${d.from.slice(0, 4)}~${d.to.slice(0, 4)} (${d.years}년) · ${now}</span></div>` +
+        `<table class="bt-tbl"><tr><th></th><th>연 수익</th><th>최대 낙폭</th><th>총 배수</th></tr>` +
+        `<tr class="bt-strat"><td>240일선 전략</td><td><b class="${cls(d.strat.cagr)}">${f(d.strat.cagr)}</b></td><td><b class="down">${d.strat.mdd.toFixed(1)}%</b></td><td>${d.strat.mult}배</td></tr>` +
+        `<tr><td>그냥 보유</td><td class="${cls(d.hold.cagr)}">${f(d.hold.cagr)}</td><td class="down">${d.hold.mdd.toFixed(1)}%</td><td>${d.hold.mult}배</td></tr></table>` +
+        `<div class="bt-note">사고판 횟수 ${d.trades}번 · 시장에 있던 날 ${d.inMarketPct}% · 수익은 ${better ? '전략이 더 높음' : '그냥 보유가 더 높음'}</div></div>`;
+    }).join('');
+  };
+  box.querySelectorAll('.bt-tabs button').forEach((b) => b.addEventListener('click', () => {
+    per = b.dataset.p;
+    box.querySelectorAll('.bt-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+    draw();
+  }));
+  fetch('/api/bt240').then((r) => r.json()).then((j) => {
+    data = j;
+    box.querySelector('.bt-rule').textContent = '규칙: ' + j.rule + '. 비교 대상은 같은 기간 그냥 보유(수수료 없음). 과거 숫자라 앞날을 보장하지 않아요.';
+    draw();
+  }).catch(() => { body.textContent = '백테스트를 못 불러왔어요'; });
+}
+
 // 역대 큰 하락 표: 닷컴버블·금융위기·코로나·2022 금리인상 때 지수별로 얼마나 빠졌고(전고점→저점 종가) 저점에서 전고점을 되찾기까지 몇 개월 걸렸는지. /api/crisis
 function buildCrisisCard(sec) {
   const box = document.createElement('div');
@@ -583,7 +623,7 @@ function buildSections() {
     }
     sec.appendChild(head);
     root.appendChild(sec);
-    if (section.id === 'indices') { buildSignalStrip(sec); buildCrisisCard(sec); } // 시장 신호등(240일선) + 역대 큰 하락 표
+    if (section.id === 'indices') { buildSignalStrip(sec); buildBt240Card(sec); buildCrisisCard(sec); } // 시장 신호등(240일선) + 역대 큰 하락 표
 
     if (section.custom === 'feargreed') {
       buildFearGreedPanel(sec);

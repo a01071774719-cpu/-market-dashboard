@@ -2635,6 +2635,46 @@ app.get('/api/signal', async (_req, res) => {
   res.json({ items });
 });
 
+// /api/bt240 : 240일선 백테스트(규칙은 한 가지로 고정). 지수별로 계산해 지수 탭에 그대로 보여 준다.
+// 규칙: 종가가 240일선 이상이면 보유, 아래면 현금. 신호가 난 날 종가로 사고판다. 한 번 바꿀 때마다 편도 수수료 0.05% + 슬리피지 0.05%,
+// 현금일 때는 연 3% 이자(거래일 252일로 나눠 매일 붙임). 비교 대상은 같은 기간 그냥 보유(수수료 없음).
+function bt240(rows, fromDate) {
+  const r = rows.filter((x) => Number.isFinite(x[4]) && x[9] != null && (!fromDate || x[0] >= fromDate));
+  if (r.length < 300) return null;
+  const COST = 0.001, CASH_D = Math.pow(1.03, 1 / 252) - 1;
+  let eq = 1, bh = 1, peak = 1, bpeak = 1, mdd = 0, bmdd = 0, trades = 0, hold = false, heldDays = 0, lastSwitch = null;
+  for (let i = 0; i < r.length; i++) {
+    if (i > 0) {
+      eq *= hold ? r[i][4] / r[i - 1][4] : 1 + CASH_D;
+      bh *= r[i][4] / r[i - 1][4];
+      if (hold) heldDays++;
+    }
+    const want = r[i][4] >= r[i][9];
+    if (want !== hold) { eq *= 1 - COST; trades++; hold = want; lastSwitch = r[i][0]; }
+    if (eq > peak) peak = eq; if (eq / peak - 1 < mdd) mdd = eq / peak - 1;
+    if (bh > bpeak) bpeak = bh; if (bh / bpeak - 1 < bmdd) bmdd = bh / bpeak - 1;
+  }
+  const yrs = (new Date(r[r.length - 1][0]) - new Date(r[0][0])) / (365.25 * 864e5);
+  const pct = (v) => Math.round(v * 1000) / 10;
+  return {
+    from: r[0][0], to: r[r.length - 1][0], years: Math.round(yrs * 10) / 10,
+    strat: { cagr: pct(Math.pow(eq, 1 / yrs) - 1), mdd: pct(mdd), mult: Math.round(eq * 10) / 10 },
+    hold: { cagr: pct(Math.pow(bh, 1 / yrs) - 1), mdd: pct(bmdd), mult: Math.round(bh * 10) / 10 },
+    trades, inMarketPct: Math.round((heldDays / (r.length - 1)) * 100),
+    now: hold ? 'hold' : 'cash', lastSwitch,
+  };
+}
+app.get('/api/bt240', async (_req, res) => {
+  const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
+    try {
+      const rows = JSON.parse((await SIGNAL_SRC[key]()).json);
+      return { key, name, all: bt240(rows), since2000: bt240(rows, '2000-01-01') };
+    } catch (e) { return { key, name, error: String((e && e.message) || e) }; }
+  }));
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ rule: '종가가 240일선 위면 보유, 아래면 현금 · 신호일 종가 체결 · 매매마다 0.1%(수수료 0.05+슬리피지 0.05) · 현금 이자 연 3%', items });
+});
+
 // ---------------------------------------------------------------------------
 // /api/crisis : 역대 큰 하락(닷컴버블·금융위기·코로나·2022 금리인상)에서 지수별로 얼마나 빠졌고(전고점→저점 종가), 저점에서 전고점을 되찾기까지 얼마나 걸렸는지.
 // 과거 확정 일봉(data/*-base.json)으로만 계산하므로 한 번 계산하면 서버가 꺼질 때까지 그대로 둔다.

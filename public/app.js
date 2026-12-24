@@ -175,6 +175,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'stocks',
+    title: '개별주',
+    tabLabel: '개별주',
+    custom: 'stocks', // 개별 종목 차트·이평선 매매법 모음(공사중). 지금은 SK하이닉스만
+    items: [],
+  },
+  {
     id: 'premium',
     title: '프리미엄',
     tabLabel: '프리미엄',
@@ -402,6 +409,7 @@ function showTab(tabId) {
   if (tabId === 'rbal') RB_KR.onShow();
   if (tabId === 'rbalus') RB_US.onShow();
   if (tabId === 'charts') chartsOnShow();
+  if (tabId === 'stocks') stocksOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
     for (const item of shown.items) {
@@ -740,6 +748,10 @@ function buildSections() {
     }
     if (section.custom === 'charts') {
       buildChartsPanel(sec);
+      continue;
+    }
+    if (section.custom === 'stocks') {
+      buildStocksPanel(sec);
       continue;
     }
     if (section.custom === 'credit') {
@@ -3500,6 +3512,34 @@ function chartsOnShow() {
 // 폰에서는 위쪽 탭 줄이 화면을 많이 차지해 차트가 아래로 밀리므로, 하위 탭 줄이 맨 위에 오게 올려 준다.
 function chartsScroll() {
   if (window.innerWidth <= 700 && chartsUi.bar) setTimeout(() => chartsUi.bar.scrollIntoView({ block: 'start' }), 60);
+}
+
+// ---- 개별주 (공사중) -----------------------------------------------------------
+const stocksUi = { frame: null };
+function buildStocksPanel(sec) {
+  const wrap = document.createElement('div');
+  wrap.className = 'stocks-panel';
+  wrap.innerHTML = `
+    <div class="stocks-wip">🚧 공사중 · 개별 종목 차트와 이평선 매매법을 하나씩 채워 가는 중이에요</div>
+    <div class="charts-subbar"><button class="active" data-sub="hynix">SK하이닉스</button></div>
+    <iframe class="charts-frame stocks-frame" title="SK하이닉스 차트" allow="fullscreen"></iframe>
+    <div class="stocks-card">
+      <h3>SK하이닉스 · 100일선 매매</h3>
+      <p class="stocks-rule">종가가 100일선 위면 보유, 아래면 현금 · 수수료·슬리피지 0.1% · 현금 이자 연 3%</p>
+      <table class="stocks-tbl">
+        <thead><tr><th>기간</th><th>연복리</th><th>MDD</th></tr></thead>
+        <tbody>
+          <tr><td>최근 20년</td><td><b>21.5%</b></td><td><b>−52%</b></td></tr>
+          <tr><td>최근 10년</td><td><b>31.5%</b></td><td><b>−52%</b></td></tr>
+          <tr><td>최근 5년</td><td><b>49.3%</b></td><td><b>−52%</b></td></tr>
+        </tbody>
+      </table>
+    </div>`;
+  sec.appendChild(wrap);
+  stocksUi.frame = wrap.querySelector('iframe');
+}
+function stocksOnShow() {
+  if (stocksUi.frame && !stocksUi.frame.getAttribute('src')) stocksUi.frame.setAttribute('src', '/hynix/index.html');
 }
 
 // ---- 시작 ------------------------------------------------------------------

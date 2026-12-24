@@ -2707,6 +2707,51 @@ app.get('/api/bt240', async (_req, res) => {
   res.json({ rule: '종가가 이동평균선(코스피 120일선, S&P 500·나스닥 240일선) 위면 보유, 아래면 현금 · 신호일 종가 체결 · 매매마다 0.1%(수수료 0.05+슬리피지 0.05) · 현금 이자 연 3%', items });
 });
 
+
+// ---------------------------------------------------------------------------
+// /hynix/data.json : SK하이닉스(000660) 일봉 + 5·20·60·120·240일선. 이지 인베스팅 일봉(2003-04-14~)을 받아 오고, 못 받으면 저장 자료(data/hynix-base.json)를 쓴다.
+// 2003-04-14 이전은 주가 조정이 안 된 값이라 뺀다. 오늘(한국 날짜) 봉은 장중일 수 있어 뺀다(확정 봉만).
+let HYNIX_BASE = null;
+try { HYNIX_BASE = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'hynix-base.json'), 'utf8')); } catch (_) {}
+let hynixCache = null, hynixPending = null;
+function hynixBuild(candles) {
+  const todayKR = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+  const rows = candles.filter((c) => c.date >= '2003-04-14' && c.date < todayKR && c.close > 0 && c.open > 0 && c.high > 0 && c.low > 0)
+    .map((c) => [c.date, c.open, c.high, c.low, c.close]);
+  for (const [k, n] of [5, 20, 60, 120, 240].entries()) {
+    let s = 0;
+    for (let i = 0; i < rows.length; i++) {
+      s += rows[i][4]; if (i >= n) s -= rows[i - n][4];
+      rows[i][5 + k] = i >= n - 1 ? Math.round(s / n * 100) / 100 : null;
+    }
+  }
+  return rows;
+}
+async function hynixGet() {
+  if (hynixCache && Date.now() - hynixCache.at < 30 * 60 * 1000) return hynixCache;
+  if (!hynixPending) hynixPending = (async () => {
+    try {
+      const rows = hynixBuild(await dynCandles('000660.KS'));
+      if (rows.length < 4000) throw new Error('too short');
+      hynixCache = { at: Date.now(), rows, source: 'easyinvesting' };
+    } catch (e) {
+      console.error('[hynix] 이지 인베스팅 실패, 저장 자료 사용:', String((e && e.message) || e));
+      if (!HYNIX_BASE) throw e;
+      hynixCache = { at: Date.now() - 25 * 60 * 1000, rows: HYNIX_BASE, source: 'saved' }; // 5분 뒤 다시 시도
+    }
+    return hynixCache;
+  })().finally(() => { hynixPending = null; });
+  return hynixPending;
+}
+app.get('/hynix/data.json', async (_req, res) => {
+  try {
+    const c = await hynixGet();
+    res.set('Cache-Control', 'public, max-age=300');
+    res.set('X-HYNIX-Source', c.source);
+    res.json(c.rows);
+  } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
+});
+
 // ---------------------------------------------------------------------------
 // /api/dyn : 동적 자산배분(변형 듀얼 모멘텀 · BAA 공격형). 이지 인베스팅 백테스트(1970~)를 받아 오고, 못 받으면 저장해 둔 자료(data/dyn-base.json)를 쓴다.
 // 이번 달 보유 = 이지 인베스팅 currentPos(지난 월말 기준). 다음 달 미리보기(preview)는 저장 자료의 직접 계산값이며 월말에 갱신한다.

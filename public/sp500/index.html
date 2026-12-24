@@ -28,6 +28,7 @@ body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #i
 <div id="app">
  <div id="top"><h1>S&amp;P 500 일봉 · 전체 기간</h1><div id="info">불러오는 중…</div><div id="live"></div><div id="health"></div></div>
  <div id="bar">
+  <button id="tf-d" class="on">일봉</button><button id="tf-w">주봉</button><button id="tf-m">월봉</button>
   <button data-go="1929-01-01">1929</button><button data-go="1962-01-01">1962</button><button data-go="1968-01-01">1968</button><button data-go="1973-01-01">1973</button><button data-go="1987-01-01">1987</button><button data-go="2000-01-01">2000</button><button data-go="2008-01-01">2008</button><button data-go="2020-01-01">2020</button><button id="all">전체</button><button id="recent">최근</button>
   <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="meas">등락률</button><button id="log">로그</button><button id="fs">전체화면</button>
  </div>
@@ -71,7 +72,7 @@ function draw(){
  for(const v of ticks){const yy=Math.round(y(v))+.5;ctx.strokeStyle=gr;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(plotW(),yy);ctx.stroke();ctx.fillStyle=fg;ctx.fillText(v>=100?Math.round(v):v,plotW()+4,yy)}
  // 시간 눈금
  ctx.textAlign='center';ctx.textBaseline='top';let lastX=-99;
- const perYear=bw*252,yst=[1,2,5,10,20].find(s=>perYear*s>=44)||20,monthly=perYear>=330;
+ const perYear=bw*({d:PY0,w:52,m:12}[TF]),yst=[1,2,5,10,20].find(s=>perYear*s>=44)||20,monthly=perYear>=330;
  for(let i=i0;i<=i1;i++){
   const d=D[i][0],pd=i>0?D[i-1][0]:'';
   const newM=d.slice(0,7)!==pd.slice(0,7),newY=d.slice(0,4)!==pd.slice(0,4);
@@ -117,7 +118,7 @@ function draw(){
 function info(){
  const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],chg=(d[4]/p-1)*100,col=chg>=0?RED:BLUE;
  let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · (1962년 이전: 종가만)')+'<br>';
- s+=`5일 ${fmt(d[5])} · <span style="color:${RED}">20일 ${fmt(d[6])}</span> · <span style="color:#1a9a30">60일 ${fmt(d[7])}</span> · <span style="color:${BLUE}">120일 ${fmt(d[8])}</span> · <span style="color:#ff69b4">240일 ${fmt(d[9])}</span>`;
+ {const u=UNIT[TF];s+=`5${u} ${fmt(d[5])} · <span style="color:${RED}">20${u} ${fmt(d[6])}</span> · <span style="color:#1a9a30">60${u} ${fmt(d[7])}</span> · <span style="color:${BLUE}">120${u} ${fmt(d[8])}</span> · <span style="color:#ff69b4">240${u} ${fmt(d[9])}</span>`;}
  s+=measureText();
  document.getElementById('info').innerHTML=s;
 }
@@ -219,6 +220,31 @@ function healthShow(r){try{const k=location.pathname.split('/').filter(Boolean)[
 fetch('data.json').then(r=>{healthShow(r);return r.json()}).then(j=>{D=j;Dc=j;cutIdx=D.findIndex(r=>r[0]>=CUT);sel=D.length-1;resize();$('recent').click();liveTick()})
  .catch(()=>{$('info').textContent='자료를 불러오지 못했습니다'});
 
+
+// ---- 일봉 / 주봉 / 월봉 -------------------------------------------------------------------
+// 확정된 일봉(Dc)을 묶어서 주봉(월~금)·월봉을 만든다. 이평선은 같은 5·20·60·120·240 이지만 "봉 개수" 기준이라 주봉에서는 5주·20주…, 월봉에서는 5개월·20개월…이다.
+// 장중 봉은 일봉에서만 덮어 그린다(주봉·월봉은 확정된 일봉까지만).
+let TF='d';const PY0=252,UNIT={d:'일',w:'주',m:'월'};
+function wkKey(s){const d=new Date(s+'T00:00:00Z'),dow=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-dow);return d.toISOString().slice(0,10)}
+function aggTF(src,mode){
+ const out=[],keyOf=mode==='w'?wkKey:(s=>s.slice(0,7));let cur=null,ck=null;
+ for(const r of src){const k=keyOf(r[0]);
+  if(k!==ck){if(cur)out.push(cur);ck=k;cur=[r[0],r[1],r[2],r[3],r[4]]}
+  else{cur[0]=r[0];cur[2]=Math.max(cur[2],r[2]);cur[3]=Math.min(cur[3],r[3]);cur[4]=r[4]}}
+ if(cur)out.push(cur);
+ for(const [n,,,,] of MA){}
+ MA.forEach(([n],k)=>{let s=0;for(let i=0;i<out.length;i++){s+=out[i][4];if(i>=n)s-=out[i-n][4];out[i][5+k]=i>=n-1?Math.round(s/n*100)/100:null}});
+ return out;
+}
+function setTF(t){
+ TF=t;{const h=document.querySelector('h1');h.textContent=h.textContent.replace(/(일|주|월)봉/,UNIT[t]+'봉')}
+ ['d','w','m'].forEach(x=>$('tf-'+x).classList.toggle('on',x===t));
+ if(liveIdx>=0){liveIdx=-1;liveRef=null}
+ D=t==='d'?Dc:aggTF(Dc,t);
+ cutIdx=Math.max(0,D.findIndex(r=>r[0]>=CUT));sel=D.length-1;mp=[];
+ setLive('','');resize();$('recent').click();
+ if(t==='d')liveTick();
+}
 // ---- 장중 봉 실시간 표시 -----------------------------------------------------------------
 // 저장 자료(Dc)에는 확정된 봉만 있다. 오늘(진행 중) 봉은 /api/spx-live 값으로 화면에서만 덮어 그리고, 저장하지 않는다.
 // 현재가를 오늘 종가로 보고 5·20·60·120·240일선을 매번 다시 계산한다(이평박스는 D를 읽어 그릴 때마다 다시 계산됨).
@@ -255,7 +281,7 @@ async function refetchConfirmed(){
 async function liveTick(){
  clearTimeout(liveTimer);let next=300000; // 장이 닫혀 있으면 5분마다 장이 열렸는지만 확인
  try{
-  if(liveBusy||!cv.offsetWidth||document.hidden){next=60000;return}
+  if(TF!=='d'||liveBusy||!cv.offsetWidth||document.hidden){next=60000;return}
   liveBusy=true;
   const r=await fetch('/api/spx-live',{cache:'no-store'});
   if(!r.ok)throw new Error('HTTP '+r.status);
@@ -277,6 +303,7 @@ async function liveTick(){
   setLive('fail',LIVE_FAIL_MSG);next=120000;
  }finally{liveBusy=false;liveTimer=setTimeout(liveTick,next)}
 }
+['d','w','m'].forEach(x=>{$('tf-'+x).onclick=()=>{if(TF!==x)setTF(x)}});
 </script>
 </body>
 </html>

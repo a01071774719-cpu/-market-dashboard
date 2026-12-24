@@ -2833,14 +2833,50 @@ app.get('/api/dyn', async (_req, res) => {
   res.json(dynCache.data);
 });
 
-// /api/static-assets : 정적 자산배분 백테스트용 월말 종가(자료 파일). 자산마다 시작 연도와 기준(가격만/배당 포함)이 달라 화면에 같이 보여 준다.
-let STATIC_MONTHLY = null;
-try { STATIC_MONTHLY = fs.readFileSync(path.join(__dirname, 'data', 'static-monthly.json'), 'utf8'); } catch (_) {}
+// /api/static-assets : 정적 자산배분 백테스트용 월 총수익 지수(배당·이자 포함). 이지 인베스팅 백테스트 주소에서 자산마다 월수익률을 받아 하루 한 번 새로 갱신하고,
+// 못 받으면 저장해 둔 자료(data/static-monthly.json)를 쓴다. 코스피(KRX 배당수익률로 어림)·비트코인은 우리 자료 그대로.
+let STATIC_FILE = null;
+try { STATIC_FILE = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'static-monthly.json'), 'utf8')); } catch (_) {}
+let staticCache = null; // { at, data }
+let staticBusy = false;
+async function staticOne(src, cur) {
+  const r = await fetch('https://easyinvesting.app/api/allocation/proxy/run', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0' },
+    body: JSON.stringify({ assets: [{ key: src, weight: 100 }], startYear: 1926, rebalance: 'annual', currency: cur, fillGroup: false, cost: 0 }),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) throw new Error(src + ' http ' + r.status);
+  const d = await r.json();
+  if (!d || !d.chart || !d.chart.dates || d.chart.dates.length !== d.chart.portfolio.length) throw new Error(src + ' shape');
+  const m = {}; d.chart.dates.forEach((dt, i) => { m[dt.slice(0, 7)] = Math.round(d.chart.portfolio[i] * 1e6) / 1e4; });
+  return m;
+}
+async function staticRefresh() {
+  if (staticBusy || !STATIC_FILE) return;
+  staticBusy = true;
+  try {
+    const out = JSON.parse(JSON.stringify(STATIC_FILE));
+    let ok = 0, bad = 0;
+    for (const a of out.assets) {
+      if (!a.src) continue;
+      try {
+        const m = await staticOne(a.src, a.cur);
+        const ks = Object.keys(m).sort();
+        if (ks.length < 100 && a.start < '1990') throw new Error('short');
+        a.m = m; a.start = ks[0]; a.end = ks[ks.length - 1]; ok++;
+      } catch (_) { bad++; }
+    }
+    out.live = bad === 0; out.fetched = new Date().toISOString();
+    staticCache = { at: Date.now(), data: out };
+  } finally { staticBusy = false; }
+}
 app.get('/api/static-assets', (_req, res) => {
-  if (!STATIC_MONTHLY) return res.status(500).json({ error: 'no data' });
-  res.set('Cache-Control', 'public, max-age=3600');
-  res.type('json').send(STATIC_MONTHLY);
+  if (!STATIC_FILE) return res.status(500).json({ error: 'no data' });
+  if (!staticCache || Date.now() - staticCache.at > 24 * 3600e3) staticRefresh().catch(() => {}); // 하루 한 번 뒤에서 갱신
+  res.set('Cache-Control', 'public, max-age=600');
+  res.json(staticCache ? staticCache.data : { ...STATIC_FILE, live: false });
 });
+setTimeout(() => staticRefresh().catch(() => {}), 20000); // 서버가 켜진 직후에도 한 번 받아 둔다
 
 // ---------------------------------------------------------------------------
 // /api/crisis : 역대 큰 하락(닷컴버블·금융위기·코로나·2022 금리인상)에서 지수별로 얼마나 빠졌고(전고점→저점 종가), 저점에서 전고점을 되찾기까지 얼마나 걸렸는지.

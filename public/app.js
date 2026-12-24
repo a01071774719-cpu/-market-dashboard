@@ -3056,11 +3056,12 @@ const ALLOC_US = allocMake({
 // ---- 정적 자산배분 탭: 비중을 정해 백테스트 → 구성 저장 ------------------------------------
 // 월말 종가로 계산한다(월간 자료). 현금은 연 3% 이자. 비중을 바꿀 때 드는 비용은 거래액의 0.1%(수수료 0.05+슬리피지 0.05).
 const ST_KEY = 'static.saved.v1';
+// 자산 값은 이지 인베스팅 월수익률(배당·이자 포함)이라 그쪽 백테스트와 거의 같게 나온다. 서버(/api/static-assets)가 하루 한 번 새로 받아 둔다.
 const ST_PRESETS = [
   { name: '주식60·채권40', w: { sp500: 60, ief: 40 } },
   { name: '영구 포트폴리오', w: { sp500: 25, tlt: 25, gold: 25, cash: 25 } },
   { name: '주식·금·채권', w: { sp500: 40, tlt: 20, ief: 20, gold: 20 } },
-  { name: '코스피·나스닥·금', w: { kospi: 40, ixic: 40, gold: 20 } },
+  { name: '코스피·나스닥·금', w: { kospi: 40, qqq: 40, gold: 20 } },
   { name: '코스피·한국채·금', w: { kospi: 40, krbond10: 40, gold: 20 } },
 ];
 const st = { data: null, started: false, w: {}, rebal: 'year', chart: null, res: null };
@@ -3074,6 +3075,8 @@ function stBacktest(assets, w, rebal) {
   if (!real.length) return null;
   const months = [];
   for (const m of Object.keys(assets[real[0]].m).sort()) if (m >= start && m <= end && real.every((k) => assets[k].m[m] != null)) months.push(m);
+  const mi = (m) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5));
+  for (let i = months.length - 1; i > 0; i--) if (mi(months[i]) - mi(months[i - 1]) !== 1) { months.splice(0, i); break; } // 달이 비어 있으면 끊기지 않은 뒤쪽만 쓴다
   if (months.length < 13) return null;
   const cashR = Math.pow(1.03, 1 / 12) - 1, COST = 0.001;
   let V = 100; const tw = {}; for (const k of keys) tw[k] = w[k] / 100;
@@ -3117,7 +3120,9 @@ function staticOnShow() {
   if (st.started) { if (st.chart) try { st.chart.timeScale().fitContent(); } catch (_) {} return; }
   st.started = true;
   fetch('/api/static-assets').then((r) => r.json()).then((j) => {
-    st.data = { assets: Object.fromEntries(j.assets.map((a) => [a.key, a])), order: j.assets.map((a) => a.key), note: j.note };
+    const pref = ['sp500', 'qqq', 'kospi', 'iwm', 'efa', 'eem', 'vnq', 'gold', 'silver', 'pdbc', 'btc', 'shy', 'ief', 'tlt', 'tip', 'lqd', 'hyg', 'agg', 'krbond3', 'krbond10'];
+    const keys = pref.filter((k) => j.assets.some((a) => a.key === k));
+    st.data = { assets: Object.fromEntries(j.assets.map((a) => [a.key, a])), order: keys, note: j.note };
     st.data.assets.cash = { key: 'cash', name: '현금 (연 3% 이자)', basis: '이자 가정', start: '0000-00', end: '9999-99', m: {} };
     st.data.order.push('cash');
     st.w = { ...ST_PRESETS[0].w };
@@ -3126,12 +3131,13 @@ function staticOnShow() {
 }
 function staticDraw() {
   const A = st.data.assets, body = st.box.querySelector('.dyn-body');
+  for (const k of Object.keys(st.w)) if (!A[k]) delete st.w[k]; // 예전에 저장한 구성에 없는 자산이 있으면 뺀다
   const sum = () => Object.values(st.w).reduce((a, v) => a + (Number(v) || 0), 0);
   const saved = stLoad();
   body.innerHTML =
     '<div class="dyn-cardh">① 비중 정하기 <small>(합계 100%)</small></div>' +
     '<div class="st-presets">' + ST_PRESETS.map((p, i) => `<button type="button" data-p="${i}">${p.name}</button>`).join('') + '</div>' +
-    '<div class="st-rows">' + st.data.order.map((k) => `<label class="st-row"><span class="st-n">${A[k].name}<small>${k === 'cash' ? '' : A[k].start.slice(0, 4) + '년~ · ' + A[k].basis}</small></span><input type="number" inputmode="decimal" min="0" max="100" step="5" data-k="${k}" value="${st.w[k] || ''}" placeholder="0"><em>%</em></label>`).join('') + '</div>' +
+    '<div class="st-rows">' + st.data.order.map((k) => `<label class="st-row"><span class="st-n">${A[k].name}<small>${k === 'cash' ? '' : A[k].start.slice(0, 4) + '년~ · ' + A[k].basis + (A[k].real ? ' · 실제 ETF ' + A[k].real + '년~, 앞은 지수·금리로 이어 붙임' : '')}</small></span><input type="number" inputmode="decimal" min="0" max="100" step="5" data-k="${k}" value="${st.w[k] || ''}" placeholder="0"><em>%</em></label>`).join('') + '</div>' +
     '<div class="st-sum"></div>' +
     '<div class="bt-tabs st-rebal"><button type="button" data-r="year" class="' + (st.rebal === 'year' ? 'active' : '') + '">1년에 한 번 맞추기</button><button type="button" data-r="month" class="' + (st.rebal === 'month' ? 'active' : '') + '">매달 맞추기</button><button type="button" data-r="none" class="' + (st.rebal === 'none' ? 'active' : '') + '">안 맞추기</button></div>' +
     '<button type="button" class="st-run">② 백테스트 하기</button>' +
@@ -3164,7 +3170,7 @@ function staticDraw() {
     el.innerHTML =
       `<div class="dyn-per">${r.start} ~ ${r.end} (${r.years.toFixed(1)}년) · ${st.rebal === 'year' ? '매년 12월 말에 비중 맞춤' : st.rebal === 'month' ? '매달 비중 맞춤' : '처음 비중 그대로 두기'} · 비중을 맞출 때 거래액의 0.1% 비용 · 기간은 가장 늦게 시작한 <b>${A[first].name.replace(/ \(.*\)/, '')}</b>(${A[first].start.slice(0, 4)}년)에 맞췄어요</div>` +
       `<div class="dyn-stats"><div class="bt-stat strat"><div class="bt-tag">연복리 (CAGR)</div><div class="dyn-big ${r.cagr >= 0 ? 'up' : 'down'}">${f(r.cagr)}</div></div><div class="bt-stat hold"><div class="bt-tag">최대 낙폭 (MDD)</div><div class="dyn-big down">${r.mdd.toFixed(1)}%</div></div><div class="bt-stat"><div class="bt-tag">총 ${r.mult.toFixed(1)}배</div><div class="dyn-big" style="font-size:15px">맞춘 횟수 ${r.trades}번</div></div></div>` +
-      `<div class="dyn-note">같은 기간 S&amp;P 500 그냥 보유(가격만): 연 ${f(r.bench.cagr)} · 낙폭 ${r.bench.mdd.toFixed(1)}%. 낙폭은 <b>월말 값끼리</b> 잰 거라 달 중간에 더 깊이 빠졌을 수 있어요.</div>` +
+      `<div class="dyn-note">같은 기간 S&amp;P 500 그냥 보유(배당 포함): 연 ${f(r.bench.cagr)} · 낙폭 ${r.bench.mdd.toFixed(1)}%. 낙폭은 <b>월말 값끼리</b> 잰 거라 달 중간에 더 깊이 빠졌을 수 있어요.</div>` +
       `<div class="dyn-cardh">100으로 시작 (로그 눈금)</div><div class="dyn-chart" id="stChart"></div><div class="dyn-leg"><i class="g"></i>내 구성 <i class="y"></i>S&amp;P 500 그냥 보유</div>` +
       `<div class="dyn-cardh">연도별 수익률</div><div class="dyn-tw"><table class="dyn-table"><tbody>${r.annual.slice().reverse().map((a) => `<tr><th>${a.year}${a.part ? '<sup>*</sup>' : ''}</th><td class="${a.ret >= 0 ? 'up' : 'down'}"><b>${a.ret.toFixed(1)}%</b></td></tr>`).join('')}</tbody></table></div><div class="dyn-note">* 1년을 다 못 채운 해</div>` +
       `<div class="st-savebox"><input type="text" class="st-name" maxlength="20" placeholder="구성 이름 (예: 내 구성 1)"><button type="button" class="st-savebtn">이 구성 저장</button></div>`;

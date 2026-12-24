@@ -2369,60 +2369,67 @@ app.get('/api/btc-live', async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// 이더리움 차트: 비트코인 차트와 같은 방식(UTC 일봉, 확정 봉만 저장, 오늘 봉은 화면에서만).
-// 과거 자료 data/eth-base.json(이지 인베스팅 일봉 2017-11-09~), 그 뒤는 야후 ETH-USD 에서 이어받는다(메모리 캐시).
+// 이더리움·달러/원 차트: 비트코인 차트와 같은 방식(UTC 일봉, 확정 봉만 저장, 오늘 봉은 화면에서만).
+// 과거 자료 data/<key>-base.json, 그 뒤는 야후에서 이어받는다(메모리 캐시). 확정은 UTC일이 끝나고 24시간 10분 뒤(= 한국시간 9시 10분).
+//   eth: 이지 인베스팅 일봉 2017-11-09~ + 야후 ETH-USD / usdkrw: 드라이브 USDKRW_daily.csv(1990~, 주말 칸 뺌) + 야후 KRW=X
 // ---------------------------------------------------------------------------
-const ETH_BASE_FILE = path.join(__dirname, 'data', 'eth-base.json');
-let ethBase = null, ethCache = null, ethPending = null;
-async function ethRefresh() {
-  if (!ethBase) ethBase = JSON.parse(fs.readFileSync(ETH_BASE_FILE, 'utf8'));
-  const baseLast = ethBase[ethBase.length - 1][0], nowMs = Date.now();
-  let tail = [], tailError = null;
-  try {
-    const p1 = Math.floor(Date.parse(baseLast + 'T00:00:00Z') / 1000) - 2 * 86400;
-    tail = btcParseYahoo(await fetchYahooChart('ETH-USD', { period1: p1, period2: Math.floor(nowMs / 1000) + 86400 }, '1d'), baseLast, nowMs);
-  } catch (e) { tailError = String((e && e.message) || e); console.error('[eth] 야후 이어받기 실패:', tailError); }
-  if (tailError && !tail.length && ethCache) tail = ethCache.tail;
-  const rows = sp500WithMa(ethBase.concat(tail), 0);
-  const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
-  ethCache = { at: tailError ? nowMs - BTC_TTL_MS + 2 * 60 * 1000 : nowMs, tail, json, gz: zlib.gzipSync(json), lastDate: rows[rows.length - 1][0], tailError };
-  return ethCache;
-}
-async function ethGet() {
-  const now = Date.now();
-  if (ethCache && now - ethCache.at < BTC_TTL_MS && !(ethCache.lastDate < utcDay(now - BTC_CONFIRM_DELAY_MS) && now - ethCache.at > 2 * 60 * 1000)) return ethCache;
-  if (!ethPending) ethPending = ethRefresh().finally(() => { ethPending = null; });
-  return ethPending;
-}
-app.get('/eth/data.json', async (req, res) => {
-  try {
-    const c = await ethGet();
-    res.set('Content-Type', 'application/json; charset=utf-8');
-    res.set('Cache-Control', 'no-store');
-    res.set('X-ETH-Last-Date', c.lastDate);
-    if (c.tailError) res.set('X-ETH-Tail-Error', encodeURIComponent(c.tailError));
-    if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.set('Content-Encoding', 'gzip'); res.set('Vary', 'Accept-Encoding'); return res.send(c.gz); }
-    res.send(c.json);
-  } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
-});
-let ethLiveCache = null, ethLivePending = null;
-async function ethLiveRefresh() {
-  const nowMs = Date.now();
-  try {
-    ethLiveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body: btcLiveParse(await fetchYahooChart('ETH-USD', '1d', '5m'), nowMs) };
-  } catch (e) {
-    const msg = String((e && e.message) || e), m = /Yahoo HTTP (\d+)/.exec(msg), us = m ? Number(m[1]) : null;
-    console.error('[eth-live] 실패:', msg);
-    ethLiveCache = { at: nowMs, ttl: BTC_LIVE_ERR_TTL_MS, status: 502, body: { error: msg, upstreamStatus: us, reason: (e && e.reason) || (us ? 'http' : 'network'), fetchedAt: Math.floor(nowMs / 1000) } };
+function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false }) {
+  const file = path.join(__dirname, 'data', baseFile), KEY = key.toUpperCase();
+  let base = null, cache = null, pending = null;
+  async function refresh() {
+    if (!base) base = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const baseLast = base[base.length - 1][0], nowMs = Date.now();
+    let tail = [], tailError = null;
+    try {
+      const p1 = Math.floor(Date.parse(baseLast + 'T00:00:00Z') / 1000) - 2 * 86400;
+      tail = btcParseYahoo(await fetchYahooChart(symbol, { period1: p1, period2: Math.floor(nowMs / 1000) + 86400 }, '1d'), baseLast, nowMs);
+      if (weekdaysOnly) tail = tail.filter((r) => { const w = new Date(r[0] + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; });
+    } catch (e) { tailError = String((e && e.message) || e); console.error(`[${key}] 야후 이어받기 실패:`, tailError); }
+    if (tailError && !tail.length && cache) tail = cache.tail;
+    const rows = sp500WithMa(base.concat(tail), 0);
+    const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
+    cache = { at: tailError ? nowMs - BTC_TTL_MS + 2 * 60 * 1000 : nowMs, tail, json, gz: zlib.gzipSync(json), lastDate: rows[rows.length - 1][0], tailError };
+    return cache;
   }
-  return ethLiveCache;
+  async function get() {
+    const now = Date.now();
+    if (cache && now - cache.at < BTC_TTL_MS && !(cache.lastDate < utcDay(now - BTC_CONFIRM_DELAY_MS) && now - cache.at > 2 * 60 * 1000 && !weekdaysOnly)) return cache;
+    if (!pending) pending = refresh().finally(() => { pending = null; });
+    return pending;
+  }
+  app.get(`/${key}/data.json`, async (req, res) => {
+    try {
+      const c = await get();
+      res.set('Content-Type', 'application/json; charset=utf-8');
+      res.set('Cache-Control', 'no-store');
+      res.set(`X-${KEY}-Last-Date`, c.lastDate);
+      if (c.tailError) res.set(`X-${KEY}-Tail-Error`, encodeURIComponent(c.tailError));
+      if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.set('Content-Encoding', 'gzip'); res.set('Vary', 'Accept-Encoding'); return res.send(c.gz); }
+      res.send(c.json);
+    } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
+  });
+  let liveCache = null, livePending = null;
+  async function liveRefresh() {
+    const nowMs = Date.now();
+    try {
+      liveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body: btcLiveParse(await fetchYahooChart(symbol, '1d', '5m'), nowMs) };
+    } catch (e) {
+      const msg = String((e && e.message) || e), m = /Yahoo HTTP (\d+)/.exec(msg), us = m ? Number(m[1]) : null;
+      if (weekdaysOnly && e && e.reason === 'no-bar') { liveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body: { state: 'closed' } }; return liveCache; } // 주말·휴장
+      console.error(`[${key}-live] 실패:`, msg);
+      liveCache = { at: nowMs, ttl: BTC_LIVE_ERR_TTL_MS, status: 502, body: { error: msg, upstreamStatus: us, reason: (e && e.reason) || (us ? 'http' : 'network'), fetchedAt: Math.floor(nowMs / 1000) } };
+    }
+    return liveCache;
+  }
+  app.get(`/api/${key}-live`, async (_req, res) => {
+    let c = liveCache;
+    if (!c || Date.now() - c.at >= c.ttl) { if (!livePending) livePending = liveRefresh().finally(() => { livePending = null; }); c = await livePending; }
+    res.set('Cache-Control', 'no-store');
+    res.status(c.status).json(c.body);
+  });
 }
-app.get('/api/eth-live', async (_req, res) => {
-  let c = ethLiveCache;
-  if (!c || Date.now() - c.at >= c.ttl) { if (!ethLivePending) ethLivePending = ethLiveRefresh().finally(() => { ethLivePending = null; }); c = await ethLivePending; }
-  res.set('Cache-Control', 'no-store');
-  res.status(c.status).json(c.body);
-});
+utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json' });
+utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
 
 // ---------------------------------------------------------------------------
 // 지수 차트 공통(S&P 500 과 같은 규칙, 야후 종목·시간대만 다름): 나스닥 종합(^IXIC), 코스피(^KS11).

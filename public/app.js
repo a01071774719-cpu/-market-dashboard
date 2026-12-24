@@ -3493,6 +3493,7 @@ const CHART_SUBS = [
   { id: 'gold', label: '금', title: '금 차트 (1970~, 현물 → 선물)', src: '/gold/index.html' }, // 자료는 /gold/data.json (인베스팅 현물 + 야후 GC=F)
   { id: 'btc', label: '비트코인', title: '비트코인 차트 (2014~)', src: '/btc/index.html' },
   { id: 'eth', label: '이더리움', title: '이더리움 차트 (2017~)', src: '/eth/index.html' }, // 자료는 /eth/data.json (야후 ETH-USD, UTC 일봉)
+  { id: 'usdkrw', label: '달러/원', title: '달러/원 환율 차트 (1990~)', src: '/usdkrw/index.html' }, // 자료는 /usdkrw/data.json (드라이브 USDKRW + 야후 KRW=X, 주말 제외)
 ];
 const chartsUi = { sub: CHART_SUBS[0].id, bar: null, frames: {} };
 function buildChartsPanel(sec) {

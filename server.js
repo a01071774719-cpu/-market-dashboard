@@ -2586,6 +2586,7 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
   });
 }
 usIndexChart({ key: 'ixic', symbol: '^IXIC', baseFile: 'ixic-base.json' }); // 나스닥 종합
+usIndexChart({ key: 'ant', symbol: 'ANT', baseFile: 'ant-base.json' }); // 앤트로픽(Nasdaq: ANT, 2026-11-19 상장) — 개별주 탭
 // 코스피: 날짜는 한국시간, 확정 봉은 장 마감(15:30) 30분 뒤인 한국시간 16:00(= 해당일 07:00 UTC) 이후에만 붙인다.
 usIndexChart({ key: 'kospi', symbol: '^KS11', baseFile: 'kospi-base.json', tz: 'Asia/Seoul', confirmAt: 'T07:00:00Z', endExtraMs: 30 * 60 * 1000 });
 // 금: 과거는 인베스팅 현물(XAU/USD, 2026-12-21까지), 새 봉은 야후 금 선물(GC=F). 선물은 뉴욕 17:00 에 마감하는데 야후는 정규장을 하루 종일로 적으므로

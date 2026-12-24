@@ -3545,6 +3545,7 @@ const STOCKS = [
     rows: [['최근 20년', '21.5%', '−52%'], ['최근 10년', '31.5%', '−52%'], ['최근 5년', '49.3%', '−52%']] },
   { id: 'samsung', label: '삼성전자', n: 200, src: '/samsung/index.html',
     rows: [['최근 20년', '12.0%', '−45%'], ['최근 10년', '17.9%', '−45%'], ['최근 5년', '29.6%', '−45%']] },
+  { id: 'ant', label: '앤트로픽', n: 0, src: '/ant/index.html', rows: null },
 ];
 const stocksUi = { sub: 'hynix', bar: null, frames: {} };
 function buildStocksPanel(sec) {
@@ -3562,13 +3563,13 @@ function buildStocksPanel(sec) {
     const box = document.createElement('div');
     box.hidden = true;
     box.innerHTML = `<iframe class="charts-frame stocks-frame" title="${st.label} 차트" allow="fullscreen"></iframe>
-      <div class="stocks-card">
+      ${st.rows ? `<div class="stocks-card">
         <h3>${st.label} · ${st.n}일선 매매</h3>
         <p class="stocks-rule">종가가 ${st.n}일선 위면 보유, 아래면 현금 · 수수료·슬리피지 0.1% · 현금 이자 연 3%</p>
         <table class="stocks-tbl"><thead><tr><th>기간</th><th>연복리</th><th>MDD</th></tr></thead><tbody>
         ${st.rows.map((r) => `<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td><b>${r[2]}</b></td></tr>`).join('')}
         </tbody></table>
-      </div>`;
+      </div>` : `<div class="stocks-card"><h3>${st.label}</h3><p class="stocks-rule">2026-11-19에 상장해서 아직 이평선 매매법을 돌려 볼 만큼 기간이 길지 않아요. 120일선은 약 6개월, 240일선은 약 1년 뒤부터 그려져요.</p></div>`}`;
     wrap.appendChild(box);
     stocksUi.frames[st.id] = box;
   }

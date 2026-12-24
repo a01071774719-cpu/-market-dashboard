@@ -3515,32 +3515,53 @@ function chartsScroll() {
 }
 
 // ---- 개별주 (공사중) -----------------------------------------------------------
-const stocksUi = { frame: null };
+const STOCKS = [
+  { id: 'hynix', label: 'SK하이닉스', n: 100, src: '/hynix/index.html',
+    rows: [['최근 20년', '21.5%', '−52%'], ['최근 10년', '31.5%', '−52%'], ['최근 5년', '49.3%', '−52%']] },
+  { id: 'samsung', label: '삼성전자', n: 200, src: '/samsung/index.html',
+    rows: [['최근 20년', '12.0%', '−45%'], ['최근 10년', '17.9%', '−45%'], ['최근 5년', '29.6%', '−45%']] },
+];
+const stocksUi = { sub: 'hynix', bar: null, frames: {} };
 function buildStocksPanel(sec) {
   const wrap = document.createElement('div');
   wrap.className = 'stocks-panel';
-  wrap.innerHTML = `
-    <div class="stocks-wip">🚧 공사중 · 개별 종목 차트와 이평선 매매법을 하나씩 채워 가는 중이에요</div>
-    <div class="charts-subbar"><button class="active" data-sub="hynix">SK하이닉스</button></div>
-    <iframe class="charts-frame stocks-frame" title="SK하이닉스 차트" allow="fullscreen"></iframe>
-    <div class="stocks-card">
-      <h3>SK하이닉스 · 100일선 매매</h3>
-      <p class="stocks-rule">종가가 100일선 위면 보유, 아래면 현금 · 수수료·슬리피지 0.1% · 현금 이자 연 3%</p>
-      <table class="stocks-tbl">
-        <thead><tr><th>기간</th><th>연복리</th><th>MDD</th></tr></thead>
-        <tbody>
-          <tr><td>최근 20년</td><td><b>21.5%</b></td><td><b>−52%</b></td></tr>
-          <tr><td>최근 10년</td><td><b>31.5%</b></td><td><b>−52%</b></td></tr>
-          <tr><td>최근 5년</td><td><b>49.3%</b></td><td><b>−52%</b></td></tr>
-        </tbody>
-      </table>
-    </div>`;
+  wrap.innerHTML = '<div class="stocks-wip">🚧 공사중 · 개별 종목 차트와 이평선 매매법을 하나씩 채워 가는 중이에요</div>';
+  const bar = document.createElement('div');
+  bar.className = 'charts-subbar';
+  wrap.appendChild(bar);
+  for (const st of STOCKS) {
+    const btn = document.createElement('button');
+    btn.dataset.sub = st.id; btn.textContent = st.label;
+    btn.addEventListener('click', () => stocksShow(st.id));
+    bar.appendChild(btn);
+    const box = document.createElement('div');
+    box.hidden = true;
+    box.innerHTML = `<iframe class="charts-frame stocks-frame" title="${st.label} 차트" allow="fullscreen"></iframe>
+      <div class="stocks-card">
+        <h3>${st.label} · ${st.n}일선 매매</h3>
+        <p class="stocks-rule">종가가 ${st.n}일선 위면 보유, 아래면 현금 · 수수료·슬리피지 0.1% · 현금 이자 연 3%</p>
+        <table class="stocks-tbl"><thead><tr><th>기간</th><th>연복리</th><th>MDD</th></tr></thead><tbody>
+        ${st.rows.map((r) => `<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td><b>${r[2]}</b></td></tr>`).join('')}
+        </tbody></table>
+      </div>`;
+    wrap.appendChild(box);
+    stocksUi.frames[st.id] = box;
+  }
   sec.appendChild(wrap);
-  stocksUi.frame = wrap.querySelector('iframe');
+  stocksUi.bar = bar;
+  stocksShow(stocksUi.sub);
 }
-function stocksOnShow() {
-  if (stocksUi.frame && !stocksUi.frame.getAttribute('src')) stocksUi.frame.setAttribute('src', '/hynix/index.html');
+function stocksShow(id) {
+  stocksUi.sub = id;
+  stocksUi.bar.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.sub === id));
+  for (const st of STOCKS) {
+    const box = stocksUi.frames[st.id];
+    box.hidden = st.id !== id;
+    const fr = box.querySelector('iframe');
+    if (st.id === id && state.tab === 'stocks' && !fr.getAttribute('src')) fr.setAttribute('src', st.src);
+  }
 }
+function stocksOnShow() { stocksShow(stocksUi.sub); }
 
 // ---- 시작 ------------------------------------------------------------------
 document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);

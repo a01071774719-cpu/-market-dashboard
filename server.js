@@ -2709,16 +2709,17 @@ app.get('/api/bt240', async (_req, res) => {
 
 
 // ---------------------------------------------------------------------------
-// /hynix/data.json : SK하이닉스(000660) 일봉 + 5·20·60·120·240일선. 이지 인베스팅 일봉(2003-04-14~)을 받아 오고, 못 받으면 저장 자료(data/hynix-base.json)를 쓴다.
-// 2003-04-14 이전은 주가 조정이 안 된 값이라 뺀다. 오늘(한국 날짜) 봉은 장중일 수 있어 뺀다(확정 봉만).
-let HYNIX_BASE = null;
-try { HYNIX_BASE = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'hynix-base.json'), 'utf8')); } catch (_) {}
-let hynixCache = null, hynixPending = null;
-function hynixBuild(candles) {
+// /hynix/data.json , /samsung/data.json : 개별주 일봉 + 5·20·60·120·240일선 + 그 종목의 "고른 이평선"(key). 이지 인베스팅 일봉을 받아 오고, 못 받으면 저장 자료(data/<종목>-base.json)를 쓴다.
+// 하이닉스는 2003-04-14 이전이 주가 조정이 안 된 값이라 뺀다. 오늘(한국 날짜) 봉은 장중일 수 있어 뺀다(확정 봉만).
+const STOCK_CFG = {
+  hynix: { ticker: '000660.KS', from: '2003-04-14', key: 100 },
+  samsung: { ticker: '005930.KS', from: '1995-05-02', key: 200 },
+};
+function stockBuild(cfg, candles) {
   const todayKR = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
-  const rows = candles.filter((c) => c.date >= '2003-04-14' && c.date < todayKR && c.close > 0 && c.open > 0 && c.high > 0 && c.low > 0)
+  const rows = candles.filter((c) => c.date >= cfg.from && c.date < todayKR && c.close > 0 && c.open > 0 && c.high > 0 && c.low > 0)
     .map((c) => [c.date, c.open, c.high, c.low, c.close]);
-  for (const [k, n] of [5, 20, 60, 120, 240].entries()) {
+  for (const [k, n] of [5, 20, 60, 120, 240, cfg.key].entries()) {
     let s = 0;
     for (let i = 0; i < rows.length; i++) {
       s += rows[i][4]; if (i >= n) s -= rows[i - n][4];
@@ -2727,30 +2728,34 @@ function hynixBuild(candles) {
   }
   return rows;
 }
-async function hynixGet() {
-  if (hynixCache && Date.now() - hynixCache.at < 30 * 60 * 1000) return hynixCache;
-  if (!hynixPending) hynixPending = (async () => {
+for (const [name, cfg] of Object.entries(STOCK_CFG)) {
+  let base = null, cache = null, pending = null;
+  try { base = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', name + '-base.json'), 'utf8')); } catch (_) {}
+  const get = async () => {
+    if (cache && Date.now() - cache.at < 30 * 60 * 1000) return cache;
+    if (!pending) pending = (async () => {
+      try {
+        const rows = stockBuild(cfg, await dynCandles(cfg.ticker));
+        if (rows.length < 3000) throw new Error('too short');
+        cache = { at: Date.now(), rows, source: 'easyinvesting' };
+      } catch (e) {
+        console.error('[' + name + '] 이지 인베스팅 실패, 저장 자료 사용:', String((e && e.message) || e));
+        if (!base) throw e;
+        cache = { at: Date.now() - 25 * 60 * 1000, rows: base, source: 'saved' }; // 5분 뒤 다시 시도
+      }
+      return cache;
+    })().finally(() => { pending = null; });
+    return pending;
+  };
+  app.get('/' + name + '/data.json', async (_req, res) => {
     try {
-      const rows = hynixBuild(await dynCandles('000660.KS'));
-      if (rows.length < 4000) throw new Error('too short');
-      hynixCache = { at: Date.now(), rows, source: 'easyinvesting' };
-    } catch (e) {
-      console.error('[hynix] 이지 인베스팅 실패, 저장 자료 사용:', String((e && e.message) || e));
-      if (!HYNIX_BASE) throw e;
-      hynixCache = { at: Date.now() - 25 * 60 * 1000, rows: HYNIX_BASE, source: 'saved' }; // 5분 뒤 다시 시도
-    }
-    return hynixCache;
-  })().finally(() => { hynixPending = null; });
-  return hynixPending;
+      const c = await get();
+      res.set('Cache-Control', 'public, max-age=300');
+      res.set('X-STOCK-Source', c.source);
+      res.json(c.rows);
+    } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
+  });
 }
-app.get('/hynix/data.json', async (_req, res) => {
-  try {
-    const c = await hynixGet();
-    res.set('Cache-Control', 'public, max-age=300');
-    res.set('X-HYNIX-Source', c.source);
-    res.json(c.rows);
-  } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
-});
 
 // ---------------------------------------------------------------------------
 // /api/dyn : 동적 자산배분(변형 듀얼 모멘텀 · BAA 공격형). 이지 인베스팅 백테스트(1970~)를 받아 오고, 못 받으면 저장해 둔 자료(data/dyn-base.json)를 쓴다.

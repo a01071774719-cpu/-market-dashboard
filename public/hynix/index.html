@@ -25,7 +25,7 @@ body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #i
 </head>
 <body>
 <div id="app">
- <div id="top"><h1>SK하이닉스(000660) 일봉</h1><div id="info">불러오는 중…</div><div id="live"></div><div id="health"></div></div>
+ <div id="top"><h1>SK하이닉스(000660) 일봉 · 매매 기준 100일선</h1><div id="info">불러오는 중…</div><div id="live"></div><div id="health"></div></div>
  <div id="bar">
   <button id="tf-d" class="on">일봉</button><button id="tf-w">주봉</button><button id="tf-m">월봉</button>
   <button data-go="2004-01-01">2004</button><button data-go="2008-01-01">2008</button><button data-go="2016-01-01">2016</button><button data-go="2020-01-01">2020</button><button data-go="2024-01-01">2024</button><button id="all">전체</button><button id="recent">최근</button>
@@ -42,7 +42,7 @@ let Dc=[],liveIdx=-1,liveRef=null; // Dc=저장된 확정 봉만, liveIdx=화면
 let bw=6,first=0,sel=-1,showBox=true,logMode='auto';
 let measureOn=false,mp=[],yMap=null; // 재기 도구: 켜면 차트에서 두 점을 찍어 상승·하락률을 계산
 const PADR=52,PADB=22,PADT=8,MINBW=0.04,MAXBW=30;
-const MA=[[5,'#000',1,[]],[20,RED,1.8,[]],[60,'#1a9a30',2.6,[]],[120,BLUE,1,[4,3]],[240,'#ff69b4',2.6,[]]];
+const MA=[[5,'#000',1,[]],[20,RED,1.8,[]],[60,'#1a9a30',2.6,[]],[120,BLUE,1,[4,3]],[240,'#ff69b4',2.6,[]],[100,'#8e24aa',4.2,[]]];
 const dark=()=>matchMedia('(prefers-color-scheme:dark)').matches;
 function resize(){const r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;draw()}
 const plotW=()=>W-PADR, nvis=()=>plotW()/bw;
@@ -54,7 +54,7 @@ function draw(){
  clampFirst();
  const i0=Math.max(0,Math.floor(first)-1),i1=Math.min(D.length-1,Math.ceil(first+nvis())+1);
  let lo=1e9,hi=-1e9;
- for(let i=i0;i<=i1;i++){lo=Math.min(lo,D[i][3]);hi=Math.max(hi,D[i][2]);for(let k=5;k<=9;k++){const v=D[i][k];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}}
+ for(let i=i0;i<=i1;i++){lo=Math.min(lo,D[i][3]);hi=Math.max(hi,D[i][2]);for(let k=5;k<=10;k++){const v=D[i][k];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}}
  const useLog=logMode==='on'||(logMode==='auto'&&hi/lo>3);
  const f=useLog?Math.log:(v=>v);
  let flo=f(lo),fhi=f(hi);const pad=(fhi-flo)*0.06;flo-=pad;fhi+=pad;
@@ -117,7 +117,7 @@ function draw(){
 function info(){
  const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],chg=(d[4]/p-1)*100,col=chg>=0?RED:BLUE;
  let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} (${chg>=0?'+':''}${chg.toFixed(2)}%)</b>`+(i>=cutIdx?` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`:' · ')+'<br>';
- {const u=UNIT[TF];s+=`5${u} ${fmt(d[5])} · <span style="color:${RED}">20${u} ${fmt(d[6])}</span> · <span style="color:#1a9a30">60${u} ${fmt(d[7])}</span> · <span style="color:${BLUE}">120${u} ${fmt(d[8])}</span> · <span style="color:#ff69b4">240${u} ${fmt(d[9])}</span>`;}
+ {const u=UNIT[TF];s+=`5${u} ${fmt(d[5])} · <span style="color:${RED}">20${u} ${fmt(d[6])}</span> · <span style="color:#1a9a30">60${u} ${fmt(d[7])}</span> · <span style="color:${BLUE}">120${u} ${fmt(d[8])}</span> · <span style="color:#ff69b4">240${u} ${fmt(d[9])}</span><br><b style="color:#8e24aa">★ 100${u}선(매매 기준) ${fmt(d[10])}</b>`;}
  s+=measureText();
  document.getElementById('info').innerHTML=s;
 }

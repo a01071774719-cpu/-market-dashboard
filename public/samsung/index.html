@@ -47,7 +47,7 @@ const MA=[[5,'#000',1,[]],[20,RED,1.8,[]],[60,'#1a9a30',2.6,[]],[120,BLUE,1,[4,3
 const dark=()=>matchMedia('(prefers-color-scheme:dark)').matches;
 function resize(){const r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;draw()}
 const plotW=()=>W-PADR, nvis=()=>plotW()/bw;
-function clampFirst(){first=Math.max(-3,Math.min(first,D.length-nvis()+3))}
+function clampFirst(){first=Math.max(-(nvis()-8),Math.min(first,D.length-8))}
 const xOf=i=>(i-first+0.5)*bw;
 const fmt=v=>v==null?'-':Math.round(v).toLocaleString('en-US');
 function draw(){

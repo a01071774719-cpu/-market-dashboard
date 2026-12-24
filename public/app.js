@@ -3552,6 +3552,10 @@ function buildStocksPanel(sec) {
   const wrap = document.createElement('div');
   wrap.className = 'stocks-panel';
   wrap.innerHTML = '<div class="stocks-wip">🚧 공사중 · 개별 종목 차트와 이평선 매매법을 하나씩 채워 가는 중이에요</div>';
+  const sbox = document.createElement('div');
+  sbox.className = 'stocks-search';
+  sbox.innerHTML = '<input type="search" class="stocks-q" placeholder="🔍 종목 검색 (삼성, 애플, AAPL, 005930)" autocomplete="off" enterkeyhint="search"><div class="stocks-res"></div>';
+  wrap.appendChild(sbox);
   const bar = document.createElement('div');
   bar.className = 'charts-subbar';
   wrap.appendChild(bar);
@@ -3573,6 +3577,37 @@ function buildStocksPanel(sec) {
     wrap.appendChild(box);
     stocksUi.frames[st.id] = box;
   }
+  // 검색으로 연 종목은 이 상자 하나를 재사용한다(자료는 서버가 그때그때 받아 오고 오래되면 버린다)
+  const rbox = document.createElement('div');
+  rbox.hidden = true;
+  rbox.innerHTML = '<div class="stocks-card stocks-note2"></div><iframe class="charts-frame stocks-frame" title="검색한 종목 차트" allow="fullscreen"></iframe>';
+  wrap.appendChild(rbox);
+  stocksUi.frames.search = rbox;
+  const input = sbox.querySelector('.stocks-q'), res = sbox.querySelector('.stocks-res');
+  let timer = null, seq = 0;
+  const run = async () => {
+    const q = input.value.trim();
+    if (!q) { res.innerHTML = ''; return; }
+    const my = ++seq;
+    res.innerHTML = '<div class="stocks-hint">찾는 중…</div>';
+    try {
+      const r = await fetch('/api/stock-search?q=' + encodeURIComponent(q));
+      const j = await r.json();
+      if (my !== seq) return;
+      if (!j.results || !j.results.length) { res.innerHTML = '<div class="stocks-hint">결과가 없어요. 영어 이름이나 종목 코드로도 찾아 보세요.</div>'; return; }
+      res.innerHTML = j.results.map((x, i) => `<button type="button" class="stocks-hit" data-i="${i}"><b>${x.name.replace(/</g, '&lt;')}</b> <small>${x.ticker} · ${x.exchange || ''}</small></button>`).join('');
+      res.querySelectorAll('.stocks-hit').forEach((b) => b.addEventListener('click', () => {
+        const x = j.results[Number(b.dataset.i)];
+        res.innerHTML = '';
+        input.value = x.name;
+        const fr = rbox.querySelector('iframe');
+        rbox.querySelector('.stocks-note2').innerHTML = '검색한 종목은 확정된 일봉만 보여 줘요. 자주 보는 종목은 위 버튼으로 따로 둘 수 있어요.';
+        fr.setAttribute('src', '/stock/index.html?t=' + encodeURIComponent(x.ticker) + '&n=' + encodeURIComponent(x.name));
+        stocksShow('search');
+      }));
+    } catch (_) { if (my === seq) res.innerHTML = '<div class="stocks-hint">검색이 안 됐어요. 잠시 뒤 다시 해 보세요.</div>'; }
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });
   sec.appendChild(wrap);
   stocksUi.bar = bar;
   stocksShow(stocksUi.sub);
@@ -3586,6 +3621,7 @@ function stocksShow(id) {
     const fr = box.querySelector('iframe');
     if (st.id === id && state.tab === 'stocks' && !fr.getAttribute('src')) fr.setAttribute('src', st.src);
   }
+  if (stocksUi.frames.search) stocksUi.frames.search.hidden = id !== 'search';
 }
 function stocksOnShow() { stocksShow(stocksUi.sub); }
 

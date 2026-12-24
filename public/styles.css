@@ -1316,3 +1316,11 @@ ul.stocks-note{padding-left:18px}
 .st-grp>summary small{font-weight:400;color:#888;font-size:12px}
 .st-gs{margin-left:auto;font-size:13px;color:#f0b429}
 .st-grp .st-row:last-child{border-bottom:0}
+
+.stocks-search{margin:0 0 10px}
+.stocks-q{width:100%;box-sizing:border-box;padding:12px 14px;font-size:16px;border-radius:10px;border:1px solid var(--border,#2a3038);background:rgba(255,255,255,.05);color:inherit}
+.stocks-res{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.stocks-hit{text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--border,#2a3038);background:var(--panel,#161b22);color:inherit;font-size:15px}
+.stocks-hit small{color:#888;font-size:12px;margin-left:6px}
+.stocks-hint{padding:8px 4px;color:#888;font-size:13px}
+.stocks-note2{margin:0 0 6px;padding:8px 12px;font-size:13px;color:#888}

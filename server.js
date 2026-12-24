@@ -2432,6 +2432,78 @@ utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json' });
 utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
 
 // ---------------------------------------------------------------------------
+// 개별주 검색: 자주 보는 종목은 버튼으로 따로 두고, 나머지는 검색할 때만 이지 인베스팅에서 일봉을 받아 보여 준다.
+//   /api/stock-search?q=  : 한글·영어 이름·코드. 한글은 data/kr-names.json(이름표)에서, 영어는 이지 인베스팅 검색에서 찾는다.
+//   /stock/data.json?ticker= : 그 종목 일봉(확정 봉만) + 이평선. 서버 메모리에만 잠깐 두고(최대 40종목·30분) 오래되면 버린다. 파일로 저장하지 않는다.
+// ---------------------------------------------------------------------------
+let KR_NAMES = [];
+try { KR_NAMES = JSON.parse(fs.readFileSync(path.join(__dirname, 'data', 'kr-names.json'), 'utf8')); } catch (_) {}
+const normQ = (t) => String(t || '').toLowerCase().replace(/[\s.\-_&()]/g, '');
+const stockSearchCache = new Map(); // q -> { at, results }
+app.get('/api/stock-search', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const q = String(req.query.q || '').trim().slice(0, 30);
+  if (q.length < 1) return res.json({ results: [] });
+  const nq = normQ(q), out = [], seen = new Set();
+  const push = (ticker, name, exchange) => { if (!seen.has(ticker) && out.length < 12) { seen.add(ticker); out.push({ ticker, name, exchange }); } };
+  const exact = KR_NAMES.filter((r) => normQ(r[0]) === nq || r[1] === q);
+  const part = KR_NAMES.filter((r) => normQ(r[0]).includes(nq) || r[1].startsWith(q));
+  for (const r of exact.concat(part)) push(r[1] + '.' + r[2], r[0], r[2] === 'KS' ? '코스피' : '코스닥');
+  if (/^\d{6}$/.test(q) && !seen.size) push(q, q, '한국(코드)');
+  if (/[A-Za-z0-9]/.test(q) && out.length < 8) {
+    try {
+      let c = stockSearchCache.get(nq);
+      if (!c || Date.now() - c.at > 10 * 60e3) {
+        const r = await fetch('https://easyinvesting.app/api/stock/search?q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+        if (!r.ok) throw new Error('search http ' + r.status);
+        c = { at: Date.now(), results: ((await r.json()).results || []).filter((x) => x.type === 'Equity' || x.type === 'ETF') };
+        stockSearchCache.set(nq, c); if (stockSearchCache.size > 200) stockSearchCache.delete(stockSearchCache.keys().next().value);
+      }
+      for (const x of c.results) push(x.ticker, x.name, x.exchange);
+    } catch (e) { if (!out.length) return res.status(502).json({ error: String((e && e.message) || e), results: [] }); }
+  }
+  res.json({ results: out });
+});
+const stockCache = new Map(); // ticker -> { at, json }
+const stockEtFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function stockDayOpen(ticker, date) { // 그 종목의 오늘 봉이 아직 장중일 수 있으면 true(그 봉은 확정이 아니라서 뺀다)
+  const kr = /\.(KS|KQ)$/.test(ticker);
+  const f = kr ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : stockEtFmt;
+  const p = Object.fromEntries(f.formatToParts(new Date()).map((x) => [x.type, x.value]));
+  const today = `${p.year}-${p.month}-${p.day}`, hm = Number(p.hour) * 60 + Number(p.minute);
+  return date >= today && hm < (kr ? 16 * 60 : 16 * 60 + 30);
+}
+async function stockCandles(ticker) {
+  if (/^\d{6}$/.test(ticker)) { // 한국 코드만 온 경우: 코스피(.KS)·코스닥(.KQ) 둘 다 받아 더 최근까지 있는 쪽을 쓴다
+    const got = await Promise.all(['.KS', '.KQ'].map((x) => dynCandles(ticker + x).then((c) => ({ x, c })).catch(() => null)));
+    const best = got.filter(Boolean).filter((g) => g.c.length > 100).sort((a, b) => (a.c[a.c.length - 1].date < b.c[b.c.length - 1].date ? 1 : a.c[a.c.length - 1].date > b.c[b.c.length - 1].date ? -1 : b.c.length - a.c.length))[0];
+    if (!best) throw new Error('종목을 찾지 못했어요');
+    return { ticker: ticker + best.x, c: best.c };
+  }
+  return { ticker, c: await dynCandles(ticker) };
+}
+app.get('/stock/data.json', async (req, res) => {
+  const t = String(req.query.ticker || '').trim().toUpperCase();
+  if (!/^[A-Z0-9.\-^=]{1,15}$/.test(t)) return res.status(400).json({ error: 'bad ticker' });
+  try {
+    let hit = stockCache.get(t);
+    if (!hit || Date.now() - hit.at > 30 * 60e3) {
+      const { ticker, c } = await stockCandles(t);
+      let rows = c.filter((r) => [r.open, r.high, r.low, r.close].every((v) => typeof v === 'number' && isFinite(v) && v > 0)).map((r) => [r.date, r2(r.open), r2(r.high), r2(r.low), r2(r.close)]);
+      if (rows.length && stockDayOpen(ticker, rows[rows.length - 1][0])) rows = rows.slice(0, -1);
+      if (rows.length < 5) throw new Error('자료가 너무 짧아요');
+      const w = sp500WithMa(rows, 0);
+      hit = { at: Date.now(), json: '[\n' + w.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n' };
+      stockCache.delete(t); stockCache.set(t, hit);
+      while (stockCache.size > 40) stockCache.delete(stockCache.keys().next().value); // 가장 오래된 것부터 버린다
+    }
+    res.set('Content-Type', 'application/json; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    res.send(hit.json);
+  } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }
+});
+
+// ---------------------------------------------------------------------------
 // 지수 차트 공통(S&P 500 과 같은 규칙, 야후 종목·시간대만 다름): 나스닥 종합(^IXIC), 코스피(^KS11).
 //   과거 자료: data/<key>-base.json ([날짜,시가,고가,저가,종가], 이평선은 서버가 계산) + 접속 때 야후에서 이어받기(메모리 캐시)
 //   확정 봉: 미국 장 마감 뒤 한국시간 06:30 이후에만 붙고, 장중 값이 든 마지막 줄은 저장하지 않는다.

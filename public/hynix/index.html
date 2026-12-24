@@ -32,7 +32,7 @@ body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #i
   <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="meas">등락률</button><button id="log">로그</button><button id="fs">전체화면</button>
  </div>
  <div id="wrap"><canvas id="c"></canvas></div>
- <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 자료: 이지 인베스팅 일봉(2003-04-14~, 그 앞은 주가 조정이 안 된 값이라 뺐어요) · 장중 봉은 넣지 않고 마감된 날까지만 보여요</div>
+ <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 자료: 이지 인베스팅 일봉(2003-04-14~, 그 앞은 주가 조정이 안 된 값이라 뺐어요) · 오늘 봉은 장중에 점선 윤곽으로 보여요(약 1분 지연, 저장은 안 함)</div>
 </div>
 <script>
 const RED='#e00000',BLUE='#1f4fe0',ORG='#ff9800',CUT='2003-04-14';
@@ -244,7 +244,64 @@ function setTF(t){
  setLive('','');resize();$('recent').click();
  if(t==='d')liveTick();
 }
-function setLive(){}function liveTick(){}
+// ---- 장중 봉 실시간 표시 -----------------------------------------------------------------
+// 저장 자료(Dc)에는 확정된 봉만 있다. 오늘(진행 중) 봉은 /api/kospi-live 값으로 화면에서만 덮어 그리고, 저장하지 않는다.
+// 현재가를 오늘 종가로 보고 5·20·60·120·240일선을 매번 다시 계산한다(이평박스는 D를 읽어 그릴 때마다 다시 계산됨).
+// 장이 닫혔거나(주말·휴장 포함) 확정 봉이 저장 자료에 들어오면 덮어쓰기를 끝낸다. 실패하면 확정 봉만 보인다.
+let liveTimer=null,finalWait=null,finalTries=0,liveBusy=false;
+const LIVE_FAIL_MSG='실시간 연결 안 됨, 마지막 확정 봉 기준';
+function setLive(kind,text){const e=$('live');e.className=kind||'';e.textContent=text||''}
+function maWith(n,price){const L=Dc.length;if(L<n-1)return null;let s=price;for(let k=L-n+1;k<L;k++)s+=Dc[k][4];return Math.round(s/n*100)/100}
+function applyLive(l){
+ const wasSel=sel===D.length-1||sel===liveIdx;
+ const row=[l.date,l.open,l.high,l.low,l.price,maWith(5,l.price),maWith(20,l.price),maWith(60,l.price),maWith(120,l.price),maWith(240,l.price),maWith(MA[5][0],l.price)];
+ D=Dc.concat([row]);liveIdx=Dc.length;liveRef=l;
+ if(wasSel||sel<0)sel=liveIdx;
+ draw();
+}
+function clearLive(){
+ if(liveIdx<0)return;
+ if(sel===liveIdx)sel=Dc.length-1;
+ D=Dc;liveIdx=-1;liveRef=null;draw();
+}
+function krClock(sec){try{return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(sec*1000))}catch(e){return ''}}
+function replaceConfirmed(j){ // 저장 자료가 새로 확정 봉을 포함하면 교체. 보던 위치는 유지한다.
+ const old=Dc.length,atEnd=first+nvis()>=old-1,wasLast=sel===old-1;
+ if(liveIdx>=0){sel=sel===liveIdx?-2:sel;liveIdx=-1;liveRef=null}
+ D=Dc=j;if(sel===-2||wasLast)sel=D.length-1;
+ if(atEnd)first+=j.length-old;
+ draw();
+}
+async function refetchConfirmed(){
+ try{const j=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+  if(j.length&&j[j.length-1][0]>Dc[Dc.length-1][0]){replaceConfirmed(j);return true}}catch(e){}
+ return false;
+}
+async function liveTick(){
+ clearTimeout(liveTimer);let next=60000; // 장이 닫혀 있으면 1분마다 장이 열렸는지만 확인(서버가 값을 캐시해 부담 없음)
+ try{
+  if(TF!=='d'||liveBusy||!cv.offsetWidth||document.hidden){next=60000;return}
+  liveBusy=true;
+  const r=await fetch('/api/stock-live/hynix',{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const l=await r.json();
+  const lastConfirmed=Dc[Dc.length-1][0];
+  if(l.state==='open'&&l.date>lastConfirmed){
+   applyLive(l);next=60000;finalWait=l.date;finalTries=0;
+   const delay=Math.max(1,Math.round(l.delaySec/60));
+   setLive('on','장중 · 약 '+delay+'분 지연 · 한국시간 '+krClock(l.marketTime)+' 기준 · 점선 윤곽 봉은 확정 전');
+  }else{
+   if(liveIdx>=0)clearLive();
+   setLive('','');
+   // 방금 장이 끝났다면 한국시간 16:00 이후 저장 자료에 확정 봉이 들어올 때까지 가끔 다시 받아 본다
+   if(finalWait&&finalWait>lastConfirmed&&finalTries<18){finalTries++;await refetchConfirmed();}
+   else if(finalWait&&finalWait<=Dc[Dc.length-1][0])finalWait=null;
+  }
+ }catch(e){
+  if(liveIdx>=0)clearLive();
+  setLive('fail',LIVE_FAIL_MSG);next=120000;
+ }finally{liveBusy=false;liveTimer=setTimeout(liveTick,next)}
+}
 ['d','w','m'].forEach(x=>{$('tf-'+x).onclick=()=>{if(TF!==x)setTF(x)}});
 </script>
 </body>

@@ -2715,8 +2715,14 @@ const STOCK_CFG = {
   hynix: { ticker: '000660.KS', from: '2003-04-14', key: 100 },
   samsung: { ticker: '005930.KS', from: '1995-05-02', key: 200 },
 };
+function krNow() { // 한국 날짜·요일·시각(분)
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
+  return { date: p.year + '-' + p.month + '-' + p.day, wd: p.weekday, min: (+p.hour % 24) * 60 + +p.minute };
+}
 function stockBuild(cfg, candles) {
-  const todayKR = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+  const kn = krNow();
+  const closed = kn.min >= 16 * 60; // 한국 16:00 이후면 오늘 봉도 마감된 값
+  const todayKR = closed ? '9999-12-31' : kn.date;
   const rows = candles.filter((c) => c.date >= cfg.from && c.date < todayKR && c.close > 0 && c.open > 0 && c.high > 0 && c.low > 0)
     .map((c) => [c.date, c.open, c.high, c.low, c.close]);
   for (const [k, n] of [5, 20, 60, 120, 240, cfg.key].entries()) {
@@ -2747,6 +2753,17 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
     })().finally(() => { pending = null; });
     return pending;
   };
+  let liveC = null;
+  app.get('/api/stock-live/' + name, async (_req, res) => { // 오늘(진행 중) 봉: 화면에만 덮어 그리고 저장하지 않는다
+    try {
+      if (!liveC || Date.now() - liveC.at > 60 * 1000) liveC = { at: Date.now(), candles: await dynCandles(cfg.ticker) };
+      const kn = krNow(), last = liveC.candles[liveC.candles.length - 1];
+      const openNow = !['Sat', 'Sun'].includes(kn.wd) && kn.min >= 9 * 60 && kn.min < 16 * 60;
+      res.set('Cache-Control', 'no-store');
+      if (!openNow || !last || last.date !== kn.date || !(last.close > 0)) return res.json({ state: 'closed' });
+      res.json({ state: 'open', date: last.date, open: last.open, high: last.high, low: last.low, price: last.close, marketTime: Math.floor(Date.now() / 1000), delaySec: 60 });
+    } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }
+  });
   app.get('/' + name + '/data.json', async (_req, res) => {
     try {
       const c = await get();

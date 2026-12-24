@@ -136,6 +136,14 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'staticalloc',
+    title: '정적 자산배분 백테스트',
+    tabLabel: '정적 배분',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '정적',
+    custom: 'staticalloc', // 자산·비중을 정해 과거 성적(연복리·낙폭)을 돌려 보고 구성을 저장한다 (/api/static-assets)
+    items: [],
+  },
+  {
     id: 'dynalloc',
     title: '동적 자산배분',
     tabLabel: '동적 배분',
@@ -374,6 +382,7 @@ function showTab(tabId) {
   if (tabId === 'alloc') ALLOC_KR.onShow();
   if (tabId === 'allocus') ALLOC_US.onShow();
   if (tabId === 'dynalloc') dynOnShow();
+  if (tabId === 'staticalloc') staticOnShow();
   if (tabId === 'charts') chartsOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
@@ -697,6 +706,10 @@ function buildSections() {
     }
     if (section.custom === 'allocus') {
       ALLOC_US.buildPanel(sec);
+      continue;
+    }
+    if (section.custom === 'staticalloc') {
+      buildStaticPanel(sec);
       continue;
     }
     if (section.custom === 'dynalloc') {
@@ -3039,6 +3052,138 @@ const ALLOC_US = allocMake({
   cashSel: { usd: 'SGOV' },
   etfs: ETFS_US, cash: CASH_US, modes: MODES_US,
 });
+
+// ---- 정적 자산배분 탭: 비중을 정해 백테스트 → 구성 저장 ------------------------------------
+// 월말 종가로 계산한다(월간 자료). 현금은 연 3% 이자. 비중을 바꿀 때 드는 비용은 거래액의 0.1%(수수료 0.05+슬리피지 0.05).
+const ST_KEY = 'static.saved.v1';
+const ST_PRESETS = [
+  { name: '주식60·채권40', w: { sp500: 60, ief: 40 } },
+  { name: '영구 포트폴리오', w: { sp500: 25, tlt: 25, gold: 25, cash: 25 } },
+  { name: '주식·금·채권', w: { sp500: 40, tlt: 20, ief: 20, gold: 20 } },
+  { name: '코스피·나스닥·금', w: { kospi: 40, ixic: 40, gold: 20 } },
+  { name: '코스피·한국채·금', w: { kospi: 40, krbond10: 40, gold: 20 } },
+];
+const st = { data: null, started: false, w: {}, rebal: 'year', chart: null, res: null };
+function stLoad() { try { return JSON.parse(localStorage.getItem(ST_KEY) || '[]'); } catch (_) { return []; } }
+function stSave(list) { try { localStorage.setItem(ST_KEY, JSON.stringify(list)); } catch (_) {} }
+function stBacktest(assets, w, rebal) {
+  const keys = Object.keys(w).filter((k) => w[k] > 0);
+  const real = keys.filter((k) => k !== 'cash');
+  let start = '0000-00', end = '9999-99';
+  for (const k of real) { start = start > assets[k].start ? start : assets[k].start; end = end < assets[k].end ? end : assets[k].end; }
+  if (!real.length) return null;
+  const months = [];
+  for (const m of Object.keys(assets[real[0]].m).sort()) if (m >= start && m <= end && real.every((k) => assets[k].m[m] != null)) months.push(m);
+  if (months.length < 13) return null;
+  const cashR = Math.pow(1.03, 1 / 12) - 1, COST = 0.001;
+  let V = 100; const tw = {}; for (const k of keys) tw[k] = w[k] / 100;
+  let h = {}; for (const k of keys) h[k] = V * tw[k];
+  const eq = [{ m: months[0], v: V }], peakArr = [];
+  let peak = V, mdd = 0, trades = 0;
+  for (let i = 1; i < months.length; i++) {
+    const m = months[i], pm = months[i - 1];
+    for (const k of keys) h[k] *= k === 'cash' ? 1 + cashR : assets[k].m[m] / assets[k].m[pm];
+    V = keys.reduce((a, k) => a + h[k], 0);
+    const doRebal = rebal === 'month' || (rebal === 'year' && m.slice(5) === '12');
+    if (doRebal) {
+      const moved = keys.reduce((a, k) => a + Math.abs(V * tw[k] - h[k]), 0);
+      if (moved > 1e-9) { V -= moved * COST; trades++; }
+      for (const k of keys) h[k] = V * tw[k];
+    }
+    eq.push({ m, v: V });
+    if (V > peak) peak = V;
+    mdd = Math.min(mdd, V / peak - 1);
+  }
+  const yrs = (months.length - 1) / 12;
+  const byYear = {};
+  for (const e of eq) { const y = e.m.slice(0, 4); (byYear[y] = byYear[y] || {})[e.m.slice(5)] = e.v; }
+  const annual = [];
+  let prevEnd = eq[0].v; const ys = Object.keys(byYear).sort();
+  for (const y of ys) { const mm = byYear[y]; const lastM = Object.keys(mm).sort().pop(); const endV = mm[lastM]; annual.push({ year: y, ret: (endV / prevEnd - 1) * 100, part: !(lastM === '12' && (y !== ys[0] || Object.keys(mm).includes('01'))) }); prevEnd = endV; }
+  // 비교: S&P 500 그냥 보유(가격만), 같은 기간
+  const sp = assets.sp500.m; const bench = months.map((m) => 100 * sp[m] / sp[months[0]]);
+  let bpk = 100, bm = 0; for (const v of bench) { bpk = Math.max(bpk, v); bm = Math.min(bm, v / bpk - 1); }
+  return { start: months[0], end: months[months.length - 1], years: yrs, cagr: (Math.pow(V / 100, 1 / yrs) - 1) * 100, mdd: mdd * 100, mult: V / 100, trades, eq, annual,
+    bench: { cagr: (Math.pow(bench[bench.length - 1] / 100, 1 / yrs) - 1) * 100, mdd: bm * 100, series: bench }, months };
+}
+function buildStaticPanel(sec) {
+  const box = document.createElement('div');
+  box.className = 'dyn-panel st-panel';
+  box.innerHTML = '<div class="dyn-body"><div class="signal-loading">불러오는 중…</div></div>';
+  sec.appendChild(box);
+  st.box = box;
+}
+function staticOnShow() {
+  if (st.started) { if (st.chart) try { st.chart.timeScale().fitContent(); } catch (_) {} return; }
+  st.started = true;
+  fetch('/api/static-assets').then((r) => r.json()).then((j) => {
+    st.data = { assets: Object.fromEntries(j.assets.map((a) => [a.key, a])), order: j.assets.map((a) => a.key), note: j.note };
+    st.data.assets.cash = { key: 'cash', name: '현금 (연 3% 이자)', basis: '이자 가정', start: '0000-00', end: '9999-99', m: {} };
+    st.data.order.push('cash');
+    st.w = { ...ST_PRESETS[0].w };
+    staticDraw();
+  }).catch(() => { st.box.querySelector('.dyn-body').textContent = '자료를 못 불러왔어요'; });
+}
+function staticDraw() {
+  const A = st.data.assets, body = st.box.querySelector('.dyn-body');
+  const sum = () => Object.values(st.w).reduce((a, v) => a + (Number(v) || 0), 0);
+  const saved = stLoad();
+  body.innerHTML =
+    '<div class="dyn-cardh">① 비중 정하기 <small>(합계 100%)</small></div>' +
+    '<div class="st-presets">' + ST_PRESETS.map((p, i) => `<button type="button" data-p="${i}">${p.name}</button>`).join('') + '</div>' +
+    '<div class="st-rows">' + st.data.order.map((k) => `<label class="st-row"><span class="st-n">${A[k].name}<small>${k === 'cash' ? '' : A[k].start.slice(0, 4) + '년~ · ' + A[k].basis}</small></span><input type="number" inputmode="decimal" min="0" max="100" step="5" data-k="${k}" value="${st.w[k] || ''}" placeholder="0"><em>%</em></label>`).join('') + '</div>' +
+    '<div class="st-sum"></div>' +
+    '<div class="bt-tabs st-rebal"><button type="button" data-r="year" class="' + (st.rebal === 'year' ? 'active' : '') + '">1년에 한 번 맞추기</button><button type="button" data-r="month" class="' + (st.rebal === 'month' ? 'active' : '') + '">매달 맞추기</button><button type="button" data-r="none" class="' + (st.rebal === 'none' ? 'active' : '') + '">안 맞추기</button></div>' +
+    '<button type="button" class="st-run">② 백테스트 하기</button>' +
+    '<div class="st-result"></div>' +
+    '<div class="dyn-cardh">저장한 구성 <small>(이 폰 브라우저에만 저장돼요)</small></div><div class="st-saved"></div>';
+  const upd = () => {
+    const t = sum(), el = body.querySelector('.st-sum');
+    el.innerHTML = `합계 <b class="${Math.abs(t - 100) < 0.01 ? 'up' : 'down'}">${Math.round(t * 10) / 10}%</b>` + (Math.abs(t - 100) < 0.01 ? '' : ' · 100%로 맞춰 주세요');
+    body.querySelector('.st-run').disabled = Math.abs(t - 100) >= 0.01;
+  };
+  body.querySelectorAll('.st-row input').forEach((inp) => inp.addEventListener('input', () => { st.w[inp.dataset.k] = Number(inp.value) || 0; upd(); }));
+  body.querySelectorAll('.st-presets button').forEach((b) => b.addEventListener('click', () => { st.w = { ...ST_PRESETS[Number(b.dataset.p)].w }; st.res = null; staticDraw(); }));
+  body.querySelectorAll('.st-rebal button').forEach((b) => b.addEventListener('click', () => { st.rebal = b.dataset.r; body.querySelectorAll('.st-rebal button').forEach((x) => x.classList.toggle('active', x === b)); }));
+  body.querySelector('.st-run').addEventListener('click', () => { st.res = stBacktest(A, st.w, st.rebal); drawResult(); });
+  const drawSaved = () => {
+    const list = stLoad(), el = body.querySelector('.st-saved');
+    el.innerHTML = list.length ? list.map((it, i) => `<div class="st-sv"><div class="st-svn"><b>${it.name}</b><small>${Object.entries(it.w).filter(([, v]) => v > 0).map(([k, v]) => `${(A[k] || {}).name ? A[k].name.replace(/ \(.*\)/, '') : k} ${v}%`).join(' · ')} · ${it.rebal === 'year' ? '연 1회' : it.rebal === 'month' ? '매달' : '안 맞춤'}${it.cagr != null ? ` · 연 ${it.cagr.toFixed(1)}% / 낙폭 ${it.mdd.toFixed(1)}%` : ''}</small></div><button type="button" data-a="load" data-i="${i}">불러오기</button><button type="button" data-a="del" data-i="${i}">삭제</button></div>`).join('') : '<div class="dyn-note">아직 저장한 구성이 없어요. 백테스트 뒤에 "이 구성 저장"을 누르면 여기에 생겨요.</div>';
+    el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      const L = stLoad(), it = L[Number(b.dataset.i)];
+      if (b.dataset.a === 'del') { L.splice(Number(b.dataset.i), 1); stSave(L); drawSaved(); return; }
+      st.w = { ...it.w }; st.rebal = it.rebal; st.res = null; staticDraw();
+    }));
+  };
+  const drawResult = () => {
+    const r = st.res, el = body.querySelector('.st-result');
+    if (st.chart) { try { st.chart.remove(); } catch (_) {} st.chart = null; }
+    if (!r) { el.innerHTML = '<div class="dyn-note">고른 자산이 겹치는 기간이 1년이 안 돼서 계산을 못 했어요.</div>'; return; }
+    const f = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+    const first = Object.keys(st.w).filter((k) => st.w[k] > 0 && k !== 'cash').sort((a, b) => A[b].start.localeCompare(A[a].start))[0];
+    el.innerHTML =
+      `<div class="dyn-per">${r.start} ~ ${r.end} (${r.years.toFixed(1)}년) · ${st.rebal === 'year' ? '매년 12월 말에 비중 맞춤' : st.rebal === 'month' ? '매달 비중 맞춤' : '처음 비중 그대로 두기'} · 비중을 맞출 때 거래액의 0.1% 비용 · 기간은 가장 늦게 시작한 <b>${A[first].name.replace(/ \(.*\)/, '')}</b>(${A[first].start.slice(0, 4)}년)에 맞췄어요</div>` +
+      `<div class="dyn-stats"><div class="bt-stat strat"><div class="bt-tag">연복리 (CAGR)</div><div class="dyn-big ${r.cagr >= 0 ? 'up' : 'down'}">${f(r.cagr)}</div></div><div class="bt-stat hold"><div class="bt-tag">최대 낙폭 (MDD)</div><div class="dyn-big down">${r.mdd.toFixed(1)}%</div></div><div class="bt-stat"><div class="bt-tag">총 ${r.mult.toFixed(1)}배</div><div class="dyn-big" style="font-size:15px">맞춘 횟수 ${r.trades}번</div></div></div>` +
+      `<div class="dyn-note">같은 기간 S&amp;P 500 그냥 보유(가격만): 연 ${f(r.bench.cagr)} · 낙폭 ${r.bench.mdd.toFixed(1)}%. 낙폭은 <b>월말 값끼리</b> 잰 거라 달 중간에 더 깊이 빠졌을 수 있어요.</div>` +
+      `<div class="dyn-cardh">100으로 시작 (로그 눈금)</div><div class="dyn-chart" id="stChart"></div><div class="dyn-leg"><i class="g"></i>내 구성 <i class="y"></i>S&amp;P 500 그냥 보유</div>` +
+      `<div class="dyn-cardh">연도별 수익률</div><div class="dyn-tw"><table class="dyn-table"><tbody>${r.annual.slice().reverse().map((a) => `<tr><th>${a.year}${a.part ? '<sup>*</sup>' : ''}</th><td class="${a.ret >= 0 ? 'up' : 'down'}"><b>${a.ret.toFixed(1)}%</b></td></tr>`).join('')}</tbody></table></div><div class="dyn-note">* 1년을 다 못 채운 해</div>` +
+      `<div class="st-savebox"><input type="text" class="st-name" maxlength="20" placeholder="구성 이름 (예: 내 구성 1)"><button type="button" class="st-savebtn">이 구성 저장</button></div>`;
+    const c = el.querySelector('#stChart');
+    const ch = LightweightCharts.createChart(c, { width: c.clientWidth || 340, height: 240, layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8ba396', fontSize: 11 }, grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.06)' } }, rightPriceScale: { mode: 1, borderVisible: false }, timeScale: { borderVisible: false }, handleScroll: false, handleScale: false });
+    const a = ch.addLineSeries({ color: '#2ec28b', lineWidth: 2, priceLineVisible: false });
+    const b = ch.addLineSeries({ color: '#f0b43c', lineWidth: 1, priceLineVisible: false });
+    a.setData(r.eq.map((e) => ({ time: e.m + '-01', value: e.v })));
+    b.setData(r.months.map((m, i) => ({ time: m + '-01', value: r.bench.series[i] })));
+    ch.timeScale().fitContent(); st.chart = ch;
+    el.querySelector('.st-savebtn').addEventListener('click', () => {
+      const nm = (el.querySelector('.st-name').value || '').trim() || ('구성 ' + (stLoad().length + 1));
+      const L = stLoad(); L.push({ name: nm, w: { ...st.w }, rebal: st.rebal, cagr: r.cagr, mdd: r.mdd }); stSave(L); drawSaved();
+      el.querySelector('.st-savebtn').textContent = '저장했어요 ✓';
+    });
+  };
+  upd(); drawSaved();
+  if (st.res) drawResult();
+}
 
 // ---- 동적 자산배분 탭 (변형 듀얼 모멘텀 · BAA 공격형) ---------------------------------------
 // 이지 인베스팅 동적 자산배분과 같은 모양: 이번 달 보유 → 연복리·낙폭·샤프 → 백테스트 차트 → 월별 수익표 → 최근 월별 보유.

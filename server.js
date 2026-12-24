@@ -2833,6 +2833,15 @@ app.get('/api/dyn', async (_req, res) => {
   res.json(dynCache.data);
 });
 
+// /api/static-assets : 정적 자산배분 백테스트용 월말 종가(자료 파일). 자산마다 시작 연도와 기준(가격만/배당 포함)이 달라 화면에 같이 보여 준다.
+let STATIC_MONTHLY = null;
+try { STATIC_MONTHLY = fs.readFileSync(path.join(__dirname, 'data', 'static-monthly.json'), 'utf8'); } catch (_) {}
+app.get('/api/static-assets', (_req, res) => {
+  if (!STATIC_MONTHLY) return res.status(500).json({ error: 'no data' });
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.type('json').send(STATIC_MONTHLY);
+});
+
 // ---------------------------------------------------------------------------
 // /api/crisis : 역대 큰 하락(닷컴버블·금융위기·코로나·2022 금리인상)에서 지수별로 얼마나 빠졌고(전고점→저점 종가), 저점에서 전고점을 되찾기까지 얼마나 걸렸는지.
 // 과거 확정 일봉(data/*-base.json)으로만 계산하므로 한 번 계산하면 서버가 꺼질 때까지 그대로 둔다.

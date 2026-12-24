@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>이더리움 전체 기간 밀어서 보는 차트</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a}}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+#top{padding:8px 10px 4px}
+h1{font-size:16px;margin:0 0 4px}
+#info{font-size:12.5px;line-height:1.5}
+#bar{display:flex;gap:6px;padding:4px 10px;flex-wrap:wrap}
+button{font:inherit;font-size:12.5px;padding:5px 9px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#ff9800;border-color:#ff9800;color:#000}
+#wrap{flex:1;min-height:0;position:relative}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#health{font-size:12px;color:#e8590c}#health:empty{display:none}#live{font-size:12px;margin-top:2px;min-height:0}#live.on{color:#e8590c}#live.fail{color:var(--mut)}
+body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #info{font-size:11.5px;line-height:1.4}body.fs #bar{padding:2px 10px;gap:4px}body.fs button{font-size:11px;padding:3px 7px}body.fs #live{margin-top:0}
+#foot{font-size:11px;color:var(--mut);padding:3px 10px 6px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="top"><h1>이더리움(ETH-USD) 일봉 · 전체 기간</h1><div id="info">불러오는 중…</div><div id="live"></div><div id="health"></div></div>
+ <div id="bar">
+  <button id="tf-d" class="on">일봉</button><button id="tf-w">주봉</button><button id="tf-m">월봉</button>
+  <button data-go="2017-01-01">2017</button><button data-go="2018-01-01">2018</button><button data-go="2020-01-01">2020</button><button data-go="2021-01-01">2021</button><button data-go="2022-01-01">2022</button><button data-go="2024-01-01">2024</button><button id="all">전체</button><button id="recent">최근</button>
+  <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="meas">등락률</button><button id="log">로그</button><button id="fs">전체화면</button>
+ </div>
+ <div id="wrap"><canvas id="c"></canvas></div>
+ <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 일봉은 UTC 기준(한국시간 오전 9시 마감) · 자료: 이지 인베스팅(2017-11-09~) + 야후 파이낸스 ETH-USD</div>
+</div>
+<script>
+const RED='#e00000',BLUE='#1f4fe0',ORG='#ff9800',CUT='0000-00-00'; // 비트코인은 처음부터 시·고·저·종가가 다 있어 선→캔들 전환이 없다
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let D=[],W=0,H=0,dpr=1,cutIdx=0;
+let Dc=[],liveIdx=-1,liveRef=null; // Dc=저장된 확정 봉만, liveIdx=화면에서만 덮어 그린 오늘(장중) 봉의 위치(-1=없음)
+let bw=6,first=0,sel=-1,showBox=true,logMode='auto';
+let measureOn=false,mp=[],yMap=null; // 재기 도구: 켜면 차트에서 두 점을 찍어 상승·하락률을 계산
+const PADR=52,PADB=22,PADT=8,MINBW=0.04,MAXBW=30;
+const MA=[[5,'#000',1,[]],[20,RED,1.8,[]],[60,'#1a9a30',2.6,[]],[120,BLUE,1,[4,3]],[240,'#ff69b4',2.6,[]]];
+const dark=()=>matchMedia('(prefers-color-scheme:dark)').matches;
+function resize(){const r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;draw()}
+const plotW=()=>W-PADR, nvis=()=>plotW()/bw;
+function clampFirst(){first=Math.max(-(nvis()-8),Math.min(first,D.length-8))}
+const xOf=i=>(i-first+0.5)*bw;
+const fmt=v=>v==null?'-':v.toFixed(2);
+function draw(){
+ if(!D.length)return;
+ clampFirst();
+ const i0=Math.max(0,Math.floor(first)-1),i1=Math.min(D.length-1,Math.ceil(first+nvis())+1);
+ let lo=1e9,hi=-1e9;
+ for(let i=i0;i<=i1;i++){lo=Math.min(lo,D[i][3]);hi=Math.max(hi,D[i][2]);for(let k=5;k<=9;k++){const v=D[i][k];if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}}
+ const useLog=logMode==='on'||(logMode==='auto'&&hi/lo>3);
+ const f=useLog?Math.log:(v=>v);
+ let flo=f(lo),fhi=f(hi);const pad=(fhi-flo)*0.06;flo-=pad;fhi+=pad;{const rg=fhi-flo;flo+=voff*rg;fhi+=voff*rg}
+ const ph=H-PADB-PADT,y=v=>PADT+(fhi-f(v))/(fhi-flo)*ph;
+ yMap=y;
+ const fg=dark()?'#eee':'#111',gr=dark()?'#ffffff22':'#0000001a';
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ ctx.font='11px sans-serif';ctx.textBaseline='middle';ctx.textAlign='left';ctx.lineWidth=1;
+ // 가격 눈금
+ const vlo=useLog?Math.exp(flo):flo,vhi=useLog?Math.exp(fhi):fhi;
+ let ticks=[];
+ if(useLog){for(let e=Math.floor(Math.log10(vlo));e<=Math.ceil(Math.log10(vhi));e++)for(const m of [1,2,5]){const v=m*10**e;if(v>vlo&&v<vhi)ticks.push(v)}}
+ else{const raw=(vhi-vlo)/8,mag=10**Math.floor(Math.log10(raw)),st=[1,2,5,10].map(m=>m*mag).find(s=>s>=raw);for(let v=Math.ceil(vlo/st)*st;v<vhi;v+=st)ticks.push(v)}
+ for(const v of ticks){const yy=Math.round(y(v))+.5;ctx.strokeStyle=gr;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(plotW(),yy);ctx.stroke();ctx.fillStyle=fg;ctx.fillText(v>=100?Math.round(v).toLocaleString('en-US'):v,plotW()+4,yy)}
+ // 시간 눈금
+ ctx.textAlign='center';ctx.textBaseline='top';let lastX=-99;
+ const perYear=bw*({d:PY0,w:52,m:12}[TF]),yst=[1,2,5,10,20].find(s=>perYear*s>=44)||20,monthly=perYear>=330;
+ for(let i=i0;i<=i1;i++){
+  const d=D[i][0],pd=i>0?D[i-1][0]:'';
+  const newM=d.slice(0,7)!==pd.slice(0,7),newY=d.slice(0,4)!==pd.slice(0,4);
+  let lab='';
+  if(monthly&&newM){const m=+d.slice(5,7);lab=(m===1)?d.slice(2,4)+'.01':(perYear>=700||m%3===1)?d.slice(2,4)+'.'+d.slice(5,7):''}
+  else if(!monthly&&newY&&(+d.slice(0,4))%yst===0)lab=d.slice(0,4);
+  if(lab){const x=xOf(i);ctx.strokeStyle=gr;ctx.beginPath();ctx.moveTo(Math.round(x)+.5,PADT);ctx.lineTo(Math.round(x)+.5,H-PADB);ctx.stroke();
+   if(x-lastX>(monthly?34:36)&&x>0&&x<plotW()){ctx.fillStyle=fg;ctx.fillText(lab,x,H-PADB+5);lastX=x}}
+ }
+ ctx.save();ctx.beginPath();ctx.rect(0,0,plotW(),H-PADB);ctx.clip();
+ const cw=Math.max(1,bw*0.66);
+ function candle(i,col){const d=D[i],x=xOf(i);ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1;
+  if(i===liveIdx){ctx.setLineDash([3,2]);ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(x,y(d[2]));ctx.lineTo(x,y(d[3]));ctx.stroke();
+   const t=Math.min(y(d[1]),y(d[4])),h=Math.max(2,Math.abs(y(d[1])-y(d[4])));ctx.strokeRect(x-cw/2,t,cw,h);ctx.setLineDash([]);ctx.lineWidth=1;return}
+  ctx.beginPath();ctx.moveTo(x,y(d[2]));ctx.lineTo(x,y(d[3]));ctx.stroke();
+  const t=Math.min(y(d[1]),y(d[4])),h=Math.max(1,Math.abs(y(d[1])-y(d[4])));ctx.fillRect(x-cw/2,t,cw,h)}
+ const candleMode=bw>=1.0;
+ // 종가 선: 1962 이전 항상, 축소 시 전체
+ const lineStart=candleMode?i0:i0, lineEnd=candleMode?Math.min(i1,cutIdx):i1;
+ if(lineEnd>=lineStart){ctx.strokeStyle=dark()?'#ccc':'#222';ctx.lineWidth=candleMode?1.4:1.1;ctx.beginPath();
+  for(let i=lineStart;i<=lineEnd;i++){const x=xOf(i),yy=y(D[i][4]);i===lineStart?ctx.moveTo(x,yy):ctx.lineTo(x,yy)}ctx.stroke()}
+ if(candleMode){for(let i=Math.max(i0,cutIdx);i<=i1;i++)candle(i,D[i][4]>=D[i][1]?RED:BLUE)}
+ MA.forEach(([n,col,wd,dash],k)=>{
+  ctx.strokeStyle=(n===5&&dark())?'#fff':col;ctx.lineWidth=wd;ctx.setLineDash(dash);ctx.beginPath();let st=false;
+  for(let i=i0;i<=i1;i++){const v=D[i][5+k];if(v==null)continue;const x=xOf(i),yy=y(v);if(!st){ctx.moveTo(x,yy);st=true}else ctx.lineTo(x,yy)}
+  ctx.stroke();ctx.setLineDash([]);
+ });
+ if(showBox&&sel>=0){
+  for(const [n,dk,neon] of [[20,'#d00000','#ff2a55'],[60,'#0a8a2a','#39ff14']]){
+   const t=sel,a=t-n;if(a<0)continue;
+   let l=1e9,h=-1e9;for(let i=a;i<=t;i++){l=Math.min(l,D[i][3]);h=Math.max(h,D[i][2])}
+   ctx.strokeStyle=D[t][4]>D[a][4]?dk:neon;ctx.lineWidth=2.4;
+   ctx.strokeRect(xOf(a)-bw/2,y(h),(n+1)*bw,y(l)-y(h));
+   if(candleMode&&a>=cutIdx){candle(a,ORG);candle(t,ORG)}
+   else{ctx.fillStyle=ORG;for(const k of [a,t]){ctx.beginPath();ctx.arc(xOf(k),y(D[k][4]),3.5,0,7);ctx.fill()}}
+  }
+ }
+ if(sel>=0){const x=Math.round(xOf(sel))+.5;ctx.strokeStyle=dark()?'#fff6':'#0006';ctx.setLineDash([3,3]);ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,PADT);ctx.lineTo(x,H-PADB);ctx.stroke();ctx.setLineDash([])}
+ measureDraw(y);
+ ctx.restore();
+ info();
+}
+function info(){
+ const i=sel>=0?sel:D.length-1,d=D[i],p=i>0?D[i-1][4]:d[1],gap=i>0&&(Date.parse(d[0])-Date.parse(D[i-1][0]))>86400000,chg=(d[4]/p-1)*100,col=gap?'inherit':chg>=0?RED:BLUE; // 야후가 빈 날이 끼어 있으면(전봉이 하루보다 멀면) 등락률을 표시하지 않는다
+ let s=`<b>${d[0]}</b>${i===liveIdx?' <b style="color:#e8590c">장중</b>':''} ${i===liveIdx?'현재가':'종가'} <b style="color:${col}">${fmt(d[4])} ${gap?'(전봉과 하루 이상 떨어짐)':'('+(chg>=0?'+':'')+chg.toFixed(2)+'%)'}</b>`+` · 고 ${fmt(d[2])} · 저 ${fmt(d[3])}`+'<br>';
+ {const u=UNIT[TF];s+=`5${u} ${fmt(d[5])} · <span style="color:${RED}">20${u} ${fmt(d[6])}</span> · <span style="color:#1a9a30">60${u} ${fmt(d[7])}</span> · <span style="color:${BLUE}">120${u} ${fmt(d[8])}</span> · <span style="color:#ff69b4">240${u} ${fmt(d[9])}</span>`;}
+ s+=measureText();
+ document.getElementById('info').innerHTML=s;
+}
+
+// ---- 재기(상승·하락률 계산) ----
+const fp=v=>v>=1000?Math.round(v).toLocaleString('en-US'):v.toFixed(2);
+function measureBtn(){const b=document.getElementById('meas');if(!b)return;b.classList.toggle('on',measureOn);b.textContent=!measureOn?'등락률':mp.length===0?'등락률 (찍고 끌기)':mp.length===1?'등락률 ② 끝점':'등락률 끄기'}
+function measurePt(i,ty){
+ const d=D[i];let v=d[4];
+ if(i>=cutIdx&&yMap){v=Math.abs(ty-yMap(d[2]))<=Math.abs(ty-yMap(d[3]))?d[2]:d[3]} // 캔들의 고가·저가 중 찍은 쪽에 가까운 값
+ return {i,v};
+}
+function measureTap(i,ty){
+ if(mp.length>=2)mp=[];
+ mp.push(measurePt(i,ty));measureBtn();
+}
+function candAt(e){const r=cv.getBoundingClientRect(),x=e.clientX-r.left;return {i:Math.max(0,Math.min(D.length-1,Math.round(first+x/bw-0.5))),ty:e.clientY-r.top,inPlot:x<plotW()}}
+function measureCalc(){
+ if(mp.length<2)return null;
+ const [a,b]=mp[0].i<=mp[1].i?[mp[0],mp[1]]:[mp[1],mp[0]]; // 날짜가 빠른 점이 시작
+ const pct=(b.v/a.v-1)*100;return {a,b,pct};
+}
+function measureText(){
+ const m=measureCalc();if(!m)return '';
+ const col=m.pct>=0?RED:BLUE;
+ return `<br><b>등락률</b> ${D[m.a.i][0]} ${fp(m.a.v)} → ${D[m.b.i][0]} ${fp(m.b.v)} : <b style="color:${col}">${m.pct>=0?'상승 +':'하락 '}${m.pct.toFixed(1)}%</b>`;
+}
+function measureDraw(y){
+ if(!measureOn||!mp.length)return;
+ const dk=dark();
+ ctx.save();
+ const dot=(x,yy,c)=>{ctx.fillStyle=c||ORG;ctx.strokeStyle=dk?'#000':'#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,yy,5,0,7);ctx.fill();ctx.stroke()};
+ const m=measureCalc();
+ if(!m){const q=mp[0];dot(xOf(q.i),y(q.v));ctx.restore();return}
+ const col=m.pct>=0?RED:BLUE;
+ const sx=xOf(m.a.i),sy=y(m.a.v),ex=xOf(m.b.i),ey=y(m.b.v);
+ // ① 시작·끝 가격 높이를 가로 점선으로 긋는다
+ ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,sy);ctx.moveTo(sx,ey);ctx.lineTo(ex,ey);ctx.stroke();ctx.setLineDash([]);
+ // ② 끝점의 날짜에서 세로 화살표: 이 세로 길이가 곧 상승·하락 폭
+ ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(ex,sy);ctx.lineTo(ex,ey);ctx.stroke();
+ const dir=ey>=sy?1:-1;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-6,ey-dir*10);ctx.lineTo(ex+6,ey-dir*10);ctx.closePath();ctx.fill();
+ dot(sx,sy,col);dot(ex,ey,col);
+ // ③ 결과 상자: 세로 화살표 옆
+ const t1=(m.pct>=0?'+':'')+m.pct.toFixed(1)+'%',t2=fp(m.a.v)+' → '+fp(m.b.v);
+ ctx.font='bold 17px sans-serif';const w1=ctx.measureText(t1).width;ctx.font='12px sans-serif';const w2=ctx.measureText(t2).width;
+ const bwid=Math.max(w1,w2)+18,bh=46;
+ let bx=ex+10;if(bx+bwid>plotW()-4)bx=ex-10-bwid;
+ let by=(sy+ey)/2-bh/2;
+ bx=Math.max(4,bx);by=Math.max(PADT+2,Math.min(by,H-PADB-bh-2));
+ ctx.fillStyle=dk?'#1c1f26':'#fff';ctx.strokeStyle=col;ctx.lineWidth=2;
+ ctx.beginPath();ctx.roundRect?ctx.roundRect(bx,by,bwid,bh,8):ctx.rect(bx,by,bwid,bh);ctx.fill();ctx.stroke();
+ ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillStyle=col;ctx.font='bold 17px sans-serif';ctx.fillText(t1,bx+bwid/2,by+16);
+ ctx.fillStyle=dk?'#ddd':'#333';ctx.font='12px sans-serif';ctx.fillText(t2,bx+bwid/2,by+35);
+ ctx.restore();
+}
+let voff=0;document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('button');if(b&&!['zin','zout','box','meas','log','fs'].includes(b.id))voff=0},true);const ptrs=new Map();let drag=null,pinch=null,mdrag=null;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===1){if(measureOn){drag=null;const c=candAt(e);mdrag=c.inPlot?{sx:e.clientX,sy:e.clientY,start:c,moved:false}:null}else drag={x:e.clientX,first,moved:false,sx:e.clientX,y:e.clientY,v0:voff}}
+ if(ptrs.size===2){const [a,b]=[...ptrs.values()];const cx=(a.x+b.x)/2-cv.getBoundingClientRect().left;pinch={d:Math.hypot(a.x-b.x,a.y-b.y),bw,cx,idx:first+cx/bw};drag=null;mdrag=null}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(mdrag&&ptrs.size===1){ // 등락률: 시작 캔들을 누른 채 끝 캔들까지 끌면 계산
+  if(!mdrag.moved&&Math.hypot(e.clientX-mdrag.sx,e.clientY-mdrag.sy)<8)return;
+  mdrag.moved=true;const c=candAt(e);mp=[measurePt(mdrag.start.i,mdrag.start.ty),measurePt(c.i,c.ty)];measureBtn();draw();return}
+ if(pinch&&ptrs.size>=2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);bw=Math.max(MINBW,Math.min(MAXBW,pinch.bw*d/pinch.d));first=pinch.idx-pinch.cx/bw;draw()}
+ else if(drag){if(Math.abs(e.clientX-drag.sx)>4||Math.abs(e.clientY-drag.y)>4)drag.moved=true;first=drag.first-(e.clientX-drag.x)/bw;const ph2=Math.max(100,cv.clientHeight-PADB-PADT);voff=Math.max(-1.5,Math.min(1.5,drag.v0+(e.clientY-drag.y)/ph2));draw()}});
+cv.addEventListener('pointerup',e=>{
+ if(mdrag){const md=mdrag;mdrag=null;if(!md.moved&&ptrs.size===1){measureTap(md.start.i,md.start.ty);draw()}
+  ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===0)drag=null;return}
+ if(drag&&!drag.moved&&ptrs.size===1){const r=cv.getBoundingClientRect(),i=Math.round(first+(e.clientX-r.left)/bw-0.5);if(i>=0&&i<D.length&&e.clientX-r.left<plotW()){if(measureOn)measureTap(i,e.clientY-r.top);else sel=i;draw()}}
+ ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===0)drag=null;if(ptrs.size===1){const [p]=[...ptrs.values()];drag={x:p.x,first,moved:true,sx:p.x,y:p.y,v0:voff}}});
+cv.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);pinch=null;drag=null;mdrag=null});
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),cx=e.clientX-r.left;
+ if(e.ctrlKey||Math.abs(e.deltaY)>Math.abs(e.deltaX)&&!e.shiftKey){const idx=first+cx/bw;bw=Math.max(MINBW,Math.min(MAXBW,bw*(e.deltaY<0?1.12:1/1.12)));first=idx-cx/bw}
+ else first+=(e.deltaX||e.deltaY)/bw;draw()},{passive:false});
+function zoom(f){const cx=plotW()/2,idx=first+cx/bw;bw=Math.max(MINBW,Math.min(MAXBW,bw*f));first=idx-cx/bw;draw()}
+const $=id=>document.getElementById(id);
+$('meas').onclick=()=>{measureOn=!measureOn;mp=[];measureBtn();draw()};
+$('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);
+$('box').onclick=function(){showBox=!showBox;this.classList.toggle('on',showBox);draw()};
+$('log').onclick=function(){logMode=logMode==='auto'?'on':logMode==='on'?'off':'auto';this.textContent=logMode==='auto'?'로그':logMode==='on'?'로그 켬':'로그 끔';this.classList.toggle('on',logMode==='on');draw()};
+$('all').onclick=()=>{bw=plotW()/D.length;first=0;draw()};
+$('recent').onclick=()=>{bw=Math.max(2.4,plotW()/150);first=D.length-nvis()+2;draw()};
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const k=D.findIndex(r=>r[0]>=b.dataset.go);if(k>=0){if(bw<1.5)bw=Math.max(2.4,plotW()/150);first=k-2;draw()}});
+addEventListener('resize',resize);
+// 전체화면(안드로이드 크롬은 가로로 자동 전환). 지원 안 하는 폰에서는 버튼을 숨긴다.
+(function(){const b=document.getElementById('fs'),de=document.documentElement;
+ if(!de.requestFullscreen){b.style.display='none';return}
+ b.onclick=async()=>{if(document.fullscreenElement){document.exitFullscreen();return}
+  try{await de.requestFullscreen()}catch(e){return}
+  try{await screen.orientation.lock('landscape')}catch(e){}};
+ document.addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;
+  document.body.classList.toggle('fs',on);b.textContent=on?'전체화면 닫기':'전체화면';
+  if(!on){try{screen.orientation.unlock()}catch(e){}}
+  setTimeout(resize,150)});
+})();
+
+function healthShow(r){try{const k=location.pathname.split('/').filter(Boolean)[0].toUpperCase();const m=r.headers.get('X-'+k+'-Missing'),f=r.headers.get('X-'+k+'-Filled');const e=document.getElementById('health');if(!e)return;const t=[];if(m)t.push('⚠ 빠진 날: '+m+' (제공처가 아직 값을 안 줌 · 자동 재시도 중)');if(f)t.push('자동 보충(드라이브·5분봉): '+f.replace(/:drive|:coinbase|:csv|:5m/g,'').split(',').join(', '));e.textContent=t.join(' · ')}catch(_){}}
+fetch('data.json?t='+Date.now(),{cache:'no-store'}).then(r=>{healthShow(r);return r.json()}).then(j=>{D=j;Dc=j;cutIdx=D.findIndex(r=>r[0]>=CUT);sel=D.length-1;resize();$('recent').click();liveTick()})
+ .catch(()=>{$('info').textContent='자료를 불러오지 못했습니다'});
+
+
+// ---- 일봉 / 주봉 / 월봉 -------------------------------------------------------------------
+// 확정된 일봉(Dc)을 묶어서 주봉(월~금)·월봉을 만든다. 이평선은 같은 5·20·60·120·240 이지만 "봉 개수" 기준이라 주봉에서는 5주·20주…, 월봉에서는 5개월·20개월…이다.
+// 장중 봉은 일봉에서만 덮어 그린다(주봉·월봉은 확정된 일봉까지만).
+let TF='d';const PY0=365,UNIT={d:'일',w:'주',m:'월'};
+function wkKey(s){const d=new Date(s+'T00:00:00Z'),dow=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-dow);return d.toISOString().slice(0,10)}
+function aggTF(src,mode){
+ const out=[],keyOf=mode==='w'?wkKey:(s=>s.slice(0,7));let cur=null,ck=null;
+ for(const r of src){const k=keyOf(r[0]);
+  if(k!==ck){if(cur)out.push(cur);ck=k;cur=[r[0],r[1],r[2],r[3],r[4]]}
+  else{cur[0]=r[0];cur[2]=Math.max(cur[2],r[2]);cur[3]=Math.min(cur[3],r[3]);cur[4]=r[4]}}
+ if(cur)out.push(cur);
+ for(const [n,,,,] of MA){}
+ MA.forEach(([n],k)=>{let s=0;for(let i=0;i<out.length;i++){s+=out[i][4];if(i>=n)s-=out[i-n][4];out[i][5+k]=i>=n-1?Math.round(s/n*100)/100:null}});
+ return out;
+}
+function setTF(t){
+ TF=t;{const h=document.querySelector('h1');h.textContent=h.textContent.replace(/(일|주|월)봉/,UNIT[t]+'봉')}
+ ['d','w','m'].forEach(x=>$('tf-'+x).classList.toggle('on',x===t));
+ if(liveIdx>=0){liveIdx=-1;liveRef=null}
+ D=t==='d'?Dc:aggTF(Dc,t);
+ cutIdx=Math.max(0,D.findIndex(r=>r[0]>=CUT));sel=D.length-1;mp=[];
+ setLive('','');resize();$('recent').click();
+ if(t==='d')liveTick();
+}
+// ---- 장중 봉 실시간 표시 -----------------------------------------------------------------
+// 저장 자료(Dc)에는 확정된 봉만 있다. 오늘(진행 중) 봉은 /api/eth-live 값으로 화면에서만 덮어 그리고, 저장하지 않는다.
+// 현재가를 오늘 종가로 보고 5·20·60·120·240일선을 매번 다시 계산한다(이평박스는 D를 읽어 그릴 때마다 다시 계산됨).
+// 장이 닫혔거나(주말·휴장 포함) 확정 봉이 저장 자료에 들어오면 덮어쓰기를 끝낸다. 실패하면 확정 봉만 보인다.
+let liveTimer=null,finalWait=null,finalTries=0,liveBusy=false;
+const LIVE_FAIL_MSG='실시간 연결 안 됨, 마지막 확정 봉 기준';
+function setLive(kind,text){const e=$('live');e.className=kind||'';e.textContent=text||''}
+function maWith(n,price){const L=Dc.length;if(L<n-1)return null;let s=price;for(let k=L-n+1;k<L;k++)s+=Dc[k][4];return Math.round(s/n*100)/100}
+function applyLive(l){
+ const wasSel=sel===D.length-1||sel===liveIdx;
+ const row=[l.date,l.open,l.high,l.low,l.price,maWith(5,l.price),maWith(20,l.price),maWith(60,l.price),maWith(120,l.price),maWith(240,l.price)];
+ D=Dc.concat([row]);liveIdx=Dc.length;liveRef=l;
+ if(wasSel||sel<0)sel=liveIdx;
+ draw();
+}
+function clearLive(){
+ if(liveIdx<0)return;
+ if(sel===liveIdx)sel=Dc.length-1;
+ D=Dc;liveIdx=-1;liveRef=null;draw();
+}
+function krClock(sec){try{return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(sec*1000))}catch(e){return ''}}
+function replaceConfirmed(j){ // 저장 자료가 새로 확정 봉을 포함하면 교체. 보던 위치는 유지한다.
+ const old=Dc.length,atEnd=first+nvis()>=old-1,wasLast=sel===old-1;
+ if(liveIdx>=0){sel=sel===liveIdx?-2:sel;liveIdx=-1;liveRef=null}
+ D=Dc=j;if(sel===-2||wasLast)sel=D.length-1;
+ if(atEnd)first+=j.length-old;
+ draw();
+}
+async function refetchConfirmed(){
+ try{const j=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+  if(j.length&&j[j.length-1][0]>Dc[Dc.length-1][0]){replaceConfirmed(j);return true}}catch(e){}
+ return false;
+}
+async function liveTick(){
+ clearTimeout(liveTimer);let next=60000; // 비트코인은 항상 열려 있다. 실패했을 때만 간격을 늘린다
+ try{
+  if(TF!=='d'||liveBusy||!cv.offsetWidth||document.hidden){next=60000;return}
+  liveBusy=true;
+  const r=await fetch('/api/eth-live',{cache:'no-store'});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const l=await r.json();
+  const lastConfirmed=Dc[Dc.length-1][0];
+  if(l.state==='open'&&l.date>lastConfirmed){
+   applyLive(l);next=60000;finalWait=l.date;finalTries=0;
+   const delayTxt=l.delaySec<90?'1분 이내 지연':'약 '+Math.round(l.delaySec/60)+'분 지연';
+   setLive('on','장중 · '+delayTxt+' · 한국시간 '+krClock(l.marketTime)+' 기준 · 점선 윤곽 봉은 확정 전');
+  }else{
+   if(liveIdx>=0)clearLive();
+   setLive('','');
+   // 방금 새 UTC일이 시작돼 어제 봉이 확정될 때(한국시간 9시 10분 이후) 저장 자료에 확정 봉이 들어올 때까지 가끔 다시 받아 본다
+   if(finalWait&&finalWait>lastConfirmed&&finalTries<18){finalTries++;await refetchConfirmed();}
+   else if(finalWait&&finalWait<=Dc[Dc.length-1][0])finalWait=null;
+  }
+ }catch(e){
+  if(liveIdx>=0)clearLive();
+  setLive('fail',LIVE_FAIL_MSG);next=120000;
+ }finally{liveBusy=false;liveTimer=setTimeout(liveTick,next)}
+}
+['d','w','m'].forEach(x=>{$('tf-'+x).onclick=()=>{if(TF!==x)setTF(x)}});
+</script>
+</body>
+</html>

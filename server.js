@@ -2369,6 +2369,62 @@ app.get('/api/btc-live', async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// 이더리움 차트: 비트코인 차트와 같은 방식(UTC 일봉, 확정 봉만 저장, 오늘 봉은 화면에서만).
+// 과거 자료 data/eth-base.json(이지 인베스팅 일봉 2017-11-09~), 그 뒤는 야후 ETH-USD 에서 이어받는다(메모리 캐시).
+// ---------------------------------------------------------------------------
+const ETH_BASE_FILE = path.join(__dirname, 'data', 'eth-base.json');
+let ethBase = null, ethCache = null, ethPending = null;
+async function ethRefresh() {
+  if (!ethBase) ethBase = JSON.parse(fs.readFileSync(ETH_BASE_FILE, 'utf8'));
+  const baseLast = ethBase[ethBase.length - 1][0], nowMs = Date.now();
+  let tail = [], tailError = null;
+  try {
+    const p1 = Math.floor(Date.parse(baseLast + 'T00:00:00Z') / 1000) - 2 * 86400;
+    tail = btcParseYahoo(await fetchYahooChart('ETH-USD', { period1: p1, period2: Math.floor(nowMs / 1000) + 86400 }, '1d'), baseLast, nowMs);
+  } catch (e) { tailError = String((e && e.message) || e); console.error('[eth] 야후 이어받기 실패:', tailError); }
+  if (tailError && !tail.length && ethCache) tail = ethCache.tail;
+  const rows = sp500WithMa(ethBase.concat(tail), 0);
+  const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
+  ethCache = { at: tailError ? nowMs - BTC_TTL_MS + 2 * 60 * 1000 : nowMs, tail, json, gz: zlib.gzipSync(json), lastDate: rows[rows.length - 1][0], tailError };
+  return ethCache;
+}
+async function ethGet() {
+  const now = Date.now();
+  if (ethCache && now - ethCache.at < BTC_TTL_MS && !(ethCache.lastDate < utcDay(now - BTC_CONFIRM_DELAY_MS) && now - ethCache.at > 2 * 60 * 1000)) return ethCache;
+  if (!ethPending) ethPending = ethRefresh().finally(() => { ethPending = null; });
+  return ethPending;
+}
+app.get('/eth/data.json', async (req, res) => {
+  try {
+    const c = await ethGet();
+    res.set('Content-Type', 'application/json; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    res.set('X-ETH-Last-Date', c.lastDate);
+    if (c.tailError) res.set('X-ETH-Tail-Error', encodeURIComponent(c.tailError));
+    if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.set('Content-Encoding', 'gzip'); res.set('Vary', 'Accept-Encoding'); return res.send(c.gz); }
+    res.send(c.json);
+  } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
+});
+let ethLiveCache = null, ethLivePending = null;
+async function ethLiveRefresh() {
+  const nowMs = Date.now();
+  try {
+    ethLiveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body: btcLiveParse(await fetchYahooChart('ETH-USD', '1d', '5m'), nowMs) };
+  } catch (e) {
+    const msg = String((e && e.message) || e), m = /Yahoo HTTP (\d+)/.exec(msg), us = m ? Number(m[1]) : null;
+    console.error('[eth-live] 실패:', msg);
+    ethLiveCache = { at: nowMs, ttl: BTC_LIVE_ERR_TTL_MS, status: 502, body: { error: msg, upstreamStatus: us, reason: (e && e.reason) || (us ? 'http' : 'network'), fetchedAt: Math.floor(nowMs / 1000) } };
+  }
+  return ethLiveCache;
+}
+app.get('/api/eth-live', async (_req, res) => {
+  let c = ethLiveCache;
+  if (!c || Date.now() - c.at >= c.ttl) { if (!ethLivePending) ethLivePending = ethLiveRefresh().finally(() => { ethLivePending = null; }); c = await ethLivePending; }
+  res.set('Cache-Control', 'no-store');
+  res.status(c.status).json(c.body);
+});
+
+// ---------------------------------------------------------------------------
 // 지수 차트 공통(S&P 500 과 같은 규칙, 야후 종목·시간대만 다름): 나스닥 종합(^IXIC), 코스피(^KS11).
 //   과거 자료: data/<key>-base.json ([날짜,시가,고가,저가,종가], 이평선은 서버가 계산) + 접속 때 야후에서 이어받기(메모리 캐시)
 //   확정 봉: 미국 장 마감 뒤 한국시간 06:30 이후에만 붙고, 장중 값이 든 마지막 줄은 저장하지 않는다.

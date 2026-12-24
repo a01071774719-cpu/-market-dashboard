@@ -3491,7 +3491,8 @@ const CHART_SUBS = [
   { id: 'ixic', label: '나스닥 종합', title: '나스닥 종합 차트 (1971~)', src: '/ixic/index.html' }, // 자료는 /ixic/data.json (야후 ^IXIC)
   { id: 'kospi', label: '코스피', title: '코스피 차트 (1996~)', src: '/kospi/index.html' }, // 자료는 /kospi/data.json (야후 ^KS11, 한국시간 날짜)
   { id: 'gold', label: '금', title: '금 차트 (1970~, 현물 → 선물)', src: '/gold/index.html' }, // 자료는 /gold/data.json (인베스팅 현물 + 야후 GC=F)
-  { id: 'btc', label: '비트코인', title: '비트코인 차트 (2014~)', src: '/btc/index.html' }, // 자료는 /btc/data.json (야후 BTC-USD, UTC 일봉)
+  { id: 'btc', label: '비트코인', title: '비트코인 차트 (2014~)', src: '/btc/index.html' },
+  { id: 'eth', label: '이더리움', title: '이더리움 차트 (2017~)', src: '/eth/index.html' }, // 자료는 /eth/data.json (야후 ETH-USD, UTC 일봉)
 ];
 const chartsUi = { sub: CHART_SUBS[0].id, bar: null, frames: {} };
 function buildChartsPanel(sec) {

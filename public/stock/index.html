@@ -201,7 +201,7 @@ $('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);
 $('box').onclick=function(){showBox=!showBox;this.classList.toggle('on',showBox);draw()};
 $('log').onclick=function(){logMode=logMode==='auto'?'on':logMode==='on'?'off':'auto';this.textContent=logMode==='auto'?'로그':logMode==='on'?'로그 켬':'로그 끔';this.classList.toggle('on',logMode==='on');draw()};
 $('all').onclick=()=>{bw=Math.min(MAXBW,plotW()/(D.length+3));first=-1;draw()};
-$('recent').onclick=()=>{bw=Math.min(MAXBW,Math.max(plotW()/(D.length+3),plotW()/150));first=Math.min(-1,D.length-nvis()+2);draw()};
+$('recent').onclick=()=>{bw=Math.min(MAXBW,Math.max(plotW()/(D.length+3),plotW()/150));first=D.length<=150?-1:D.length-nvis()+2;draw()};
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const k=D.findIndex(r=>r[0]>=b.dataset.go);if(k>=0){if(bw<1.5)bw=Math.max(2.4,plotW()/150);first=k-2;draw()}});
 addEventListener('resize',resize);
 // 전체화면(안드로이드 크롬은 가로로 자동 전환). 지원 안 하는 폰에서는 버튼을 숨긴다.

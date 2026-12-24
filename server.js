@@ -2585,10 +2585,14 @@ app.listen(PORT, () => {
 // /api/signal : 시장 신호등. 지수별로 60일선이 240일선 아래(데드크로스 상태)인지 위(정배열)인지,
 // 그 상태가 언제부터인지, 종가가 240일선보다 몇 % 위·아래인지. 저장된 확정 일봉(data.json 과 같은 자료)만 쓴다.
 const SIGNAL_ITEMS = [['kospi', '코스피'], ['sp500', 'S&P 500'], ['ixic', '나스닥']];
-function signalFromRows(rows) {
+// 단계(정상·조심·약세장)와 백테스트에 쓰는 이동평균선: 코스피는 120일선(행의 8번 칸), 나머지는 240일선(9번 칸). 60/240 크로스 표시는 그대로 240일선.
+const MA_COL = { kospi: 8 };
+const maColOf = (key) => MA_COL[key] || 9;
+const maDaysOf = (key) => (maColOf(key) === 8 ? 120 : 240);
+function signalFromRows(rows, col = 9) {
   const last = rows[rows.length - 1];
-  const c = last[4], m60 = last[7], m240 = last[9];
-  if (m60 == null || m240 == null) return null;
+  const c = last[4], m60 = last[7], m240 = last[9], mS = last[col];
+  if (m60 == null || m240 == null || mS == null) return null;
   const dead = m60 < m240;
   let since = null; // 지금 상태가 시작된 첫 날 (60일선·240일선이 둘 다 있는 날만 비교)
   let n = 0;
@@ -2601,9 +2605,9 @@ function signalFromRows(rows) {
   // 240일선 단계: 종가가 240일선 아래로 뚫린 날의 종가 대비, 뚫린 뒤 최대 몇 % 빠졌는지로 나눈다.
   // 정상(240일선 위) / 조심(뚫림, 10% 안) / 약세장(뚫린 뒤 10% 이상)
   let stage = 'normal', breakDate = null, breakDepthPct = 0, breakDays = 0;
-  if (c < m240) {
+  if (c < mS) {
     let i0 = rows.length - 1;
-    while (i0 > 0 && rows[i0 - 1][9] != null && rows[i0 - 1][4] < rows[i0 - 1][9]) i0--;
+    while (i0 > 0 && rows[i0 - 1][col] != null && rows[i0 - 1][4] < rows[i0 - 1][col]) i0--;
     const p0 = rows[i0][4];
     let low = p0;
     for (let i = i0; i < rows.length; i++) if (rows[i][4] < low) low = rows[i][4];
@@ -2617,7 +2621,7 @@ function signalFromRows(rows) {
     date: last[0], close: c, ma60: m60, ma240: m240,
     state: dead ? 'dead' : 'golden',
     since, days: n, // days: 그 상태로 지낸 거래일 수
-    gap240Pct: Math.round((c / m240 - 1) * 1000) / 10,
+    maN: col === 8 ? 120 : 240, gapPct: Math.round((c / mS - 1) * 1000) / 10,
     ma60Gap240Pct: Math.round((m60 / m240 - 1) * 1000) / 10,
   };
 }
@@ -2625,7 +2629,7 @@ app.get('/api/signal', async (_req, res) => {
   const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
     try {
       const c = await SIGNAL_SRC[key]();
-      const sig = signalFromRows(JSON.parse(c.json));
+      const sig = signalFromRows(JSON.parse(c.json), maColOf(key));
       return sig ? { key, name, ...sig } : { key, name, error: '이동평균 계산 불가' };
     } catch (e) {
       return { key, name, error: String((e && e.message) || e) };
@@ -2640,8 +2644,9 @@ app.get('/api/signal', async (_req, res) => {
 // 현금일 때는 연 3% 이자(거래일 252일로 나눠 매일 붙임). 비교 대상은 같은 기간 그냥 보유(수수료 없음).
 let SP_DIV_YIELD = null;
 try { SP_DIV_YIELD = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'sp500-div-yield.json'), 'utf8')); } catch (_) {}
-function bt240(rows, fromDate, yld) {
-  const r = rows.filter((x) => Number.isFinite(x[4]) && x[9] != null && (!fromDate || x[0] >= fromDate));
+function bt240(rows, fromDate, yld, col = 9) {
+  // 시작일은 240일선이 생기는 날로 고정(120일선·240일선 비교가 같은 기간이 되게)
+  const r = rows.filter((x) => Number.isFinite(x[4]) && x[9] != null && x[col] != null && (!fromDate || x[0] >= fromDate));
   if (r.length < 300) return null;
   const COST = 0.001, CASH_D = Math.pow(1.03, 1 / 252) - 1;
   let eq = 1, bh = 1, peak = 1, bpeak = 1, mdd = 0, bmdd = 0, trades = 0, hold = false, heldDays = 0, lastSwitch = null;
@@ -2656,7 +2661,7 @@ function bt240(rows, fromDate, yld) {
         deq *= dhold ? 1 + g : 1 + CASH_D; dbh *= 1 + g;
       }
     }
-    const want = r[i][4] >= r[i][9];
+    const want = r[i][4] >= r[i][col];
     if (want !== hold) { eq *= 1 - COST; trades++; hold = want; lastSwitch = r[i][0]; }
     if (eq > peak) peak = eq; if (eq / peak - 1 < mdd) mdd = eq / peak - 1;
     if (bh > bpeak) bpeak = bh; if (bh / bpeak - 1 < bmdd) bmdd = bh / bpeak - 1;
@@ -2677,6 +2682,7 @@ function bt240(rows, fromDate, yld) {
       strat: { cagr: pct(Math.pow(deq, 1 / yrs) - 1), mdd: pct(dmdd), mult: Math.round(deq * 10) / 10 },
       hold: { cagr: pct(Math.pow(dbh, 1 / yrs) - 1), mdd: pct(dbmdd), mult: Math.round(dbh * 10) / 10 },
     } : null,
+    maN: col === 8 ? 120 : 240,
     trades, inMarketPct: Math.round((heldDays / (r.length - 1)) * 100),
     now: hold ? 'hold' : 'cash', lastSwitch,
   };
@@ -2686,11 +2692,17 @@ app.get('/api/bt240', async (_req, res) => {
     try {
       const rows = JSON.parse((await SIGNAL_SRC[key]()).json);
       const yld = key === 'sp500' ? SP_DIV_YIELD : key === 'ixic' ? 0.01 : null; // S&P 500: 실러 월별 배당수익률 / 나스닥: 연 1% 일정(어림) / 코스피: 자료 준비 중
-      return { key, name, all: bt240(rows, '1972-01-17', yld), since2000: bt240(rows, '2000-01-01', yld) };
+      const col = maColOf(key);
+      const out = { key, name, maN: maDaysOf(key), all: bt240(rows, '1972-01-17', yld, col), since2000: bt240(rows, '2000-01-01', yld, col) };
+      if (col !== 9) { // 참고용: 같은 지수를 240일선으로 했을 때
+        if (out.all) out.all.alt = bt240(rows, '1972-01-17', yld, 9);
+        if (out.since2000) out.since2000.alt = bt240(rows, '2000-01-01', yld, 9);
+      }
+      return out;
     } catch (e) { return { key, name, error: String((e && e.message) || e) }; }
   }));
   res.set('Cache-Control', 'public, max-age=300');
-  res.json({ rule: '종가가 240일선 위면 보유, 아래면 현금 · 신호일 종가 체결 · 매매마다 0.1%(수수료 0.05+슬리피지 0.05) · 현금 이자 연 3%', items });
+  res.json({ rule: '종가가 이동평균선(코스피 120일선, S&P 500·나스닥 240일선) 위면 보유, 아래면 현금 · 신호일 종가 체결 · 매매마다 0.1%(수수료 0.05+슬리피지 0.05) · 현금 이자 연 3%', items });
 });
 
 // ---------------------------------------------------------------------------

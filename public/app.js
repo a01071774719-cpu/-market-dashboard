@@ -396,6 +396,7 @@ const SIGNAL_STAGE = {
 };
 const SIGNAL_WHY = `
 <h4>어떻게 판단하나요</h4>
+<p><b>코스피는 120일선, 나머지(S&amp;P 500·나스닥)는 240일선</b>으로 봅니다(이유는 아래 "코스피는 왜 120일선인가요"). 아래 설명의 옛 숫자는 240일선 기준이에요.</p>
 <p>지수 종가가 <b>240일선</b>(약 1년 평균) 아래로 내려가면 <b>뚫렸다</b>고 봅니다. 그 뒤 <b>뚫린 날 종가보다 얼마나 더 빠졌는지</b>로 3단계를 나눕니다.</p>
 <ul>
 <li><b class="st normal">정상</b> 240일선 위 (강세장)</li>
@@ -424,6 +425,14 @@ const SIGNAL_WHY = `
 </ul>
 <h4>이 규칙을 따랐다면</h4>
 <p>240일선 위일 때만 지수를 들고(아래면 현금 연 3%) 최대낙폭이 S&amp;P 500 -57%→-26%, 코스피 -75%→-39%, 나스닥 -78%→-46%로 줄었어요. 수익은 비슷하거나 조금 낮았어요.</p>
+<h4>코스피는 왜 120일선인가요</h4>
+<p>코스피는 급락한 뒤 V자로 빨리 되오르는 일이 많아서(2008·2020·2026년), 느린 240일선은 다시 사는 때를 놓쳤어요. 같은 규칙(위면 보유, 아래면 현금, 수수료 0.1%·이자 연 3%, 가격만)으로 비교했어요.</p>
+<ul>
+<li><b>연수익:</b> 1980년 말부터 120일선 11.4% 대 240일선 10.1%, 2000년 이후 8.1% 대 5.1%.</li>
+<li><b>60~180일선 어디를 써도</b> 240일선보다 수익이 좋았어요. 120일 하나만 우연히 튄 게 아니에요.</li>
+<li><b>대가:</b> 사고파는 횟수가 늘고(전체 476번 대 338번) 최대낙폭이 -46% 대 -39%로 더 깊어요.</li>
+<li><b>10% 기준은 그대로예요.</b> 120일선을 뚫은 경우 84%는 10%도 안 빠졌고, 10% 넘게 빠진 경우의 절반(48%)은 20% 넘게 이어졌어요.</li>
+</ul>
 <h4>알아 둘 점</h4>
 <ul>
 <li>과거 계산이고 미래를 보장하지 않아요. 가격지수 기준이고 세금·수수료(편도 0.1%)는 단순하게 넣었어요.</li>
@@ -487,7 +496,7 @@ function buildSignalStrip(sec) {
         row.innerHTML =
           `<span class="signal-name">${it.name}</span>` +
           `<span class="signal-badge">${st.label}</span>` +
-          `<span class="signal-detail">종가는 240일선보다 <b class="${it.gap240Pct >= 0 ? 'up' : 'down'}">${sgn(it.gap240Pct)}</b>${brk}<br>${st.say} · ${cross}</span>`;
+          `<span class="signal-detail">종가는 ${it.maN || 240}일선보다 <b class="${it.gapPct >= 0 ? 'up' : 'down'}">${sgn(it.gapPct)}</b>${brk}<br>${st.say.replace('240일선', (it.maN || 240) + '일선')} · ${cross}</span>`;
       }
       if (!it.error && CHART_SUBS.some((c) => c.id === it.key)) {
         row.classList.add('go-chart');
@@ -517,11 +526,11 @@ function buildBt240Card(sec) {
   const box = document.createElement('div');
   box.className = 'bt-card';
   box.innerHTML =
-    '<button type="button" class="bt-hero bt-toggle" aria-expanded="false"><div class="bt-title">📊 240일선 백테스트 <span class="bt-arrow">펼치기 ▾</span></div><div class="bt-sub">위에 서면 사고, 아래면 판다</div><div class="bt-take"></div></button>' +
+    '<button type="button" class="bt-hero bt-toggle" aria-expanded="false"><div class="bt-title">📊 이동평균선 백테스트 <span class="bt-arrow">펼치기 ▾</span></div><div class="bt-sub">코스피 120일선 · 미국 240일선 — 위에 서면 사고, 아래면 판다</div><div class="bt-take"></div></button>' +
     '<div class="bt-open" hidden>' +
     '<div class="bt-tabs"><button type="button" data-p="all" class="active">1972년부터</button><button type="button" data-p="since2000">2000년 이후</button></div>' +
     '<div class="bt-tabs bt-basis"><button type="button" data-b="price" class="active">가격만 (배당 빼고)</button><button type="button" data-b="div">배당 포함</button></div>' +
-    '<div class="bt-why">※ 1972년부터 같은 기간으로 맞췄어요 (나스닥이 1972년에 생겼기 때문). 코스피는 자료가 1980년 말부터 있어서 그때부터예요.</div>' +
+    '<div class="bt-why">※ 1972년부터 같은 기간으로 맞췄어요 (나스닥이 1972년에 생겼기 때문). 코스피는 자료가 1980년 말부터 있어서 그때부터예요. <b>코스피만 120일선</b>으로 했어요(240일선보다 수익이 좋았고, 낙폭은 더 깊어요. 비교 숫자는 코스피 칸 아래에 있어요).</div>' +
     '<div class="bt-remark"><b>💡 왜 기간마다 수익이 다를까?</b><br>· <b>1972년부터</b>: 1973~74년·2000년·2008년 폭락이 들어 있지만, 1980~90년대 큰 상승(특히 1995~2000년 급등)이 같이 들어 있어서 수익이 높아요.<br>· <b>2000년 이후</b>: 시작이 닷컴버블 꼭대기라서 2000~2012년 13년이 거의 제자리였어요(존버 연수익 S&amp;P −0.2%, 나스닥 −2.4%). 그래서 평균이 크게 떨어져요.<br>· 2013년 이후 대세 상승장은 두 기간 모두에 들어 있어서 둘의 차이를 만들지는 않아요.</div>' +
     '<div class="bt-body"><div class="signal-loading">불러오는 중…</div></div>' +
     '<div class="bt-rule"></div></div>';
@@ -554,15 +563,17 @@ function buildBt240Card(sec) {
       if (!d) return `<div class="bt-item"><div class="bt-head"><span class="bt-name">${it.name}</span></div><div class="bt-div">배당 포함 숫자는 아직 없어요 (배당 자료 준비 중). 위 "가격만"을 누르면 가격 기준 숫자가 나와요.</div></div>`;
       const holdNow = d.now === 'hold';
       const mx = Math.max(Math.abs(d.strat.mdd), Math.abs(d.hold.mdd));
+      const al = it[per] && it[per].alt && basis === 'price' ? it[per].alt : null;
+      const alt = al ? `<div class="bt-div">참고: 같은 코스피를 <b>240일선</b>으로 하면 연 <b class="${cls(al.strat.cagr)}">${f(al.strat.cagr)}</b> · 낙폭 <b class="down">${al.strat.mdd.toFixed(1)}%</b> · ${al.trades}번 (120일선은 ${d.trades}번)</div>` : '';
       const dv = false ? `<div class="bt-div"><b>배당 포함(어림)</b> 전략 <b class="${cls(d.div.strat.cagr)}">${f(d.div.strat.cagr)}</b> · 낙폭 <b class="down">${d.div.strat.mdd.toFixed(1)}%</b> &nbsp;/&nbsp; 보유 <b class="${cls(d.div.hold.cagr)}">${f(d.div.hold.cagr)}</b> · 낙폭 <b class="down">${d.div.hold.mdd.toFixed(1)}%</b></div>` : '';
       return `<div class="bt-item">` +
-        `<div class="bt-head"><span class="bt-name">${it.name}</span><span class="bt-pill ${holdNow ? 'on' : 'off'}">${holdNow ? '지금 보유' : '지금 현금'}</span><span class="bt-per">${d.from.slice(0, 4)}~${d.to.slice(0, 4)} · ${d.years}년 · ${basis === 'div' ? (d.approx ? '배당 포함(어림)' : '배당 포함') : '가격만'}</span></div>` +
+        `<div class="bt-head"><span class="bt-name">${it.name}</span><span class="bt-pill ${holdNow ? 'on' : 'off'}">${holdNow ? '지금 보유' : '지금 현금'}</span><span class="bt-per">${d.from.slice(0, 4)}~${d.to.slice(0, 4)} · ${d.years}년 · ${d.maN || 240}일선 · ${basis === 'div' ? (d.approx ? '배당 포함(어림)' : '배당 포함') : '가격만'}</span></div>` +
         `<div class="bt-grid">` +
-        `<div class="bt-stat strat"><div class="bt-tag">240일선 전략</div><div class="bt-row"><span>연 수익</span><b class="${cls(d.strat.cagr)}">${f(d.strat.cagr)}</b></div><div class="bt-row"><span>최대 낙폭</span><b class="down">${d.strat.mdd.toFixed(1)}%</b></div></div>` +
+        `<div class="bt-stat strat"><div class="bt-tag">${d.maN || 240}일선 전략</div><div class="bt-row"><span>연 수익</span><b class="${cls(d.strat.cagr)}">${f(d.strat.cagr)}</b></div><div class="bt-row"><span>최대 낙폭</span><b class="down">${d.strat.mdd.toFixed(1)}%</b></div></div>` +
         `<div class="bt-stat hold"><div class="bt-tag">존버 (그냥 보유)</div><div class="bt-row"><span>연 수익</span><b class="${cls(d.hold.cagr)}">${f(d.hold.cagr)}</b></div><div class="bt-row"><span>최대 낙폭</span><b class="down">${d.hold.mdd.toFixed(1)}%</b></div></div>` +
         `</div>` +
         `<div class="bt-bars">${bar('전략', d.strat.mdd, mx, 'g')}${bar('보유', d.hold.mdd, mx, 'r')}</div>` +
-        dv +
+        dv + alt +
         `<div class="bt-note">사고판 ${d.trades}번 · 시장에 있던 날 ${d.inMarketPct}% · 총 ${d.strat.mult}배 (보유 ${d.hold.mult}배)</div></div>`;
     }).join('');
   };

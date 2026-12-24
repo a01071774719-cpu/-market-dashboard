@@ -337,7 +337,11 @@ function buildTabBar() {
   const bar = document.getElementById('tabbar');
   bar.innerHTML = '';
   const seen = new Set();
-  for (const section of SECTIONS) {
+  // 탭 줄에 보이는 순서(섹션 목록 순서와 별개). 목록에 없는 탭은 '프리미엄' 뒤에 원래 순서대로, 예측 코너는 맨 뒤.
+  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'corr', 'alloc', 'charts', 'stocks', 'premium'];
+  const tabRank = (s) => { const k = s.group || s.id; if (k === 'maexp') return 1000; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
+  const ordered = SECTIONS.map((s, i) => [s, i]).sort((x, y) => tabRank(x[0]) - tabRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
+  for (const section of ordered) {
     // 같은 그룹(코인·게으른 전략 / 배분 원화·달러)은 맨 앞 섹션 하나만 탭 줄에 올린다.
     if (section.group) {
       if (seen.has(section.group)) continue;

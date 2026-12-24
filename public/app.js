@@ -152,19 +152,19 @@ const SECTIONS = [
     items: [],
   },
   {
-    id: 'alloc',
-    title: '자산배분 · ISA·연금저축 (원화)',
-    tabLabel: '배분 원화',
+    id: 'rbal',
+    title: '리밸런싱 · 백테스트 구성 (원화)',
+    tabLabel: '리밸런싱 원화',
     group: 'alloc', groupLabel: '자산배분', subLabel: '리밸런싱',
-    custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
+    custom: 'rbal', // 정적 탭에서 저장한 구성 → 원화 ETF 몇 주 / 현물은 금액으로 계산
     items: [],
   },
   {
-    id: 'allocus',
-    title: '자산배분 · 달러 직접투자 (미국 ETF)',
-    tabLabel: '배분 달러',
+    id: 'rbalus',
+    title: '리밸런싱 · 백테스트 구성 (달러)',
+    tabLabel: '리밸런싱 달러',
     group: 'alloc', groupLabel: '자산배분', subLabel: '리밸런싱', subHidden: true, // 하위 탭 줄에는 '리밸런싱' 하나만 보이고, 안에서 원화/달러로 나뉜다
-    custom: 'allocus', // 같은 계산기, 미국 상장 ETF를 달러로 직접 사는 구성
+    custom: 'rbalus',
     items: [],
   },
   {
@@ -201,6 +201,22 @@ const SECTIONS = [
     tabLabel: '이지인베스팅',
     custom: 'linkout', // 데이터 카드 없이 외부 앱으로 연결하는 탭
     externalUrl: 'https://easyinvesting.app',
+    items: [],
+  },
+  {
+    id: 'alloc',
+    title: '내 리밸런싱 · ISA·연금저축 (원화)',
+    tabLabel: '내 리밸런싱 원화',
+    group: 'myrb', groupLabel: '내 리밸런싱', subLabel: '원화',
+    custom: 'alloc', // 총 자산만 넣으면 ETF별 주수를 계산하는 전용 레이아웃 (11~4월 / 5~10월)
+    items: [],
+  },
+  {
+    id: 'allocus',
+    title: '내 리밸런싱 · 달러 직접투자 (미국 ETF)',
+    tabLabel: '내 리밸런싱 달러',
+    group: 'myrb', groupLabel: '내 리밸런싱', subLabel: '달러',
+    custom: 'allocus', // 같은 계산기, 미국 상장 ETF를 달러로 직접 사는 구성
     items: [],
   },
 ];
@@ -342,10 +358,10 @@ function buildGroupSubbars() {
       bar.appendChild(b);
     }
     sec.insertBefore(bar, sec.firstChild);
-    if (section.id === 'alloc' || section.id === 'allocus') { // 리밸런싱 안의 원화/달러 선택
+    if (section.id === 'rbal' || section.id === 'rbalus') { // 리밸런싱 안의 원화/달러 선택
       const cur = document.createElement('div');
       cur.className = 'bt-tabs rebal-pick';
-      for (const [id, label] of [['alloc', '원화 (ISA·연금저축)'], ['allocus', '달러 (미국 ETF)']]) {
+      for (const [id, label] of [['rbal', '원화 (한국 ETF)'], ['rbalus', '달러 (미국 ETF)']]) {
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = label; b.className = id === section.id ? 'active' : '';
         b.addEventListener('click', () => showTab(id));
@@ -355,7 +371,7 @@ function buildGroupSubbars() {
     }
   }
 }
-function subOf(id) { return id === 'allocus' ? 'alloc' : id; } // 달러 리밸런싱도 '리밸런싱' 하위 탭 소속
+function subOf(id) { return id === 'rbalus' ? 'rbal' : id; } // 달러 리밸런싱도 '리밸런싱' 하위 탭 소속
 
 // 활성 탭의 섹션만 보이게 한다. (폴링은 전체 카드가 계속 갱신됨)
 function showTab(tabId) {
@@ -383,6 +399,8 @@ function showTab(tabId) {
   if (tabId === 'allocus') ALLOC_US.onShow();
   if (tabId === 'dynalloc') dynOnShow();
   if (tabId === 'staticalloc') staticOnShow();
+  if (tabId === 'rbal') RB_KR.onShow();
+  if (tabId === 'rbalus') RB_US.onShow();
   if (tabId === 'charts') chartsOnShow();
   const shown = SECTIONS.find((s) => s.id === tabId);
   if (shown) {
@@ -706,6 +724,10 @@ function buildSections() {
     }
     if (section.custom === 'allocus') {
       ALLOC_US.buildPanel(sec);
+      continue;
+    }
+    if (section.custom === 'rbal' || section.custom === 'rbalus') {
+      (section.custom === 'rbal' ? RB_KR : RB_US).build(sec);
       continue;
     }
     if (section.custom === 'staticalloc') {
@@ -3120,7 +3142,7 @@ function staticOnShow() {
   if (st.started) { if (st.chart) try { st.chart.timeScale().fitContent(); } catch (_) {} return; }
   st.started = true;
   fetch('/api/static-assets').then((r) => r.json()).then((j) => {
-    const pref = ['sp500', 'qqq', 'kospi', 'iwm', 'efa', 'eem', 'vnq', 'gold', 'silver', 'pdbc', 'btc', 'shy', 'ief', 'tlt', 'tip', 'lqd', 'hyg', 'agg', 'krbond3', 'krbond10'];
+    const pref = ['sp500', 'qqq', 'kospi', 'iwm', 'efa', 'eem', 'csi300', 'kweb', 'vnq', 'gold', 'silver', 'pdbc', 'btc', 'shy', 'ief', 'tlt', 'tip', 'lqd', 'hyg', 'agg', 'krbond3', 'krbond10', 'krbond30'];
     const keys = pref.filter((k) => j.assets.some((a) => a.key === k));
     st.data = { assets: Object.fromEntries(j.assets.map((a) => [a.key, a])), order: keys, note: j.note };
     st.data.assets.cash = { key: 'cash', name: '현금 (연 3% 이자)', basis: '이자 가정', start: '0000-00', end: '9999-99', m: {} };
@@ -3173,7 +3195,7 @@ function staticDraw() {
       `<div class="dyn-note">같은 기간 S&amp;P 500 그냥 보유(배당 포함): 연 ${f(r.bench.cagr)} · 낙폭 ${r.bench.mdd.toFixed(1)}%. 낙폭은 <b>월말 값끼리</b> 잰 거라 달 중간에 더 깊이 빠졌을 수 있어요.</div>` +
       `<div class="dyn-cardh">100으로 시작 (로그 눈금)</div><div class="dyn-chart" id="stChart"></div><div class="dyn-leg"><i class="g"></i>내 구성 <i class="y"></i>S&amp;P 500 그냥 보유</div>` +
       `<div class="dyn-cardh">연도별 수익률</div><div class="dyn-tw"><table class="dyn-table"><tbody>${r.annual.slice().reverse().map((a) => `<tr><th>${a.year}${a.part ? '<sup>*</sup>' : ''}</th><td class="${a.ret >= 0 ? 'up' : 'down'}"><b>${a.ret.toFixed(1)}%</b></td></tr>`).join('')}</tbody></table></div><div class="dyn-note">* 1년을 다 못 채운 해</div>` +
-      `<div class="st-savebox"><input type="text" class="st-name" maxlength="20" placeholder="구성 이름 (예: 내 구성 1)"><button type="button" class="st-savebtn">이 구성 저장</button></div>`;
+      `<div class="st-savebox"><input type="text" class="st-name" maxlength="20" placeholder="구성 이름 (예: 내 구성 1)"><button type="button" class="st-savebtn">이 구성 저장</button></div><button type="button" class="st-sendbtn">저장하고 리밸런싱으로 보내기 →</button>`;
     const c = el.querySelector('#stChart');
     const ch = LightweightCharts.createChart(c, { width: c.clientWidth || 340, height: 240, layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#8ba396', fontSize: 11 }, grid: { vertLines: { visible: false }, horzLines: { color: 'rgba(255,255,255,.06)' } }, rightPriceScale: { mode: 1, borderVisible: false }, timeScale: { borderVisible: false }, handleScroll: false, handleScale: false });
     const a = ch.addLineSeries({ color: '#2ec28b', lineWidth: 2, priceLineVisible: false });
@@ -3181,15 +3203,134 @@ function staticDraw() {
     a.setData(r.eq.map((e) => ({ time: e.m + '-01', value: e.v })));
     b.setData(r.months.map((m, i) => ({ time: m + '-01', value: r.bench.series[i] })));
     ch.timeScale().fitContent(); st.chart = ch;
-    el.querySelector('.st-savebtn').addEventListener('click', () => {
+    const saveNow = () => {
       const nm = (el.querySelector('.st-name').value || '').trim() || ('구성 ' + (stLoad().length + 1));
       const L = stLoad(); L.push({ name: nm, w: { ...st.w }, rebal: st.rebal, cagr: r.cagr, mdd: r.mdd }); stSave(L); drawSaved();
-      el.querySelector('.st-savebtn').textContent = '저장했어요 ✓';
-    });
+      return L.length - 1;
+    };
+    el.querySelector('.st-savebtn').addEventListener('click', () => { saveNow(); el.querySelector('.st-savebtn').textContent = '저장했어요 ✓'; });
+    el.querySelector('.st-sendbtn').addEventListener('click', () => { rbJump = saveNow(); rbJumpSeen = {}; showTab('rbal'); });
   };
   upd(); drawSaved();
   if (st.res) drawResult();
 }
+
+// ---- 리밸런싱 탭 (백테스트 구성): 정적 탭에서 저장한 구성 → 살 ETF 몇 주 / 현물은 금액 -------------------
+// '내 구성'(맨 뒤 '내 리밸런싱' 탭)과는 완전히 별개다. 여기서는 아무것도 덮어쓰지 않고, 저장한 구성(localStorage 'static.saved.v1')을 읽기만 한다.
+const RB_NAMES = { sp500: 'S&P 500', qqq: '나스닥 100', iwm: '미국 소형주', efa: '선진국 주식', eem: '신흥국 주식', vnq: '미국 리츠', gold: '금', silver: '은', pdbc: '원자재', btc: '비트코인', kospi: '코스피', shy: '미국 단기채', ief: '미국 중기채', tlt: '미국 장기채', tip: '물가연동채', lqd: '회사채', hyg: '하이일드', agg: '미국 종합채', krbond3: '한국 국고채 3년', krbond10: '한국 국고채 10년', krbond30: '한국 국고채 30년', csi300: '중국 본토 CSI300', kweb: '중국 기술·홍콩', cash: '현금' };
+const RB_MAP = {
+  // 원화(한국 상장 ETF): 이름과 코드를 확인한 것만 연결했다. 없는 자산은 "달러 탭을 이용하세요"로 안내한다.
+  KR: { sp500: ['TIGER 미국S&P500', '360750'], qqq: ['KODEX 미국나스닥100', '379810'], kospi: ['KODEX 200', '069500'], eem: ['PLUS 신흥국MSCI(합성 H)', '195980'], vnq: ['TIGER 미국MSCI리츠(합성 H)', '182480'], csi300: ['KODEX 차이나CSI300', '283580'], kweb: ['TIGER 차이나항셍테크', '371160'], gold: ['ACE KRX금현물', '411060'], silver: ['KODEX 은선물(H)', '144600'], ief: ['TIGER 미국채10년선물', '305080'], tlt: ['PLUS 미국채30년액티브', '464470'], krbond3: ['KODEX 국고채3년', '114260'], krbond10: ['KOSEF 국고채10년', '148070'], krbond30: ['RISE KIS 국고채30년Enhanced', '385560'], cash: ['KODEX KOFR금리액티브(합성)', '423160'] },
+  // 달러(미국 상장 ETF): 한국 국고채는 미국 상장 ETF가 없어 미국 장기채(TLT)로 합친다.
+  US: { sp500: ['Vanguard S&P 500', 'VOO'], qqq: ['Invesco QQQ', 'QQQ'], iwm: ['iShares Russell 2000', 'IWM'], efa: ['iShares MSCI EAFE', 'EFA'], eem: ['iShares MSCI Emerging Markets', 'EEM'], csi300: ['Xtrackers Harvest CSI 300 China A', 'ASHR'], kweb: ['KraneShares CSI China Internet', 'KWEB'], vnq: ['Vanguard Real Estate', 'VNQ'], gold: ['SPDR Gold MiniShares', 'GLDM'], silver: ['iShares Silver Trust', 'SLV'], pdbc: ['Invesco Optimum Yield Commodity', 'PDBC'], kospi: ['iShares MSCI South Korea', 'EWY'], shy: ['iShares 1-3 Year Treasury', 'SHY'], ief: ['iShares 7-10 Year Treasury', 'IEF'], tlt: ['iShares 20+ Year Treasury', 'TLT'], tip: ['iShares TIPS Bond', 'TIP'], lqd: ['iShares Investment Grade Corp', 'LQD'], hyg: ['iShares High Yield Corp', 'HYG'], agg: ['iShares Core US Aggregate', 'AGG'], cash: ['iShares 0-3 Month Treasury', 'SGOV'] },
+};
+let rbJumpSeen = {};
+let rbJump = -1; // 정적 탭에서 '리밸런싱으로 보내기'를 누르면 방금 저장한 구성 번호
+const RB_SPOT = { btc: '현물(거래소에서 직접 매수)' };
+function rbMake(cur) {
+  const KR = cur === 'KR', MAP = RB_MAP[cur], LS = 'rb.v2.' + cur;
+  const rb = { dep: 0, ev: 0, sel: 0, price: {}, seq: 0, at: 0, loaded: false, box: null };
+  try { const sv = JSON.parse(localStorage.getItem(LS) || 'null'); if (sv) { rb.dep = sv.dep > 0 ? sv.dep : 0; rb.sel = sv.sel >= 0 ? sv.sel : 0; rb.ev = sv.ev > 0 ? sv.ev : 0; } } catch (_) {}
+  const save = () => { try { localStorage.setItem(LS, JSON.stringify({ dep: rb.dep, ev: rb.ev, sel: rb.sel })); } catch (_) {} };
+  const money = (v) => KR ? Math.round(v).toLocaleString('ko-KR') + '원' : '$' + (Math.round(v * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const man = (v) => KR ? (Math.abs(v) >= 10000 ? (Math.round(v / 1000) / 10).toLocaleString('ko-KR') + '만원' : Math.round(v).toLocaleString('ko-KR') + '원') : money(v);
+  const priceOf = (k) => { const p = rb.price[k]; return p && p.v > 0 ? p.v : 0; };
+  const num = (s) => { const n = Number(String(s).replace(/[^0-9.]/g, '')); return n > 0 ? n : 0; };
+  const savedList = () => { try { return JSON.parse(localStorage.getItem('static.saved.v1') || '[]'); } catch (_) { return []; } };
+  const pct = (w) => (w % 1 ? w.toFixed(1) : w) + '%';
+  function build(sec) {
+    const box = document.createElement('div');
+    box.className = 'dyn-panel rb-panel';
+    box.innerHTML = '<div class="dyn-body"></div>';
+    sec.appendChild(box); rb.box = box; draw();
+  }
+  function kindOf(k) { return RB_SPOT[k] ? 'spot' : MAP[k] ? 'etf' : 'none'; }
+  function calc(w0) {
+    const w = { ...w0 }, merged = [];
+    if (!KR) for (const k of ['krbond3', 'krbond10', 'krbond30']) if (w[k] > 0) { w.tlt = (w.tlt || 0) + w[k]; merged.push(RB_NAMES[k] + ' ' + pct(w[k])); delete w[k]; }
+    const keys = Object.keys(w).filter((k) => w[k] > 0).sort((a, b) => w[b] - w[a]);
+    const total = (Number(rb.dep) || 0) + (Number(rb.ev) || 0);
+    const rows = keys.map((k) => {
+      const m = MAP[k], kind = kindOf(k), price = m ? priceOf(k) : 0;
+      const r = { k, w: w[k], kind: kind === 'etf' && !(price > 0) ? 'noprice' : kind, etf: m, price, sh: 0 };
+      r.name = r.etf ? r.etf[0] : (RB_NAMES[k] || k);
+      r.target = total * r.w / 100; if (r.kind === 'etf') r.sh = Math.floor(r.target / r.price);
+      return r;
+    });
+    let left = total - rows.reduce((a, r) => a + (r.kind === 'etf' ? r.sh * r.price : r.target), 0);
+    for (let g = 0; g < 500; g++) { // 남는 돈으로 모자란 쪽부터 1주씩 더 산다
+      let best = null;
+      for (const r of rows) if (r.kind === 'etf' && r.price <= left + 1e-9) { const gap = (r.target - r.sh * r.price) / r.target; if (!best || gap > best.gap) best = { r, gap }; }
+      if (!best || best.gap <= 0) break;
+      best.r.sh++; left -= best.r.price;
+    }
+    rows.forEach((r) => { r.buyAmt = r.kind === 'etf' ? r.sh * r.price : r.target; });
+    return { rows, total, left, merged };
+  }
+  function draw() {
+    if (!rb.box) return;
+    const body = rb.box.querySelector('.dyn-body'), saved = savedList();
+    if (rb.sel >= saved.length) rb.sel = 0;
+    let h = `<div class="rb-tag">백테스트에서 가져온 구성 <small>· '내 리밸런싱' 탭의 내 구성과는 별개예요. 아무것도 덮어쓰지 않아요.</small></div>`;
+    if (!saved.length) {
+      h += '<div class="dyn-note">아직 저장한 구성이 없어요. <b>정적 탭</b>에서 비중을 정하고 백테스트를 돌린 뒤 "이 구성 저장"을 누르면 여기에 나타나요.</div><button type="button" class="st-run rb-go">정적 탭으로 가기</button>';
+      body.innerHTML = h;
+      body.querySelector('.rb-go').addEventListener('click', () => showTab('staticalloc'));
+      return;
+    }
+    const it = saved[rb.sel], keys = Object.keys(it.w).filter((k) => it.w[k] > 0).sort((a, b) => it.w[b] - it.w[a]);
+    h += '<div class="dyn-cardh">① 구성 고르기</div><div class="rb-pick">' + saved.map((s, i) => `<button type="button" data-i="${i}" class="${i === rb.sel ? 'active' : ''}"><b>${s.name}</b><small>${Object.entries(s.w).filter(([, v]) => v > 0).map(([k, v]) => `${RB_NAMES[k] || k} ${v}%`).join(' · ')}</small></button>`).join('') + '</div>';
+    h += `<div class="dyn-cardh">② 내 돈 <small>(증권사 앱에서 보이는 두 숫자만)</small></div>`;
+    h += `<label class="rb-in"><span>총 평가금액 <em>${KR ? '원' : '달러'} · 지금 들고 있는 종목의 합계</em></span><input class="rb-ev" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 12,000,000' : '예: 8,000'}" value="${rb.ev > 0 ? rb.ev.toLocaleString('en-US') : ''}"></label>`;
+    h += `<label class="rb-in"><span>예수금 <em>${KR ? '원' : '달러'} · 남은 현금</em></span><input class="rb-dep" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 3,000,000' : '예: 2,000'}" value="${rb.dep > 0 ? rb.dep.toLocaleString('en-US') : ''}"></label>`;
+    h += '<div class="rb-note">입력한 숫자는 이 폰 브라우저에만 저장되고 서버로 보내지 않아요.</div>';
+    h += '<div class="rb-out"></div>';
+    body.innerHTML = h;
+    body.querySelectorAll('.rb-pick button').forEach((b) => b.addEventListener('click', () => { rb.sel = Number(b.dataset.i); save(); draw(); out(); }));
+    body.querySelector('.rb-ev').addEventListener('input', (e) => { rb.ev = num(e.target.value); save(); out(); });
+    body.querySelector('.rb-dep').addEventListener('input', (e) => { rb.dep = num(e.target.value); save(); out(); });
+    out();
+  }
+  function out() {
+    const el = rb.box && rb.box.querySelector('.rb-out'), saved = savedList(), it = saved[rb.sel];
+    if (!el || !it) return;
+    const c = calc(it.w);
+    if (!(c.total > 0)) { el.innerHTML = '<div class="dyn-note">총 평가금액이나 예수금을 적으면 아래에 "무엇을 몇 주 살지"가 나와요.</div>'; return; }
+    let h = `<div class="dyn-cardh">③ 이렇게 사세요 <small>(${it.name} · 총 자산 ${money(c.total)})</small></div>`;
+    for (const r of c.rows) {
+      const head = `<div class="rb-h"><b>${r.name}</b><span>${pct(r.w)} · 목표 ${money(r.target)}</span></div>`;
+      if (r.kind === 'etf') h += `<div class="rb-row">${head}<div class="rb-b"><span class="rb-sh">${r.sh.toLocaleString('ko-KR')}주</span><span class="rb-am">${money(r.buyAmt)}</span></div><div class="rb-s">현재가 ${money(r.price)}</div></div>`;
+      else h += `<div class="rb-row ${r.kind === 'spot' ? 'spot' : 'none'}">${head}<div class="rb-b"><span class="rb-sh">${man(r.target)}</span><span class="rb-am">${money(r.target)}</span></div><div class="rb-s">${r.kind === 'spot' ? '현물 · ETF가 없어서 직접 매수' : r.kind === 'noprice' ? '시세를 못 불러와 금액만 보여드려요' : (KR ? '한국에서 마땅한 ETF를 못 찾았어요. 달러 탭을 이용하세요' : '미국 상장 ETF가 없어요') + ' · 금액만'}</div></div>`;
+    }
+    if (c.merged.length) h += `<div class="dyn-note">${c.merged.join(', ')}는 미국 상장 ETF가 없어서 <b>미국 장기채(TLT)에 합쳤어요.</b></div>`;
+    h += `<div class="rb-sum">합계 <b>${money(c.total - c.left)}</b> · 남는 돈 <b>${money(c.left)}</b></div>`;
+    h += `<div class="dyn-note">총 자산을 비중대로 나눈 <b>목표 주수</b>예요. 지금 들고 있는 종목과 비교해서 사고팔 수를 정하시면 돼요. 주수는 현재가(야후 파이낸스${KR ? '' : ', 달러'}, 지연될 수 있음) 기준이에요. 주문 전에 증권사 앱의 현재가를 확인하세요. 1주 단위로 맞추고 남는 돈은 모자란 쪽부터 1주씩 더 샀어요.</div>`;
+    el.innerHTML = h;
+  }
+  async function fetchPrices() {
+    const seq = ++rb.seq;
+    const codes = Object.entries(MAP).map(([k, v]) => [k, v[1]]);
+    await Promise.all(codes.map(async ([k, code]) => {
+      try {
+        const res = await fetch(`/api/chart?symbol=${code}${KR ? '.KS' : ''}&range=5d&interval=1d`);
+        const d = await res.json();
+        if (!res.ok || !(d.price > 0)) throw new Error('x');
+        rb.price[k] = { v: d.price };
+      } catch (_) { if (!rb.price[k]) rb.price[k] = { v: 0 }; }
+    }));
+    if (seq !== rb.seq) return;
+    rb.at = Date.now(); if (rb.box && !rb.box.closest('[hidden]')) out();
+  }
+  function onShow() {
+    if (rbJump >= 0 && !rbJumpSeen[cur]) { rbJumpSeen[cur] = true; rb.sel = rbJump; save(); }
+    draw();
+    if (!rb.loaded) { rb.loaded = true; fetchPrices(); }
+    else if (Date.now() - rb.at > 55000) fetchPrices();
+  }
+  return { build, onShow };
+}
+const RB_KR = rbMake('KR');
+const RB_US = rbMake('US');
 
 // ---- 동적 자산배분 탭 (변형 듀얼 모멘텀 · BAA 공격형) ---------------------------------------
 // 이지 인베스팅 동적 자산배분과 같은 모양: 이번 달 보유 → 연복리·낙폭·샤프 → 백테스트 차트 → 월별 수익표 → 최근 월별 보유.

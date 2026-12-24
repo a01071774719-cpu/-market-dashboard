@@ -518,8 +518,9 @@ function buildBt240Card(sec) {
   box.className = 'bt-card';
   box.innerHTML =
     '<div class="bt-hero"><div class="bt-title">📊 240일선 백테스트</div><div class="bt-sub">위에 서면 사고, 아래면 판다</div><div class="bt-take"></div></div>' +
-    '<div class="bt-tabs"><button type="button" data-p="all" class="active">전체 기간</button><button type="button" data-p="since2000">2000년 이후</button></div>' +
+    '<div class="bt-tabs"><button type="button" data-p="all" class="active">1972년부터</button><button type="button" data-p="since2000">2000년 이후</button></div>' +
     '<div class="bt-tabs bt-basis"><button type="button" data-b="price" class="active">가격만 (배당 빼고)</button><button type="button" data-b="div">배당 포함</button></div>' +
+    '<div class="bt-why">※ 1972년부터 같은 기간으로 맞췄어요 (나스닥이 1972년에 생겼기 때문). 코스피는 자료가 1980년 말부터 있어서 그때부터예요.</div>' +
     '<div class="bt-body"><div class="signal-loading">불러오는 중…</div></div>' +
     '<div class="bt-rule"></div>';
   sec.appendChild(box);

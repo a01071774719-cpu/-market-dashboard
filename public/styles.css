@@ -1220,3 +1220,4 @@ h1::before {
 .bt-row b{font-size:21px;font-weight:800}
 .bt-basis{padding-top:0}
 .bt-row span{white-space:nowrap}.bt-row b{font-size:19px}
+.bt-why{padding:4px 14px 0;font-size:12px;line-height:1.5;color:var(--muted,#8b95a5)}

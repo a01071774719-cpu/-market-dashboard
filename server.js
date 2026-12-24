@@ -2685,7 +2685,7 @@ app.get('/api/bt240', async (_req, res) => {
     try {
       const rows = JSON.parse((await SIGNAL_SRC[key]()).json);
       const yld = key === 'sp500' ? SP_DIV_YIELD : null; // 배당 자료는 S&P 500 만(실러 월별 자료)
-      return { key, name, all: bt240(rows, null, yld), since2000: bt240(rows, '2000-01-01', yld) };
+      return { key, name, all: bt240(rows, '1972-01-17', yld), since2000: bt240(rows, '2000-01-01', yld) };
     } catch (e) { return { key, name, error: String((e && e.message) || e) }; }
   }));
   res.set('Cache-Control', 'public, max-age=300');

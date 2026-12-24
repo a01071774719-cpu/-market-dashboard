@@ -517,7 +517,7 @@ function buildBt240Card(sec) {
   const box = document.createElement('div');
   box.className = 'bt-card';
   box.innerHTML =
-    '<div class="bt-title">240일선 백테스트 <span class="bt-sub">위에 서면 사고, 아래면 판다</span></div>' +
+    '<div class="bt-hero"><div class="bt-title">📊 240일선 백테스트</div><div class="bt-sub">위에 서면 사고, 아래면 판다</div><div class="bt-take"></div></div>' +
     '<div class="bt-tabs"><button type="button" data-p="all" class="active">전체 기간</button><button type="button" data-p="since2000">2000년 이후</button></div>' +
     '<div class="bt-body"><div class="signal-loading">불러오는 중…</div></div>' +
     '<div class="bt-rule"></div>';
@@ -526,18 +526,30 @@ function buildBt240Card(sec) {
   let data = null, per = 'all';
   const f = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
   const cls = (v) => (v >= 0 ? 'up' : 'down');
+  const bar = (label, v, mx, c) => `<div class="bt-bar"><span class="bt-bl">${label}</span><span class="bt-track"><i class="${c}" style="width:${Math.max(3, Math.round((Math.abs(v) / mx) * 100))}%"></i></span><b>${v.toFixed(1)}%</b></div>`;
   const draw = () => {
     if (!data) return;
+    const ok = data.items.filter((it) => !it.error && it[per]);
+    if (ok.length) {
+      const cut = ok.map((it) => Math.abs(it[per].hold.mdd) - Math.abs(it[per].strat.mdd));
+      const avg = cut.reduce((a, v) => a + v, 0) / cut.length;
+      box.querySelector('.bt-take').innerHTML = `큰 하락(MDD)이 평균 <b>${avg.toFixed(0)}%p</b> 줄었어요`;
+    }
     body.innerHTML = data.items.map((it) => {
       const d = it[per];
       if (it.error || !d) return `<div class="bt-item"><b>${it.name}</b> 계산 불가</div>`;
-      const now = d.now === 'hold' ? '지금: 보유 중' : '지금: 현금';
-      const better = d.strat.cagr >= d.hold.cagr;
-      return `<div class="bt-item"><div class="bt-head"><b>${it.name}</b><span>${d.from.slice(0, 4)}~${d.to.slice(0, 4)} (${d.years}년) · ${now}</span></div>` +
-        `<table class="bt-tbl"><tr><th></th><th>연 수익</th><th>최대 낙폭</th><th>총 배수</th></tr>` +
-        `<tr class="bt-strat"><td>240일선 전략</td><td><b class="${cls(d.strat.cagr)}">${f(d.strat.cagr)}</b></td><td><b class="down">${d.strat.mdd.toFixed(1)}%</b></td><td>${d.strat.mult}배</td></tr>` +
-        `<tr><td>그냥 보유</td><td class="${cls(d.hold.cagr)}">${f(d.hold.cagr)}</td><td class="down">${d.hold.mdd.toFixed(1)}%</td><td>${d.hold.mult}배</td></tr></table>` +
-        `<div class="bt-note">사고판 횟수 ${d.trades}번 · 시장에 있던 날 ${d.inMarketPct}% · 수익은 ${better ? '전략이 더 높음' : '그냥 보유가 더 높음'}</div></div>`;
+      const holdNow = d.now === 'hold';
+      const mx = Math.max(Math.abs(d.strat.mdd), Math.abs(d.hold.mdd));
+      const dv = d.div ? `<div class="bt-div"><b>배당 포함(어림)</b> 전략 <b class="${cls(d.div.strat.cagr)}">${f(d.div.strat.cagr)}</b> · 낙폭 <b class="down">${d.div.strat.mdd.toFixed(1)}%</b> &nbsp;/&nbsp; 보유 <b class="${cls(d.div.hold.cagr)}">${f(d.div.hold.cagr)}</b> · 낙폭 <b class="down">${d.div.hold.mdd.toFixed(1)}%</b></div>` : '';
+      return `<div class="bt-item">` +
+        `<div class="bt-head"><span class="bt-name">${it.name}</span><span class="bt-pill ${holdNow ? 'on' : 'off'}">${holdNow ? '지금 보유' : '지금 현금'}</span><span class="bt-per">${d.from.slice(0, 4)}~${d.to.slice(0, 4)} · ${d.years}년</span></div>` +
+        `<div class="bt-grid">` +
+        `<div class="bt-stat"><div class="bt-lab">연 수익</div><div class="bt-big ${cls(d.strat.cagr)}">${f(d.strat.cagr)}</div><div class="bt-small">전략 · 그냥 보유 ${f(d.hold.cagr)}</div></div>` +
+        `<div class="bt-stat"><div class="bt-lab">최대 낙폭 (MDD)</div><div class="bt-big good">${d.strat.mdd.toFixed(1)}%</div><div class="bt-small">전략 · 그냥 보유 ${d.hold.mdd.toFixed(1)}%</div></div>` +
+        `</div>` +
+        `<div class="bt-bars">${bar('전략', d.strat.mdd, mx, 'g')}${bar('보유', d.hold.mdd, mx, 'r')}</div>` +
+        dv +
+        `<div class="bt-note">사고판 ${d.trades}번 · 시장에 있던 날 ${d.inMarketPct}% · 총 ${d.strat.mult}배 (보유 ${d.hold.mult}배)</div></div>`;
     }).join('');
   };
   box.querySelectorAll('.bt-tabs button').forEach((b) => b.addEventListener('click', () => {
@@ -547,7 +559,7 @@ function buildBt240Card(sec) {
   }));
   fetch('/api/bt240').then((r) => r.json()).then((j) => {
     data = j;
-    box.querySelector('.bt-rule').textContent = '규칙: ' + j.rule + '. 비교 대상은 같은 기간 그냥 보유(수수료 없음). 지수 가격만 계산했고 배당은 들어 있지 않아요(실제 총수익은 이보다 높아요). 과거 숫자라 앞날을 보장하지 않아요.';
+    box.querySelector('.bt-rule').textContent = '규칙: ' + j.rule + '. 비교 대상은 같은 기간 그냥 보유(수수료 없음). 큰 숫자는 지수 가격만 계산한 값이라 배당이 없어요. 배당 포함은 S&P 500만 실러 월별 자료로 어림 계산했어요. 과거 숫자라 앞날을 보장하지 않아요.';
     draw();
   }).catch(() => { body.textContent = '백테스트를 못 불러왔어요'; });
 }

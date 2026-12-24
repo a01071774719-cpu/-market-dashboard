@@ -2638,21 +2638,33 @@ app.get('/api/signal', async (_req, res) => {
 // /api/bt240 : 240일선 백테스트(규칙은 한 가지로 고정). 지수별로 계산해 지수 탭에 그대로 보여 준다.
 // 규칙: 종가가 240일선 이상이면 보유, 아래면 현금. 신호가 난 날 종가로 사고판다. 한 번 바꿀 때마다 편도 수수료 0.05% + 슬리피지 0.05%,
 // 현금일 때는 연 3% 이자(거래일 252일로 나눠 매일 붙임). 비교 대상은 같은 기간 그냥 보유(수수료 없음).
-function bt240(rows, fromDate) {
+let SP_DIV_YIELD = null;
+try { SP_DIV_YIELD = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'sp500-div-yield.json'), 'utf8')); } catch (_) {}
+function bt240(rows, fromDate, yld) {
   const r = rows.filter((x) => Number.isFinite(x[4]) && x[9] != null && (!fromDate || x[0] >= fromDate));
   if (r.length < 300) return null;
   const COST = 0.001, CASH_D = Math.pow(1.03, 1 / 252) - 1;
   let eq = 1, bh = 1, peak = 1, bpeak = 1, mdd = 0, bmdd = 0, trades = 0, hold = false, heldDays = 0, lastSwitch = null;
+  let deq = 1, dbh = 1, dpeak = 1, dbpeak = 1, dmdd = 0, dbmdd = 0, dhold = false; // 배당 포함(어림): 월별 배당수익률/252 를 보유 중인 날 붙임
   for (let i = 0; i < r.length; i++) {
     if (i > 0) {
       eq *= hold ? r[i][4] / r[i - 1][4] : 1 + CASH_D;
       bh *= r[i][4] / r[i - 1][4];
       if (hold) heldDays++;
+      if (yld) {
+        const g = r[i][4] / r[i - 1][4] - 1 + (yld[r[i][0].slice(0, 7)] || 0) / 252;
+        deq *= dhold ? 1 + g : 1 + CASH_D; dbh *= 1 + g;
+      }
     }
     const want = r[i][4] >= r[i][9];
     if (want !== hold) { eq *= 1 - COST; trades++; hold = want; lastSwitch = r[i][0]; }
     if (eq > peak) peak = eq; if (eq / peak - 1 < mdd) mdd = eq / peak - 1;
     if (bh > bpeak) bpeak = bh; if (bh / bpeak - 1 < bmdd) bmdd = bh / bpeak - 1;
+    if (yld) {
+      if (want !== dhold) { deq *= 1 - COST; dhold = want; }
+      if (deq > dpeak) dpeak = deq; if (deq / dpeak - 1 < dmdd) dmdd = deq / dpeak - 1;
+      if (dbh > dbpeak) dbpeak = dbh; if (dbh / dbpeak - 1 < dbmdd) dbmdd = dbh / dbpeak - 1;
+    }
   }
   const yrs = (new Date(r[r.length - 1][0]) - new Date(r[0][0])) / (365.25 * 864e5);
   const pct = (v) => Math.round(v * 1000) / 10;
@@ -2660,6 +2672,10 @@ function bt240(rows, fromDate) {
     from: r[0][0], to: r[r.length - 1][0], years: Math.round(yrs * 10) / 10,
     strat: { cagr: pct(Math.pow(eq, 1 / yrs) - 1), mdd: pct(mdd), mult: Math.round(eq * 10) / 10 },
     hold: { cagr: pct(Math.pow(bh, 1 / yrs) - 1), mdd: pct(bmdd), mult: Math.round(bh * 10) / 10 },
+    div: yld ? {
+      strat: { cagr: pct(Math.pow(deq, 1 / yrs) - 1), mdd: pct(dmdd), mult: Math.round(deq * 10) / 10 },
+      hold: { cagr: pct(Math.pow(dbh, 1 / yrs) - 1), mdd: pct(dbmdd), mult: Math.round(dbh * 10) / 10 },
+    } : null,
     trades, inMarketPct: Math.round((heldDays / (r.length - 1)) * 100),
     now: hold ? 'hold' : 'cash', lastSwitch,
   };
@@ -2668,7 +2684,8 @@ app.get('/api/bt240', async (_req, res) => {
   const items = await Promise.all(SIGNAL_ITEMS.map(async ([key, name]) => {
     try {
       const rows = JSON.parse((await SIGNAL_SRC[key]()).json);
-      return { key, name, all: bt240(rows), since2000: bt240(rows, '2000-01-01') };
+      const yld = key === 'sp500' ? SP_DIV_YIELD : null; // 배당 자료는 S&P 500 만(실러 월별 자료)
+      return { key, name, all: bt240(rows, null, yld), since2000: bt240(rows, '2000-01-01', yld) };
     } catch (e) { return { key, name, error: String((e && e.message) || e) }; }
   }));
   res.set('Cache-Control', 'public, max-age=300');

@@ -829,7 +829,8 @@ function buildSections() {
         const it = mine.find((x) => x.date === mrDay);
         const url = '/api/morning-reports/file?id=' + encodeURIComponent(it.id);
         note.textContent = '최근 3일치만 보여 줘요';
-        if (pf.getAttribute('src') !== url) pf.setAttribute('src', url);
+        const shown = url + '#toolbar=0&navpanes=0'; // 크롬 PDF 도구줄(저장·인쇄 버튼) 숨김
+        if (pf.getAttribute('src') !== shown) pf.setAttribute('src', shown);
         pf.hidden = false;
       };
       bar.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {

@@ -2509,6 +2509,7 @@ app.get('/api/morning-reports/file', async (req, res) => {
   try {
     if (!mrKey()) return res.status(404).end();
     if (!mrAuthed(req)) return res.status(401).end();
+    if (req.query.dl || req.get('sec-fetch-dest') === 'document') return res.status(403).type('text').send('보고서는 화면에서만 볼 수 있어요.'); // 내려받기·새 창 직접 열기는 막는다(화면 안 iframe으로만)
     const id = String(req.query.id || '');
     const it = (await mrLoadList()).find((x) => x.id === id); // 목록에 있는 최근 3일치 파일만 내준다
     if (!it) return res.status(404).end();
@@ -2523,7 +2524,7 @@ app.get('/api/morning-reports/file', async (req, res) => {
     }
     res.set('Content-Type', 'application/pdf');
     const asciiName = 'morning-' + it.kind + '-' + it.date.replace(/-/g, '') + '.pdf';
-    res.set('Content-Disposition', (req.query.dl ? 'attachment' : 'inline') + '; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(it.name.replace(/\.pdf$/i, '') + '.pdf')); // 한글 이름은 인코딩해서(헤더에 한글을 직접 넣지 않는다)
+    res.set('Content-Disposition', 'inline' + '; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(it.name.replace(/\.pdf$/i, '') + '.pdf')); // 한글 이름은 인코딩해서(헤더에 한글을 직접 넣지 않는다)
     res.set('Cache-Control', 'private, max-age=600');
     res.send(hit.buf);
   } catch (e) { res.status(502).end(); }

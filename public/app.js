@@ -828,7 +828,7 @@ function buildSections() {
         days.querySelectorAll('.mr-day').forEach((b) => b.addEventListener('click', () => { mrDay = b.dataset.d; mrShow(); }));
         const it = mine.find((x) => x.date === mrDay);
         const url = '/api/morning-reports/file?id=' + encodeURIComponent(it.id);
-        note.innerHTML = `<a href="${url}" target="_blank" rel="noopener">새 창에서 크게 열기 ↗</a> · <a href="${url}&dl=1">⬇ 내려받기</a> · 최근 3일치만 보여 줘요`;
+        note.textContent = '최근 3일치만 보여 줘요';
         if (pf.getAttribute('src') !== url) pf.setAttribute('src', url);
         pf.hidden = false;
       };

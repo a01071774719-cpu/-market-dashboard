@@ -877,9 +877,14 @@ function buildSections() {
         const L = box.querySelector('.rep-list'), fr = box.querySelector('.rep-frame');
         list.sort((x, y) => (x.date < y.date ? 1 : -1));
         L.innerHTML = list.length ? list.map((x, i) => `<button type="button" class="rep-item" data-i="${i}"><small>${x.date}</small><b>${x.title.replace(/</g, '&lt;')}</b></button>`).join('') : '아직 보고서가 없어요.';
-        const open = (i) => { fr.hidden = false; fr.src = list[i].src; L.querySelectorAll('.rep-item').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === i)); };
+        // 탭을 열면 제목 목록만 보이고, 제목을 눌러야 그 보고서가 열린다(열린 제목을 다시 누르면 닫힘).
+        let cur = -1;
+        const open = (i) => {
+          if (i === cur) { cur = -1; fr.hidden = true; fr.removeAttribute('src'); } else { cur = i; fr.hidden = false; fr.src = list[i].src; }
+          L.querySelectorAll('.rep-item').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === cur));
+          if (cur >= 0) fr.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        };
         L.querySelectorAll('.rep-item').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
-        if (list.length) open(0);
       }).catch(() => { box.querySelector('.rep-list').textContent = '보고서 목록을 못 불러왔어요.'; });
       continue;
     }

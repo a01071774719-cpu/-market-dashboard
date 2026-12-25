@@ -789,11 +789,48 @@ function buildSections() {
       continue;
     }
     if (section.custom === 'morning') {
+      // 위쪽에 '오늘 시황 / 보고서(초안·정리본)' 하위 탭. 보고서는 구글 드라이브의 최근 3일치 PDF 를 서버가 받아 보여 준다.
+      const bar = document.createElement('div');
+      bar.className = 'charts-subbar';
+      bar.innerHTML = '<button type="button" class="active" data-m="today">오늘 시황</button><button type="button" data-m="draft">초안</button><button type="button" data-m="final">정리본</button>';
+      sec.appendChild(bar);
       const fr = document.createElement('iframe');
       fr.className = 'charts-frame';
       fr.title = '아침 시황';
       fr.src = '/morning/';
       sec.appendChild(fr);
+      const box = document.createElement('div');
+      box.className = 'mr-box';
+      box.hidden = true;
+      box.innerHTML = '<div class="mr-days"></div><div class="mr-note"></div><iframe class="charts-frame mr-frame" title="아침 시황 보고서" hidden></iframe>';
+      sec.appendChild(box);
+      let mrData = null, mrKind = 'draft', mrDay = null;
+      const mrShow = () => {
+        const days = box.querySelector('.mr-days'), note = box.querySelector('.mr-note'), pf = box.querySelector('.mr-frame');
+        if (!mrData) { note.textContent = '불러오는 중…'; return; }
+        if (!mrData.configured) { note.textContent = '보고서 연결이 아직 안 됐어요. (서버에 구글 열쇠가 필요해요)'; pf.hidden = true; days.innerHTML = ''; return; }
+        if (mrData.error) { note.textContent = '보고서를 못 불러왔어요. 잠시 뒤 다시 해 보세요.'; pf.hidden = true; days.innerHTML = ''; return; }
+        const mine = mrData.items.filter((x) => x.kind === mrKind);
+        const ds = [...new Set(mine.map((x) => x.date))];
+        if (!ds.length) { note.textContent = '최근 3일 안에 올라온 보고서가 없어요.'; pf.hidden = true; days.innerHTML = ''; return; }
+        if (!mrDay || !ds.includes(mrDay)) mrDay = ds[0];
+        days.innerHTML = ds.map((d) => `<button type="button" class="mr-day${d === mrDay ? ' on' : ''}" data-d="${d}">${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 아침시황</button>`).join('');
+        days.querySelectorAll('.mr-day').forEach((b) => b.addEventListener('click', () => { mrDay = b.dataset.d; mrShow(); }));
+        const it = mine.find((x) => x.date === mrDay);
+        const url = '/api/morning-reports/file?id=' + encodeURIComponent(it.id);
+        note.innerHTML = `<a href="${url}" target="_blank" rel="noopener">새 창에서 크게 열기 ↗</a> · 최근 3일치만 보여 줘요`;
+        if (pf.getAttribute('src') !== url) pf.setAttribute('src', url);
+        pf.hidden = false;
+      };
+      bar.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+        bar.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+        const m = b.dataset.m;
+        fr.hidden = m !== 'today';
+        box.hidden = m === 'today';
+        if (m === 'today') return;
+        mrKind = m; mrShow();
+        if (!mrData) fetch('/api/morning-reports').then((r) => r.json()).then((j) => { mrData = j; mrShow(); }).catch(() => { mrData = { configured: true, error: 'x', items: [] }; mrShow(); });
+      }));
       continue;
     }
     if (section.custom === 'reports') {

@@ -2432,6 +2432,76 @@ utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json' });
 utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
 
 // ---------------------------------------------------------------------------
+// 아침 시황 보고서(PDF) 보기: 구글 드라이브 폴더 2곳(초안·정리본)의 최근 3일치를 서버가 드라이브에서 바로 받아 보여 준다.
+//   - 서버 전용 계정의 열쇠는 Render 환경변수 GOOGLE_SA_KEY(열쇠 파일 내용 전체)에만 둔다. 코드·저장소에는 넣지 않는다.
+//   - 파일은 메모리에만 잠깐 두고 디스크·GitHub에는 저장하지 않는다. 열쇠가 없으면 {configured:false} 만 돌려준다.
+// ---------------------------------------------------------------------------
+const MR_FOLDERS = [{ kind: 'draft', label: '초안', id: '10_6KzSy1VTEw3ndRlMWZLYbxbYIIngEA' }, { kind: 'final', label: '정리본', id: '1c2S6rTx2Sk77hmXkDr8hqPUMNkpDA6gv' }];
+const MR_KEEP_DAYS = 3;
+let mrToken = null, mrList = null;
+const mrFiles = new Map(); // id -> { at, buf }
+function mrKey() { try { const k = JSON.parse(process.env.GOOGLE_SA_KEY || ''); return k && k.client_email && k.private_key ? k : null; } catch (_) { return null; } }
+async function mrAccessToken(key) {
+  if (mrToken && Date.now() < mrToken.exp - 60e3) return mrToken.tok;
+  const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64({ alg: 'RS256', typ: 'JWT' });
+  const claim = b64({ iss: key.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+  const sig = require('crypto').createSign('RSA-SHA256').update(head + '.' + claim).sign(key.private_key).toString('base64url');
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + head + '.' + claim + '.' + sig, signal: AbortSignal.timeout(15000) });
+  const j = await r.json();
+  if (!r.ok || !j.access_token) throw new Error('구글 인증 실패 ' + r.status);
+  mrToken = { tok: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+  return mrToken.tok;
+}
+async function mrLoadList() {
+  if (mrList && Date.now() - mrList.at < 10 * 60e3) return mrList.items;
+  const key = mrKey();
+  const tok = await mrAccessToken(key);
+  const items = [];
+  for (const f of MR_FOLDERS) {
+    const q = encodeURIComponent(`'${f.id}' in parents and trashed=false and mimeType='application/pdf'`);
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime%20desc&pageSize=20&fields=files(id,name,createdTime,size)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error('드라이브 목록 실패 ' + r.status);
+    for (const x of (await r.json()).files || []) {
+      const m = /(\d{4})(\d{2})(\d{2})/.exec(x.name);
+      if (m) items.push({ id: x.id, kind: f.kind, label: f.label, date: `${m[1]}-${m[2]}-${m[3]}`, name: x.name, size: Number(x.size) || 0 });
+    }
+  }
+  const dates = [...new Set(items.map((i) => i.date))].sort().reverse().slice(0, MR_KEEP_DAYS);
+  const keep = items.filter((i) => dates.includes(i.date)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.kind < b.kind ? -1 : 1));
+  mrList = { at: Date.now(), items: keep };
+  return keep;
+}
+app.get('/api/morning-reports', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!mrKey()) return res.json({ configured: false, items: [] });
+  try { res.json({ configured: true, items: (await mrLoadList()).map(({ id, kind, label, date, size }) => ({ id, kind, label, date, size })) }); }
+  catch (e) { res.status(502).json({ configured: true, error: String((e && e.message) || e), items: [] }); }
+});
+app.get('/api/morning-reports/file', async (req, res) => {
+  try {
+    if (!mrKey()) return res.status(404).end();
+    const id = String(req.query.id || '');
+    const it = (await mrLoadList()).find((x) => x.id === id); // 목록에 있는 최근 3일치 파일만 내준다
+    if (!it) return res.status(404).end();
+    let hit = mrFiles.get(id);
+    if (!hit) {
+      const tok = await mrAccessToken(mrKey());
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(60000) });
+      if (!r.ok) return res.status(502).end();
+      hit = { at: Date.now(), buf: Buffer.from(await r.arrayBuffer()) };
+      mrFiles.set(id, hit);
+      while (mrFiles.size > 8) mrFiles.delete(mrFiles.keys().next().value);
+    }
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', 'inline; filename="report-' + it.date + '-' + it.kind + '.pdf"');
+    res.set('Cache-Control', 'private, max-age=600');
+    res.send(hit.buf);
+  } catch (e) { res.status(502).end(); }
+});
+
+// ---------------------------------------------------------------------------
 // 개별주 검색: 자주 보는 종목은 버튼으로 따로 두고, 나머지는 검색할 때만 이지 인베스팅에서 일봉을 받아 보여 준다.
 //   /api/stock-search?q=  : 한글·영어 이름·코드. 한글은 data/kr-names.json(이름표)에서, 영어는 이지 인베스팅 검색에서 찾는다.
 //   /stock/data.json?ticker= : 그 종목 일봉(확정 봉만) + 이평선. 서버 메모리에만 잠깐 두고(최대 40종목·30분) 오래되면 버린다. 파일로 저장하지 않는다.

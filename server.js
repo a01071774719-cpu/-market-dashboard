@@ -2434,12 +2434,12 @@ utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json' });
 utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
 
 // ---------------------------------------------------------------------------
-// 아침 시황 보고서(PDF) 보기: 구글 드라이브 폴더 2곳(초안·정리본)의 최근 3일치를 서버가 드라이브에서 바로 받아 보여 준다.
+// 아침 시황 보고서(PDF) 보기: 구글 드라이브 폴더 2곳(초안·정리본)의 최근 2일치를 서버가 드라이브에서 바로 받아 보여 준다.
 //   - 서버 전용 계정의 열쇠는 Render 환경변수 GOOGLE_SA_KEY(열쇠 파일 내용 전체)에만 둔다. 코드·저장소에는 넣지 않는다.
 //   - 파일은 메모리에만 잠깐 두고 디스크·GitHub에는 저장하지 않는다. 열쇠가 없으면 {configured:false} 만 돌려준다.
 // ---------------------------------------------------------------------------
 const MR_FOLDERS = [{ kind: 'draft', label: '초안', id: '10_6KzSy1VTEw3ndRlMWZLYbxbYIIngEA' }, { kind: 'final', label: '정리본', id: '1c2S6rTx2Sk77hmXkDr8hqPUMNkpDA6gv' }];
-const MR_KEEP_DAYS = 3;
+const MR_KEEP_DAYS = 2;
 let mrToken = null, mrList = null;
 const mrFiles = new Map(); // id -> { at, buf }
 function mrKey() { try { const k = JSON.parse(process.env.GOOGLE_SA_KEY || ''); return k && k.client_email && k.private_key ? k : null; } catch (_) { return null; } }
@@ -2519,7 +2519,7 @@ app.get('/api/morning-reports/file', async (req, res) => {
     if (!mrAuthed(req)) return res.status(401).end();
     if (req.query.dl || req.get('sec-fetch-dest') === 'document') return res.status(403).type('text').send('보고서는 화면에서만 볼 수 있어요.'); // 내려받기·새 창 직접 열기는 막는다(화면 안 iframe으로만)
     const id = String(req.query.id || '');
-    const it = (await mrLoadList()).find((x) => x.id === id); // 목록에 있는 최근 3일치 파일만 내준다
+    const it = (await mrLoadList()).find((x) => x.id === id); // 목록에 있는 최근 2일치 파일만 내준다
     if (!it) return res.status(404).end();
     let hit = mrFiles.get(id);
     if (!hit) {

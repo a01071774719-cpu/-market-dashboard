@@ -782,7 +782,7 @@ function buildSections() {
       continue;
     }
     if (section.custom === 'morning') {
-      // 위쪽에 '오늘 시황 / 보고서(초안·정리본)' 하위 탭. 보고서는 구글 드라이브의 최근 3일치 PDF 를 서버가 받아 보여 준다.
+      // 위쪽에 '오늘 시황 / 보고서(초안·정리본)' 하위 탭. 보고서는 구글 드라이브의 최근 2일치 PDF 를 서버가 받아 보여 준다.
       const bar = document.createElement('div');
       bar.className = 'charts-subbar';
       bar.innerHTML = '<button type="button" class="active" data-m="today">오늘 시황</button><button type="button" data-m="draft">초안</button><button type="button" data-m="final">정리본</button>';
@@ -847,13 +847,13 @@ function buildSections() {
         if (mrData.error) { note.textContent = '보고서를 못 불러왔어요. 잠시 뒤 다시 해 보세요.'; pf.hidden = true; days.innerHTML = ''; return; }
         const mine = mrData.items.filter((x) => x.kind === mrKind);
         const ds = [...new Set(mine.map((x) => x.date))];
-        if (!ds.length) { note.textContent = '최근 3일 안에 올라온 보고서가 없어요.'; pf.hidden = true; days.innerHTML = ''; return; }
+        if (!ds.length) { note.textContent = '최근 2일 안에 올라온 보고서가 없어요.'; pf.hidden = true; days.innerHTML = ''; return; }
         if (!mrDay || !ds.includes(mrDay)) mrDay = ds[0];
         days.innerHTML = ds.map((d) => `<button type="button" class="mr-day${d === mrDay ? ' on' : ''}" data-d="${d}">${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 아침시황</button>`).join('');
         days.querySelectorAll('.mr-day').forEach((b) => b.addEventListener('click', () => { mrDay = b.dataset.d; mrShow(); }));
         const it = mine.find((x) => x.date === mrDay);
         const url = '/api/morning-reports/file?id=' + encodeURIComponent(it.id);
-        note.textContent = '최근 3일치만 보여 줘요';
+        note.textContent = '최근 2일치만 보여 줘요';
         mrRender(pf, url);
         pf.hidden = false;
       };

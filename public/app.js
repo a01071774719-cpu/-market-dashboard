@@ -1149,9 +1149,9 @@ function buildFearGreedPanel(sec) {
   fg.detailChart.timeScale().applyOptions({ timeVisible: false });
   fg.detailSeries = [];
   const DETAILS = {
-    vix: { card: 'fgVixCard', name: '시장 변동성 VIX — 지난 1년 (주황선: 50일 평균)', dec: 2, note: 'CNN 데이터 · 일별', link: ['https://finance.yahoo.com/quote/%5EVIX', 'Yahoo Finance ↗'] },
-    putcall: { card: 'fgPutCallCard', name: '풋/콜 옵션 비율(5일 평균) — 지난 1년', dec: 3, note: 'CNN 데이터 · 일별', link: ['https://en.macromicro.me/charts/449/us-cboe-options-put-call-ratio', '매크로마이크로 ↗'] },
-    hilo: { card: 'fgHiLoCard', name: 'NYSE 52주 신고가 − 신저가 순증 비율(%) — 지난 1년', dec: 2, note: 'CNN 데이터 · 일별', link: null },
+    vix: { card: 'fgVixCard', name: '시장 변동성 VIX — 지난 1년 (주황선: 50일 평균)', dec: 2, note: 'CNN 데이터 · 일별', link: ['https://edition.cnn.com/markets/fear-and-greed', 'CNN 페이지에서 보기 ↗'] },
+    putcall: { card: 'fgPutCallCard', name: '풋/콜 옵션 비율(5일 평균) — 지난 1년', dec: 3, note: 'CNN 데이터 · 일별', link: ['https://edition.cnn.com/markets/fear-and-greed', 'CNN 페이지에서 보기 ↗'] },
+    hilo: { card: 'fgHiLoCard', name: 'NYSE 52주 신고가 − 신저가 순증 비율(%) — 지난 1년', dec: 2, note: 'CNN 데이터 · 일별', link: ['https://edition.cnn.com/markets/fear-and-greed', 'CNN 페이지에서 보기 ↗'] },
   };
   fg.openDetail = null;
   const showDetail = (key) => {

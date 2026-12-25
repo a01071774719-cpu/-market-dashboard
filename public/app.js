@@ -846,12 +846,21 @@ function buildSections() {
         if (!mrData.configured) { note.textContent = '보고서 연결이 아직 안 됐어요. (서버에 구글 열쇠가 필요해요)'; pf.hidden = true; days.innerHTML = ''; return; }
         if (mrData.error) { note.textContent = '보고서를 못 불러왔어요. 잠시 뒤 다시 해 보세요.'; pf.hidden = true; days.innerHTML = ''; return; }
         const mine = mrData.items.filter((x) => x.kind === mrKind);
-        const ds = [...new Set(mine.map((x) => x.date))];
+        const ds = [...new Set(mrData.items.map((x) => x.date))].sort().reverse();
         if (!ds.length) { note.textContent = '최근 2일 안에 올라온 보고서가 없어요.'; pf.hidden = true; days.innerHTML = ''; return; }
         if (!mrDay || !ds.includes(mrDay)) mrDay = ds[0];
         days.innerHTML = ds.map((d) => `<button type="button" class="mr-day${d === mrDay ? ' on' : ''}" data-d="${d}">${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 아침시황</button>`).join('');
         days.querySelectorAll('.mr-day').forEach((b) => b.addEventListener('click', () => { mrDay = b.dataset.d; mrShow(); }));
         const it = mine.find((x) => x.date === mrDay);
+        if (!it) {
+          const other = mrKind === 'final' ? 'draft' : 'final', otherName = other === 'draft' ? '초안' : '정리본', myName = mrKind === 'draft' ? '초안' : '정리본';
+          pf.hidden = true; pf.dataset.url = ''; mrTok++;
+          const has = mrData.items.some((x) => x.kind === other && x.date === mrDay);
+          note.innerHTML = '이 날은 ' + myName + '이 아직 없어요.' + (has ? ' <button type="button" class="mr-go mr-other">' + otherName + ' 보기</button>' : '');
+          const ob = note.querySelector('.mr-other');
+          if (ob) ob.addEventListener('click', () => bar.querySelector('button[data-m="' + other + '"]').click());
+          return;
+        }
         const url = '/api/morning-reports/file?id=' + encodeURIComponent(it.id);
         note.textContent = '최근 2일치만 보여 줘요';
         mrRender(pf, url);

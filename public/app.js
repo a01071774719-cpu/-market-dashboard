@@ -3262,9 +3262,9 @@ const ST_KEY = 'static.saved.v1';
 const ST_PRESETS = [
   { name: '주식60·채권40', w: { sp500: 60, ief: 40 } },
   { name: '영구 포트폴리오', w: { sp500: 25, tlt: 25, gold: 25, cash: 25 } },
-  { name: '주식·금·채권', w: { sp500: 40, tlt: 20, ief: 20, gold: 20 } },
-  { name: '코스피·나스닥·금', w: { kospi: 40, qqq: 40, gold: 20 } },
-  { name: '코스피·한국채·금', w: { kospi: 40, krbond10: 40, gold: 20 } },
+  { name: 'K 올웨더', w: { kospi: 16.7, sp500: 16.7, csi300: 16.6, krbond30: 12.5, tlt: 12.5, gold: 25 } },
+  { name: '11~4월 (주식 50)', w: { kospi: 16.7, sp500: 16.7, csi300: 16.6, tlt: 20, gold: 30 } },
+  { name: '5~10월 (주식 25+현금 25)', w: { kospi: 8.3, sp500: 8.3, csi300: 8.4, cash: 25, tlt: 20, gold: 30 } },
 ];
 const st = { data: null, started: false, w: {}, rebal: 'year', chart: null, res: null };
 function stLoad() { try { return JSON.parse(localStorage.getItem(ST_KEY) || '[]'); } catch (_) { return []; } }
@@ -3346,11 +3346,10 @@ function stGroupsHtml(rowFn) { // 자산을 묶음별로 접어 두고, 비중�
   const have = new Set(st.data.order), used = new Set(), groups = [];
   for (const [name, ks] of ST_GROUPS) { const k2 = ks.filter((k) => have.has(k)); k2.forEach((k) => used.add(k)); if (k2.length) groups.push([name, k2]); }
   const rest = st.data.order.filter((k) => !used.has(k)); if (rest.length) groups.push(['기타', rest]);
-  return groups.map(([name, ks]) => {
-    const sm = ks.reduce((a, k) => a + (Number(st.w[k]) || 0), 0);
-    const open = st.open[name] != null ? st.open[name] : sm > 0;
-    return `<details class="st-grp" data-g="${name}" data-ks="${ks.join(',')}"${open ? ' open' : ''}><summary>${name} <small>${ks.length}개</small><b class="st-gs${sm > 0 ? ' on' : ''}">${sm > 0 ? '합계 ' + Math.round(sm * 10) / 10 + '%' : ''}</b></summary>${ks.map(rowFn).join('')}</details>`;
-  }).join('');
+  const gsum = (ks) => ks.reduce((x, k) => x + (Number(st.w[k]) || 0), 0);
+  if (!groups.some(([n]) => n === st.tab)) st.tab = (groups.find(([, ks]) => gsum(ks) > 0) || groups[0])[0];
+  const chips = '<div class="st-chips">' + groups.map(([name, ks]) => { const sm = gsum(ks); return `<button type="button" class="st-chip${name === st.tab ? ' active' : ''}" data-g="${name}" data-ks="${ks.join(',')}">${name}<b class="st-gs${sm > 0 ? ' on' : ''}">${sm > 0 ? Math.round(sm * 10) / 10 + '%' : ''}</b></button>`; }).join('') + '</div>';
+  return chips + groups.map(([name, ks]) => `<div class="st-grp" data-g="${name}"${name === st.tab ? '' : ' hidden'}>${ks.map(rowFn).join('')}</div>`).join('');
 }
 function staticDraw() {
   const A = st.data.assets, body = st.box.querySelector('.dyn-body');
@@ -3359,16 +3358,16 @@ function staticDraw() {
   const saved = stLoad();
   body.innerHTML =
     '<div class="dyn-cardh">① 비중 정하기 <small>(합계 100%)</small></div>' +
-    '<div class="st-presets">' + ST_PRESETS.map((p, i) => `<button type="button" data-p="${i}">${p.name}</button>`).join('') + '</div>' +
-    '<div class="st-rows">' + stGroupsHtml((k) => `<label class="st-row"><span class="st-n">${A[k].name}<small>${k === 'cash' ? '' : A[k].start.slice(0, 4) + '년~ · ' + A[k].basis + (A[k].real ? ' · 실제 ETF ' + A[k].real + '년~, 앞은 지수·금리로 이어 붙임' : '')}</small></span><input type="number" inputmode="decimal" min="0" max="100" step="5" data-k="${k}" value="${st.w[k] || ''}" placeholder="0"><em>%</em></label>`) + '</div>' +
+    '<div class="st-psh">예시 (눌러서 불러오기)</div><div class="st-presets">' + ST_PRESETS.map((p, i) => `<button type="button" data-p="${i}">${p.name}</button>`).join('') + '</div>' +
+    '<div class="st-rows">' + stGroupsHtml((k) => `<label class="st-row"><span class="st-n">${A[k].name}<small>${k === 'cash' ? '' : A[k].start.slice(0, 4) + '년~ · ' + A[k].basis + (A[k].real ? ' · 실제 ETF ' + A[k].real + '년~, 앞은 지수·금리로 이어 붙임' : '')}</small></span><input type="number" inputmode="decimal" min="0" max="100" step="0.1" data-k="${k}" value="${st.w[k] || ''}" placeholder="0"><em>%</em></label>`) + '</div>' +
     '<div class="st-sum"></div>' +
     '<div class="bt-tabs st-rebal"><button type="button" data-r="year" class="' + (st.rebal === 'year' ? 'active' : '') + '">1년에 한 번 맞추기</button><button type="button" data-r="month" class="' + (st.rebal === 'month' ? 'active' : '') + '">매달 맞추기</button><button type="button" data-r="none" class="' + (st.rebal === 'none' ? 'active' : '') + '">안 맞추기</button></div>' +
     '<button type="button" class="st-run">② 백테스트 하기</button>' +
     '<div class="st-result"></div>' +
     '<div class="dyn-cardh">저장한 구성 <small>(이 폰 브라우저에만 저장돼요)</small></div><div class="st-saved"></div>';
-  body.querySelectorAll('.st-grp').forEach((g) => g.addEventListener('toggle', () => { st.open[g.dataset.g] = g.open; }));
+  body.querySelectorAll('.st-chip').forEach((c) => c.addEventListener('click', () => { st.tab = c.dataset.g; body.querySelectorAll('.st-chip').forEach((x) => x.classList.toggle('active', x === c)); body.querySelectorAll('.st-grp').forEach((g) => { g.hidden = g.dataset.g !== st.tab; }); }));
   const upd = () => {
-    body.querySelectorAll('.st-grp').forEach((g) => { const sm = g.dataset.ks.split(',').reduce((a, k) => a + (Number(st.w[k]) || 0), 0), b = g.querySelector('.st-gs'); b.textContent = sm > 0 ? '합계 ' + Math.round(sm * 10) / 10 + '%' : ''; b.classList.toggle('on', sm > 0); });
+    body.querySelectorAll('.st-chip').forEach((g) => { const sm = g.dataset.ks.split(',').reduce((a, k) => a + (Number(st.w[k]) || 0), 0), b = g.querySelector('.st-gs'); b.textContent = sm > 0 ? Math.round(sm * 10) / 10 + '%' : ''; b.classList.toggle('on', sm > 0); });
     const t = sum(), el = body.querySelector('.st-sum');
     el.innerHTML = `합계 <b class="${Math.abs(t - 100) < 0.01 ? 'up' : 'down'}">${Math.round(t * 10) / 10}%</b>` + (Math.abs(t - 100) < 0.01 ? '' : ' · 100%로 맞춰 주세요');
     body.querySelector('.st-run').disabled = Math.abs(t - 100) >= 0.01;

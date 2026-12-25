@@ -2,78 +2,138 @@
 :root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:#e0242f;--dn:#1f6fe0;--ln:#8884}
 @media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 -apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:10px 12px 24px}
-h1{font-size:18px;margin:4px 0}h2{font-size:16px;margin:0 0 4px}.s{font-size:12px;color:var(--mut)}
+h1{font-size:18px;margin:4px 0}h2{font-size:16px;margin:0 0 4px}h3{font-size:14px;margin:12px 0 2px}.s{font-size:12px;color:var(--mut)}
 .c{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
 .t{display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap}
-.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;color:#fff;background:var(--up)}.tag.w{background:var(--dn)}.tag.m{background:#888}
-.k{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}.k div{background:var(--bg);border-radius:8px;padding:6px 8px;font-size:12px;color:var(--mut)}.k b{display:block;font-size:16px;color:var(--fg)}
+.t{margin:-12px -12px 10px;padding:10px 12px;background:#10243f;border-radius:12px 12px 0 0;align-items:center}.t h2{color:#fff;margin:0}.c>h2:first-child{margin:-12px -12px 10px;padding:10px 12px;background:#10243f;color:#fff;border-radius:12px 12px 0 0}.tag{font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;color:#fff;background:#1fa971}.tag.o{background:#e0a010}.tag.r{background:#d9534f}.tag.p{background:#6b5bd6}.cht{margin:8px 0 4px}.cht b{display:block;font-size:12.5px;margin-bottom:2px}.cht svg{width:100%;height:auto;display:block}.tl{display:flex;gap:4px;align-items:stretch;margin:8px 0}.tl div{flex:1;background:var(--bg);border-radius:8px;padding:6px 2px;text-align:center;font-size:11.5px;line-height:1.35}.tl b{display:block;font-size:14px;color:#1f6fe0}.tl i{align-self:center;font-style:normal;color:var(--mut)}
+.k{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}.k div{background:var(--bg);border-radius:8px;padding:6px 8px;font-size:12px;color:var(--mut)}.k b{display:block;font-size:15px;color:var(--fg)}
 mark{background:#ffe06677;color:inherit;border-radius:3px;padding:0 3px;font-weight:700}
 ul{margin:6px 0;padding-left:18px}li{margin:3px 0}
-.bar{display:grid;grid-template-columns:78px 1fr 44px;gap:6px;align-items:center;font-size:12px;margin:3px 0}.bar i{display:block;height:12px;border-radius:3px;background:var(--up)}.bar i.w{background:var(--dn)}.bar span:last-child{text-align:right;font-weight:700}
-table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}th,td{padding:4px 6px;border-bottom:1px solid var(--ln);text-align:right}th:first-child,td:first-child{text-align:left}
-.src{font-size:11px;color:var(--mut);margin-top:6px}.note{font-size:12px;color:var(--mut);margin-top:12px}
-</style></head><body>
-<h1>12월 시장전망 · 자산별 보고서</h1>
-<div class="s">할투 1733·1734·1739번 정리 · 2026-12-25 기준 · 승률·평균은 영상 화면 수치(검산 안 함)</div>
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin:6px 0}th,td{padding:4px 6px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}
+.st{display:grid;grid-template-columns:86px 1fr;gap:6px;align-items:center;font-size:12px;margin:4px 0}.st div{display:flex;height:20px;border-radius:4px;overflow:hidden}.st i{display:block;color:#fff;font:700 11px/20px sans-serif;text-align:center}
+.src{font-size:11px;color:var(--mut);margin-top:6px}.note{font-size:12px;color:var(--mut);margin-top:12px}.opn{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:12.5px;margin:8px 0}
 
-<div class="c"><h2>한눈에 보기</h2>
-<div class="s">과거에 강했던 구간의 승률 (%)</div>
-<div id="g1"></div>
-<ul><li><b>강세:</b> 미국 주식·코스피·코스닥·삼성/하이닉스·일본·금/은</li><li><b>약세:</b> 비트코인·알트코인·미국 국채</li><li><b>반반:</b> 중국(상해)</li></ul>
-<div class="s">꾸기 의견: 11~4월 계획(주식 50·채권 25·금 25)은 주식·금은 흐름과 맞아요. 채권은 12월만 보면 약하지만, 한 달 성적으로 비중을 바꾸라는 뜻은 아니에요.</div></div>
+.k3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.k3 div{background:var(--bg);border-radius:8px;padding:6px 4px;text-align:center;font-size:11px;color:var(--mut)}.k3 b{display:block;font-size:15px;color:var(--fg);line-height:1.3}
+.gr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}.gr div{background:var(--bg);border-left:4px solid #1fa971;border-radius:8px;padding:6px 8px;font-size:13px;font-weight:700;line-height:1.3}.gr div.y{border-color:#e0a010}.gr div.r{border-color:#d9534f}.gr small{display:block;font-size:12px;color:#1a8a5c}.gr .y small{color:#a8770a}.gr .r small{color:#c0392b}
+.g{position:relative;margin:6px 0 4px}.g .row{display:grid;grid-template-columns:84px 1fr;gap:6px;align-items:center;margin:5px 0;font-size:12px;font-weight:700}.g .tr{position:relative;height:20px;background:#8882;border-radius:4px}.g .tr i{position:absolute;top:0;bottom:0;border-radius:4px;color:#fff;font:11px/20px sans-serif;text-align:right;padding-right:5px;white-space:nowrap;overflow:hidden}.g .now{position:absolute;top:0;bottom:16px;width:2px;background:#e0242f;left:calc(90px + (100% - 90px)*.4098)}.g .ax{display:flex;justify-content:space-between;margin-left:90px;font-size:11px;color:var(--mut)}
+.tag.g2{background:#1fa971}.tag.y2{background:#e0a010}.tag.r2{background:#d9534f}
+</style></head><body><h1>12월 시장전망</h1>
+<div class="s">할투 1733·1734·1739번 정리 · 2026-12-25</div>
+<div class="c"><h2>주식·금·은은 중하순부터 강세 · 채권·코인은 12월 성적이 약함</h2>
+<div class="s">차트·승률·평균은 영상 화면 수치를 옮긴 것이며 따로 검산하지 않았습니다.</div>
+<h3>한눈에 보기</h3>
+<div class="gr"><div>미국 주식<small>강세</small></div><div>코스피·코스닥<small>신년 파티</small></div><div>삼성·하이닉스<small>반등 가능</small></div><div>금·은<small>강세</small></div><div>일본<small>강세</small></div><div class="y">중국<small>반반</small></div><div class="y">비트코인<small>약함·바닥 가능</small></div><div class="r">알트코인<small>약함</small></div><div class="r">미국 국채<small>약함</small></div></div>
+<h3>과거에 강했던 구간 <span class="s" style="color:#e0242f;font-weight:400">빨간 선 = 오늘 12/25</span></h3>
+<div class="g" id="gt"></div>
+<div class="opn"><b>꾸기 의견</b> (강환국 원칙으로 추론): 11~4월 계획(주식 50·채권 25·금 25)의 주식·금은 영상 흐름과 맞아요. 채권은 12월만 보면 약하지만, 한 달 성적으로 계획 비중을 바꾸라는 뜻으로 보기는 어려워요. 90% 구간도 빗나갈 수 있어요.</div></div>
 
-<div class="c"><div class="t"><h2>미국 주식</h2><span class="tag">강세 12/21~1/23</span></div>
-<div class="k"><div>승률 (최근 10년)<b>90%</b></div><div>나스닥100 구간 평균<b>+3.6%</b></div><div>12월 전체 (10년)<b>-0.1%</b></div><div>12월 전체 (20년)<b>승률 55% · +0.3%</b></div></div>
-<ul><li>세금 때문에 오른 주식을 1월에 팔아 연말 매도가 줄어듦</li><li>10·11월 연속 하락한 해의 12월은 모두 상승 (평균 +3.8%, 중앙값 +3.1%)</li><li>1973·2000·2008년처럼 지저분하게 오른 뒤엔 다음 해가 나빴음</li><li>VIX 40(11/20) 뒤 <mark>한 달 기다려 12/20 전후 매수</mark> → 1년 뒤 12번 중 11번 상승, 나스닥 평균 +25.0%</li><li>2027년 하반기부터는 200일선 아래면 미국 비중 축소</li></ul>
-<h2 style="font-size:14px;margin-top:10px">조정, 어디가 아팠나</h2>
-<ul><li>10/6 고점 → 11/20까지 S&amp;P500 -11.6% (7일 연속 하락), 11/27엔 -6.7%로 회복</li><li>AI 대장주 15개가 <mark>7.24조 달러</mark> 손실 = 미국 전체 손실의 88%</li><li>11개 업종 중 고점보다 높은 업종: 6개(11/20) → 7개(11/27)</li></ul>
-<table><tr><th>10/6 고점 대비</th><th>11/20</th><th>11/27</th></tr><tr><td>월마트</td><td>+19.4%</td><td>+24.2%</td></tr><tr><td>홈디포</td><td>+18.3%</td><td>+26.4%</td></tr><tr><td>맥도날드</td><td>+17.5%</td><td>+21.5%</td></tr><tr><td>엔비디아</td><td>-47.5%</td><td>-37.1%</td></tr></table>
-<h2 style="font-size:14px;margin-top:10px">경제·기업 이익: 위기 신호 없음</h2>
-<table><tr><th>실업수당</th><th>11/14주</th><th>11/21주</th></tr><tr><td>신규</td><td>20.2만</td><td>18.9만</td></tr><tr><td>4주 평균</td><td>19.8만</td><td>19.6만</td></tr><tr><td>계속 청구</td><td>176만</td><td>170만</td></tr></table>
-<ul><li>신규 18.9만 건은 1969년 이후 최저 수준</li><li>하이일드 가산금리 3.2%: 역사적으로 매우 낮음</li><li>S&amp;P500 선행 EPS: 2025년 말 약 311달러 → 11월 셋째 주 약 420달러 (+35%) → PER 17배 (10년 평균 19배)</li></ul>
-<h2 style="font-size:14px;margin-top:10px">10% 하락 뒤 약세장(-20%)으로 갔을까</h2>
-<ul><li>1928년 이후 고점 대비 10% 하락 26번 중 약세장 12번</li><li>약세장으로 안 간 14번은 1년 뒤 모두 상승, 평균 +17.7%</li><li>이번은 33거래일 만의 급락 — 약세장으로 간 횟수 (10번 중):</li></ul>
-<div id="g2"></div>
-<h2 style="font-size:14px;margin-top:10px">주의점</h2>
-<ul><li>11/20 S&amp;P500이 50일선보다 9% 넘게 아래 → 1950년 이후 드문 일. 1년 뒤: 1963.11 +23.2% · 1987.10 +22.9% · 1990.08 +15.1% · 2011.08 +25.2% · 2015.08 +10.7%</li><li>7일 연속 하락 뒤(46번) 상승 비율: 2주 37%, 6개월 74%, 1년 78% (평소 1년 75%) → <mark>반등 뒤 한 번 더 흔들릴 수 있음</mark></li><li>200일선: 11/27 S&amp;P500 7,297 vs 200일선 7,354 (약 1% 아래). 200일선 이탈 뒤(34번) 1년 뒤 평균 +10.3%, 상승 비율 70.6%(평소 74.7%), 1년 안 평균 최대 낙폭 -7.9%</li></ul>
-<div class="src">근거 1733번 0:35~1:44, 9:51~11:41 / 1734번 0:52~11:05</div></div>
+<div class="c"><div class="t"><h2>01 미국 주식</h2><span class="tag g2">강세</span></div>
+<div class="k3"><div>강한 구간<b>12/21~1/23</b>S&amp;P500·나스닥</div><div>승률<b>90%</b>최근 10년</div><div>나스닥100 평균<b>+3.6%</b>12월 전체는 -0.1%</div></div>
+<ul><li>세금 때문에 오른 주식은 1월에 팔아 <b>연말 매도가 줄어듦</b></li><li>10·11월 연속 하락한 해의 12월은 모두 반등 (표 8번, 말로는 9번). 반등이 지저분하면 1분기 주의</li><li>VIX 40(11/20) 뒤 한 달 기다려 12/20 전후 매수. 1년 뒤 12번 중 11번 상승, 나스닥 평균 +25.0%</li><li>실업수당 18.9만 건, 선행 PER 17배(10년 평균 19배). 시스템 위기는 잘 안 보임</li><li>2027년 하반기부터는 200일선 아래면 미국 비중 축소 (11/27엔 1% 아래)</li><li>나스닥100 12월 전체: 최근 20년 승률 55%·평균 +0.3%, 최근 10년 70%·-0.1%</li></ul>
+<div class="cht" id="a1"></div><div class="src">근거 1733번 0:35~1:44, 9:51~11:05 / 1734번 8:18~11:05</div></div>
 
-<div class="c"><div class="t"><h2>코스피 · 코스닥</h2><span class="tag">신년 파티 12/20~1/14</span></div>
-<div class="k"><div>승률<b>90%</b></div><div>코스피 평균<b>+3.8%</b></div><div>코스닥 평균<b>+4.3%</b></div><div>꼭 볼 날짜<b>12/28 대주주 매도 마감</b></div></div>
-<ul><li>12월 1~15일은 괜찮음 (코스피 59%·+2.1%, 코스닥 68%·+1.5%)</li><li>12월 16~31일은 약함 (코스피 55%·-0.1%, 코스닥 56%·-0.5%) — 대주주 양도세 회피 매도 때문. 12/28 뒤 1월 초에 되사는 흐름이 많았음</li><li>11월이 빠진 12번 중 10번은 12~4월 플러스 (2025년 +68.1%는 제외된 그림)</li><li>10·11월 연속 급락한 4번(1997·2000·2008·2018)은 12~4월 모두 반등 (표본 적음)</li><li>VIX 40 뒤 한 달 기다린 코스피는 <mark>1년 뒤 평균 +48.9%</mark></li><li>11월 하락 뒤 12~4월 상승 70%, 11월 상승 뒤 72% (8개 시장 합계, 비슷함). 나스닥·코스피·니케이는 11월이 빠진 뒤가 더 좋았고 독일(DAX)은 나빴음</li></ul>
-<div class="src">근거 1733번 1:52~3:30, 8:03~9:51 / 1734번 9:24~9:58</div></div>
+<div class="c"><div class="t"><h2>미국 조정, 어디가 아팠나</h2><span class="tag y2">AI에 집중</span></div>
+<ul><li>10/6 고점 → 11/20까지 S&amp;P500 -11.6% (7일 연속 하락), 11/27엔 -6.7%로 회복</li><li>AI 대장주 15개가 <mark>7.24조 달러</mark> 손실 = 미국 전체 손실의 88%</li><li>11개 업종 중 고점보다 높은 업종이 6개(11/20) → 7개(11/27). 내 계좌가 AI에 쏠렸는지 점검하라고 함</li></ul>
+<div class="cht" id="a2"></div>
+<table><tr><th>10/6 고점 대비</th><th>11/20</th><th>11/27</th></tr><tr><td>월마트</td><td>+19.4%</td><td>+24.2%</td></tr><tr><td>홈디포</td><td>+18.3%</td><td>+26.4%</td></tr><tr><td>맥도날드</td><td>+17.5%</td><td>+21.5%</td></tr><tr><td>엔비디아</td><td>-47.5%</td><td>-37.1%</td></tr></table><div class="src">근거 1734번 0:52~4:15</div></div>
 
-<div class="c"><div class="t"><h2>삼성전자 · SK하이닉스</h2><span class="tag">반등 가능 12/7~1/22</span></div>
-<div class="k"><div>삼성전자 (10년)<b>+10.3% · 승률 80%</b></div><div>SK하이닉스 (10년)<b>+13.6% · 승률 90%</b></div></div>
-<ul><li>10·11월에 많이 맞아 반등 가능성이 꽤 있다고 봄 (이번엔 다를 수 있다고 덧붙임)</li></ul><div class="src">근거 1733번 3:37~4:25</div></div>
+<div class="c"><div class="t"><h2>경제와 기업 이익</h2><span class="tag g2">위기 신호 없음</span></div>
+<ul><li>실업수당 신규 신청 18.9만 건(11/21 주), 1969년 이후 최저 수준</li><li>위험한 회사의 추가 이자(하이일드 가산금리) 3.2%: 역사적으로 매우 낮음</li><li>주가는 빠졌는데 1년 이익 전망은 올해 35% 가까이 증가 → PER 17배 (10년 평균 19배)</li></ul>
+<table><tr><th>구분</th><th>11/14 주</th><th>11/21 주</th></tr><tr><td>실업수당 신규</td><td>20.2만</td><td>18.9만</td></tr><tr><td>4주 평균</td><td>19.8만</td><td>19.6만</td></tr><tr><td>계속 청구</td><td>176만</td><td>170만</td></tr></table>
+<table><tr><th>S&amp;P500 선행 EPS</th><th>값</th></tr><tr><td>2025년 말</td><td>약 311달러</td></tr><tr><td>11/5</td><td>416달러</td></tr><tr><td>11월 셋째 주</td><td>약 420달러 (+35%)</td></tr></table><div class="src">근거 1734번 4:15~5:52</div></div>
 
-<div class="c"><div class="t"><h2>일본 · 중국</h2><span class="tag">일본 강세 / 중국 반반</span></div>
-<div class="k"><div>니케이 12/21~1/23<b>승률 70% · +2.7%</b></div><div>니케이 12월 전체<b>69% · +1.5%</b></div><div>상해 12월<b>52%</b></div><div>상해 중앙값<b>+0.1%</b></div></div>
-<ul><li>니케이는 12월이 1년 중 가장 좋은 달. 일본은행 금리 결정 확인 후</li><li>상해는 2006·2012·2014년 급등을 빼면 절반 확률</li></ul><div class="src">근거 1733번 4:25~4:59</div></div>
+<div class="c"><div class="t"><h2>급락의 역사: 10% 빠지면 약세장일까</h2><span class="tag g2">대부분 회복</span></div>
+<ul><li>1928년 이후 고점 대비 10% 하락 26번 중 약세장(-20%)은 12번</li><li>약세장으로 안 간 14번은 1년 뒤 모두 상승, 평균 +17.7%</li><li>이번은 33거래일 만의 급락. 가장 빨랐던 10번 중 3번, 가장 느렸던 10번 중 6번이 약세장</li></ul>
+<div class="cht" id="a3"></div><div class="src">근거 1734번 5:52~7:03</div></div>
 
-<div class="c"><div class="t"><h2>금 · 은</h2><span class="tag">강세</span></div>
-<div class="k"><div>금 12/14~1/30<b>+5.8% · 승률 90%</b></div><div>은 12/21~1/30<b>+9.9% · 승률 80%</b></div><div>12월 평균 (10년)<b>금 +2.6% · 은 +5.9%</b></div><div>12월 승률 (10년)<b>금 80% · 은 70%</b></div></div>
-<ul><li>11월에 조용하던 금이 깨어나는 달. 연준 회의(12/9) 뒤 나눠 사서 1월 말까지</li><li>은은 훨씬 출렁임. 원유도 12월 중하순~1월 말이 성수기라고 짧게 언급</li></ul><div class="src">근거 1733번 4:59~5:38, 12:32</div></div>
+<div class="c"><div class="t"><h2>과매도 반등과 주의점</h2><span class="tag y2">다음 주 흔들림</span></div>
+<ul><li>11/20 S&amp;P500이 50일선보다 9% 넘게 아래 → 1950년 이후 드문 일</li><li>7일 연속 하락 뒤(46번) 상승 비율: 2주 37%, 6개월 74%, 1년 78% (평소 1년 75%)</li><li>→ <mark>반등 뒤 한 번 더 흔들릴 수 있음</mark></li></ul>
+<table><tr><th>50일선에서 크게 벗어난 때</th><th>1년 뒤 S&amp;P500</th></tr><tr><td>1963.11</td><td>+23.2%</td></tr><tr><td>1987.10</td><td>+22.9%</td></tr><tr><td>1990.08</td><td>+15.1%</td></tr><tr><td>2011.08</td><td>+25.2%</td></tr><tr><td>2015.08</td><td>+10.7%</td></tr></table><div class="src">근거 1734번 7:09~8:18</div></div>
 
-<div class="c"><div class="t"><h2>비트코인</h2><span class="tag w">약함 · 소액 매수</span></div>
-<div class="k"><div>12월 성적<b>5승 7패</b></div><div>중앙값<b>-3.2%</b></div><div>하락장 해 12월<b>0승 3패 · 평균 -8.6%</b></div><div>0원 확률<b>20~30% (12/7 영상 의견)</b></div></div>
-<ul><li>그 투매가 바닥이던 경우가 많았음. 12월에 한 번 더 찍고 오를 수 있다고 봄</li><li>최신 영상: 값은 바닥권, 잃어도 되는 일부만 (본인은 약 1만 달러)</li><li>120일선 규칙으로는 아직 <mark>현금 구간</mark> (12/7 보고서의 꾸기 해석)</li></ul><div class="src">근거 1733번 5:43~6:47 / 1739번 6:00~10:51</div></div>
+<div class="c"><div class="t"><h2>VIX 40 → 한 달 기다렸다 샀다면</h2><span class="tag g2">1997년 이후 12번</span></div>
+<ul><li>11/20 VIX 장중 40. 당장 사지 말고 <b>한 달 뒤(12/20 전후)</b></li><li>1개월 성적은 별로지만 12개월은 나스닥·코스피 모두 12번 중 11번 상승</li><li>11/27엔 VIX 23.8로 내려옴</li></ul>
+<div class="cht" id="a4"></div><div class="src">근거 1734번 8:18~9:58</div></div>
 
-<div class="c"><div class="t"><h2>알트코인</h2><span class="tag w">약함</span></div>
-<div class="s">코인별 12월 승률 (%)</div><div id="g3"></div>
-<ul><li>BNB 56%(중앙 +7.1%) · ETH 44%(-0.8%) · XRP 33%(-14.8%) · SOL 17%(-19.4%)</li><li>평균 수익은 2017년 12월 광풍이 만든 착시</li><li>1739번: 암호 교체가 빠른(회사 있는) 알트코인은 검토할 만하다고 함</li></ul><div class="src">근거 1733번 6:47~7:13 / 1739번 10:59~12:12</div></div>
+<div class="c"><div class="t"><h2>200일선: 첫 번째 관문</h2><span class="tag y2">아직 아래</span></div>
+<ul><li>11/27 S&amp;P500 7,297 vs 200일선 7,354 (약 1% 아래)</li><li>1950년 이후 가장 크게 빠진 날 20번 중 17번이 200일선 아래</li><li>못 넘고 처지면 변동성이 커져 1년을 버티기 어려울 수 있다고 함</li></ul>
+<table><tr><th>200일선 이탈 뒤 (34번)</th><th>값</th></tr><tr><td>1년 뒤 평균 / 중앙값</td><td>+10.3% / +9.5%</td></tr><tr><td>1년 뒤 상승 비율</td><td>70.6% (평소 74.7%)</td></tr><tr><td>1년 안 평균 최대 낙폭</td><td>-7.9%</td></tr></table><div class="src">근거 1734번 10:40~11:05</div></div>
 
-<div class="c"><div class="t"><h2>미국 국채</h2><span class="tag w">약함</span></div>
-<div class="k"><div>최근 20년 12월<b>6승 14패</b></div><div>TLT 평균 · 승률<b>+0.0% · 30%</b></div><div>IEF 평균 · 승률<b>-0.2% · 35%</b></div><div>TLT 2002년 이후<b>42% · +0.5%</b></div></div>
-<ul><li>11월에 좋다가 12월은 하위권. 원인은 본인도 확실히 모름</li><li>화면 문구: 11월에 산 채권은 12월 초에 정리</li></ul><div class="src">근거 1733번 7:19~7:55</div></div>
+<div class="c"><div class="t"><h2>미국: 10·11월 연속 하락한 해의 12월</h2><span class="tag g2">모두 상승</span></div>
+<ul><li>1973·2000·2008년처럼 지저분하게 오른 뒤에는 다음 해가 나빴음</li><li>평균 +3.8%, 중앙값 +3.1%</li></ul>
+<div class="cht" id="a5"></div><div class="src">근거 1733번 9:51~11:41</div></div>
+
+<div class="c"><div class="t"><h2>11월이 망하면 12~4월도 망할까</h2><span class="tag g2">그렇지 않았음</span></div>
+<ul><li>8개 시장 합계: 11월 하락 뒤 12~4월 상승 70%, 11월 상승 뒤 72% (비슷함)</li><li>나스닥·코스피·니케이는 11월이 빠진 뒤가 오히려 더 좋았고, 독일(DAX)은 나빴음</li></ul>
+<div class="cht" id="a6"></div><div class="src">근거 1733번 8:03~9:08</div></div>
+
+<div class="c"><div class="t"><h2>코스피: 11월이 빠진 12번, 그 뒤 12~4월</h2><span class="tag g2">10번 플러스</span></div>
+<ul><li>2025년(+68.1%)은 막대가 너무 커서 그림에서 뺌</li></ul>
+<div class="cht" id="a7"></div><div class="src">근거 1733번 9:12~9:51</div></div>
+
+<div class="c"><div class="t"><h2>02 코스피 · 코스닥</h2><span class="tag g2">신년 파티</span></div>
+<div class="k3"><div>강한 구간<b>12/20~1/14</b>90% 승률</div><div>평균 수익<b>+3.8%</b>코스닥 +4.3%</div><div>꼭 볼 날짜<b>12/28</b>대주주 매도 마감</div></div>
+<ul><li>12월 1~15일은 괜찮음 (코스피 59%·+2.1%, 코스닥 68%·+1.5%)</li><li>10·11월 연속 급락한 4번(1997·2000·2008·2018)은 12~4월 모두 반등 (표본이 적음)</li><li>12월 16~31일은 약함 (코스피 55%·-0.1%, 코스닥 56%·-0.5%). 대주주 양도세 회피 매도 때문</li><li>12/28 뒤 <b>1월 초에 되사는 흐름</b>이 많았음</li><li>11월이 빠진 12번 중 10번은 12~4월 플러스. VIX 40 뒤 한 달 기다린 코스피는 1년 뒤 평균 +48.9%</li></ul>
+<div class="cht" id="a8"></div><div class="cht" id="a9"></div><div class="src">근거 1733번 1:52~3:30, 8:03~9:51 / 1734번 9:24~9:58</div></div>
+
+<div class="c"><div class="t"><h2>03 삼성전자 · SK하이닉스</h2><span class="tag g2">반등 가능</span></div>
+<div class="k3"><div>강한 구간<b>12/7~1/22</b>최근 10년</div><div>삼성전자<b>+10.3%</b>승률 80%</div><div>SK하이닉스<b>+13.6%</b>승률 90%</div></div>
+<ul><li>10·11월에 많이 맞아 <b>반등 가능성이 꽤 있다</b>고 봄 (이번엔 다를 수 있다고 덧붙임)</li></ul>
+<div class="cht" id="a10"></div><div class="src">근거 1733번 3:37~4:25</div></div>
+
+<div class="c"><div class="t"><h2>04 일본 · 중국</h2><span class="tag y2">일본 강세 / 중국 반반</span></div>
+<div class="k3"><div>니케이 구간<b>12/21~1/23</b>승률 70%·+2.7%</div><div>니케이 12월<b>69%</b>평균 +1.5%</div><div>상해 12월<b>52%</b>중앙값 +0.1%</div></div>
+<ul><li>니케이는 12월이 1년 중 가장 좋은 달. 일본은행 금리 결정 확인 후</li><li>상해는 2006·2012·2014년 급등을 빼면 절반 확률</li></ul>
+<div class="cht" id="a11"></div><div class="src">근거 1733번 4:25~4:59</div></div>
+
+<div class="c"><div class="t"><h2>05 금 · 은</h2><span class="tag g2">강세</span></div>
+<div class="k3"><div>금 12/14~1/30<b>+5.8%</b>승률 90%</div><div>은 12/21~1/30<b>+9.9%</b>승률 80%</div><div>10년 12월 평균<b>+2.6%</b>은 +5.9%</div></div>
+<ul><li>11월에 조용하던 금이 <b>깨어나는 달</b></li><li>연준 회의(12/9) 뒤 나눠 사서 1월 말까지. 은은 훨씬 출렁임</li><li>원유도 12월 중하순~1월 말이 성수기라고 짧게 언급</li><li>최근 10년 12월 승률: 금 80%, 은 70%</li></ul>
+<div class="cht" id="a12"></div><div class="src">근거 1733번 4:59~5:38, 12:32</div></div>
+
+<div class="c"><div class="t"><h2>06 비트코인</h2><span class="tag y2">약함 · 소액 매수</span></div>
+<div class="k3"><div>12월 성적<b>5승 7패</b>중앙값 -3.2%</div><div>하락장 해 12월<b>0승 3패</b>평균 -8.6%</div><div>0원 확률<b>20~30%</b>12/7 영상 의견</div></div>
+<ul><li>그 투매가 <b>바닥</b>이던 경우가 많았음. 12월에 한 번 더 찍고 오를 수 있다고 봄</li><li>최신 영상: 값은 바닥권, <b>잃어도 되는 일부만</b> (본인은 약 1만 달러)</li><li>120일선 규칙으로는 아직 현금 구간 (12/7 보고서의 꾸기 해석)</li></ul>
+<div class="cht" id="a13"></div><div class="src">근거 1733번 5:43~6:47 / 1739번 6:00~10:51</div></div>
+
+<div class="c"><div class="t"><h2>07 알트코인</h2><span class="tag r2">약함</span></div>
+<div class="k3"><div>BNB<b>56%</b>중앙 +7.1%</div><div>ETH<b>44%</b>중앙 -0.8%</div><div>XRP · SOL<b>33 · 17%</b>중앙 -14.8 · -19.4%</div></div>
+<ul><li>평균 수익은 2017년 12월 광풍이 만든 <b>착시</b></li><li>1739번: 암호 교체가 빠른(회사 있는) 알트코인은 검토할 만하다고 함</li></ul>
+<div class="cht" id="a14"></div><div class="src">근거 1733번 6:47~7:13 / 1739번 10:59~12:12</div></div>
+
+<div class="c"><div class="t"><h2>08 미국 국채</h2><span class="tag r2">약함</span></div>
+<div class="k3"><div>최근 20년 12월<b>6승 14패</b>TLT</div><div>TLT 평균<b>+0.0%</b>승률 30%</div><div>IEF 평균<b>-0.2%</b>승률 35%</div></div>
+<ul><li>11월에 좋다가 12월은 하위권. 원인은 본인도 확실히 모름</li><li>화면 문구: 11월에 산 채권은 12월 초에 정리</li><li>TLT 2002년 이후 12월: 승률 42%·평균 +0.5% (11월 승률은 71%)</li></ul>
+<div class="cht" id="a15"></div><div class="src">근거 1733번 7:19~7:55</div></div>
 
 <div class="c"><h2>앞으로 챙길 날짜</h2>
 <table><tr><th>날짜</th><th>내용</th></tr><tr><td>12/28</td><td>대주주 매도 마감</td></tr><tr><td>1/14</td><td>코스피·코스닥 강한 구간 끝</td></tr><tr><td>1/22</td><td>삼성전자·하이닉스 구간 끝</td></tr><tr><td>1/23</td><td>미국·일본 구간 끝</td></tr><tr><td>1/30</td><td>금·은 구간 끝</td></tr></table></div>
-
-<div class="note">확인 필요: 자막 1:44 "10월 21일"은 12/21, 9:41 "10월부터 4월"은 12~4월의 오류로 보임. 비트코인 영상 번호는 파일명 1736, 보고서 본문 1739. 10% 하락 뒤 약세장 안 간 횟수는 자막 12번, 화면 14번(26-12). 연도별 막대그래프는 용량 때문에 뺐고, 승률·평균·차트는 영상 화면 수치를 옮긴 것이라 따로 검산하지 않았습니다. AI 15종목 등 1734번 수치는 11/27 기준. 투자 판단은 본인 몫.</div>
+<div class="note">확인 필요: 자막 1:44 "10월 21일"은 12/21, 9:41 "10월부터 4월"은 12~4월의 오류로 보임 · 비트코인 영상 번호는 파일명 1736, 보고서 본문 1739. 승률·평균·차트는 영상 화면 수치를 옮겨 다시 그린 것이며 따로 검산하지 않았습니다. 가격 흐름은 반영 전. 10% 하락 뒤 약세장 안 간 횟수: 자막 12번, 화면 14번(26-12) · AI 15종목 등 1734번 수치는 11/27 기준. 투자 판단은 본인 몫.</div>
 <script>
-function bars(id,rows,max,unit,cls){var h='';rows.forEach(function(r){h+='<div class="bar"><span>'+r[0]+'</span><span><i class="'+(r[2]||cls||'')+'" style="width:'+(r[1]/max*100)+'%"></i></span><span>'+r[1]+unit+'</span></div>'});document.getElementById(id).innerHTML=h}
-bars('g1',[['미국 주식',90],['코스피·코스닥',90],['삼성전자',80],['SK하이닉스',90],['니케이',70],['금',90],['은',80],['비트코인',42,'w'],['미국 국채(TLT)',30,'w']],100,'');
-bars('g2',[['가장 빨랐던 10번',3],['가장 느렸던 10번',6,'w']],10,'');
-bars('g3',[['BNB',56],['CRV',50],['ETH',44],['ADA',44],['DOGE',44],['BTC',42],['XRP',33,'w'],['LINK',33,'w'],['MANA',33,'w'],['SOL',17,'w']],60,'');
+function ch(id,title,cats,ser,o){o=o||{};var W=340,H=o.h||150,pl=8,pr=8,pt=18,pb=(o.lb||26)+(o.neg?12:0),n=cats.length,m=ser.length,all=[];ser.forEach(function(q){all=all.concat(q.v)});var mx=Math.max.apply(null,all.concat([0])),mn=Math.min.apply(null,all.concat([0])),ph=H-pt-pb,sc=ph/(mx-mn||1),z=pt+mx*sc,gw=(W-pl-pr)/n,bw=Math.min(gw*0.78/m,m>1?30:36),x0,h='<svg viewBox="0 0 '+W+' '+H+'" font-family="sans-serif">';
+h+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+z+'" y2="'+z+'" stroke="#8886"/>';
+cats.forEach(function(c,i){var gx=pl+gw*i+(gw-bw*m)/2;ser.forEach(function(q,j){var v=q.v[i],c2=(q.c&&q.c[i])||q.col||(v<0?'#1f8fff':'#ff4757'),hh=Math.abs(v)*sc,y=v>=0?z-hh:z,x=gx+bw*j;h+='<rect x="'+x+'" y="'+y+'" width="'+(bw-1.5)+'" height="'+Math.max(hh,1.5)+'" rx="2" fill="'+c2+'"/><text x="'+(x+bw/2-.7)+'" y="'+(v>=0?y-3:y+hh+10)+'" font-size="9" text-anchor="middle" fill="currentColor">'+(o.dec?v.toFixed(1):v)+'</text>'});
+h+='<text x="'+(pl+gw*i+gw/2)+'" y="'+(H-pb+13+(o.neg?12:0))+'" font-size="'+(o.fs||9.5)+'" text-anchor="middle" fill="#889">'+c+'</text>'});
+h+='</svg>';var lg='';if(m>1||o.lg){lg='<div class="s">'+(o.lg||ser.map(function(q){return'<span style="color:'+q.col+'">■</span> '+q.n}).join(' · '))+'</div>'}
+document.getElementById(id).innerHTML='<b>'+title+'</b>'+h+lg}
+var R='#ff4757',B='#1f8fff',OR='#ffa31a',PU='#7c4dff',YE='#ffcc00',GR='#2ecc71',TE='#00b8d9',PK='#e84fb0';
+
+var Y=['06','07','08','09','10','11','12','13','14','15','16','17','18','19','20','21','22','23','24','25'],NV='#10243f',LB='#8fa9d4';
+ch('a1','나스닥100 · 연도별 12월 수익률 (%)',Y,[{v:[-1.9,-0.2,2.2,5.3,4.8,-0.8,-0.6,3.0,-2.3,-1.5,1.1,0.5,-8.9,3.9,5.0,1.1,-9.1,5.5,0.4,-0.7]}],{dec:1,h:170,neg:1,fs:8,lg:'<span style="color:#ff4757">■</span> 상승 · <span style="color:#1f8fff">■</span> 하락'});
+ch('a2','시가총액 (조 달러)',['AI 15종목 손실','영국+독일 증시 전체','엔비디아 손실(11/20)','엔비디아 손실(11/27)'],[{v:[7.24,6.9,2.75,2.15],c:[NV,NV,NV,NV]}],{h:130,fs:8});
+ch('a3','약세장으로 간 횟수 (10번 중)',['가장 빨랐던 10번','가장 느렸던 10번'],[{v:[3,6],c:[NV,NV]}],{h:110});
+ch('a4','매수 뒤 평균 수익률 (%)',['1개월','3개월','6개월','12개월'],[{n:'나스닥',col:NV,v:[-0.1,9.8,14.8,25.0]},{n:'코스피',col:R,v:[2.5,17.1,21.6,48.9]}],{dec:1,h:150,neg:1});
+ch('a5','S&P500 12월 수익률 (%)',['1951','1971','1973','1976','1984','1987','2000','2008'],[{v:[3.9,8.6,1.7,5.3,2.2,7.3,0.4,0.8]}],{dec:1,h:130});
+ch('a6','12~4월 평균 수익률 (%)',['S&P500','나스닥','코스피','대만','니케이','항셍','DAX','FTSE','8개'],[{n:'11월 하락 뒤',col:R,v:[4.8,8.7,11.5,9.1,8.5,5.0,3.4,5.6,6.9]},{n:'11월 상승 뒤',col:NV,v:[5.0,5.0,7.6,8.3,4.7,6.0,9.0,5.1,5.9]}],{dec:1,h:150,fs:8});
+ch('a7','코스피 12~4월 수익률 (%)',['1997','2000','2007','2008','2009','2011','2015','2016','2017','2021','2024'],[{v:[2.3,13.4,-4.2,27.3,12.0,7.3,0.1,11.2,1.6,-5.1,4.1]}],{dec:1,h:150,neg:1,fs:8.5,lg:'<span style="color:#ff4757">■</span> 상승 · <span style="color:#1f8fff">■</span> 하락'});
+ch('a8','코스피 · 12월 (%)',Y,[{v:[0.2,-0.5,4.5,8.2,7.7,-1.2,3.3,-1.6,-3.3,-1.5,2.2,-0.4,-2.7,5.2,10.9,4.9,-9.6,4.7,-2.3,7.3]}],{dec:1,h:160,neg:1,fs:8});
+ch('a9','코스닥 · 12월 (%)',Y,[{v:[-2.6,-5.1,8.0,10.6,2.5,1.5,-0.6,-3.3,-0.4,-0.9,5.9,3.5,-2.9,5.8,9.3,7.1,-6.9,4.2,0.0,1.4]}],{dec:1,h:160,neg:1,fs:8});
+ch('a10','최근 5년 12월 수익률 (%)',['2021','2022','2023','2024','2025'],[{n:'삼성전자',col:NV,v:[9.8,-11.1,7.8,-1.8,19.3]},{n:'하이닉스',col:LB,v:[14.9,-11.8,5.7,8.8,22.8]}],{dec:1,h:150,neg:1});
+ch('a11','니케이 · 12월 (%)',Y,[{v:[5.8,-2.4,4.1,12.8,2.9,0.2,10.0,4.0,-0.1,-3.6,4.4,0.2,-10.5,1.6,3.8,3.5,-6.7,-0.1,4.4,0.2]}],{dec:1,h:160,neg:1,fs:8});
+ch('a12','금 · 12월 (%)',Y,[{v:[-1.8,6.7,8.3,-7.3,2.6,-10.3,-2.1,-3.9,0.7,-0.5,-1.8,2.6,4.8,3.7,6.6,3.0,4.2,1.2,-1.0,2.5]}],{dec:1,h:160,neg:1,fs:8});
+ch('a13','비트코인 · 12월 (%)',['2014','2015','2016','2017','2018','2019','2020','2021','2022','2023','2024','2025'],[{v:[-15.3,14.1,29.2,38.3,-6.8,-5.0,47.8,-18.8,-3.6,12.1,-3.1,-3.2]}],{dec:1,h:160,neg:1,fs:8});
+ch('a14','코인별 12월 승률 (%)',['BNB','CRV','ETH','ADA','DOGE','BTC','XRP','LINK','MANA','SOL'],[{v:[56,50,44,44,44,42,33,33,33,17],c:[NV,NV,NV,NV,NV,NV,NV,NV,NV,NV]}],{h:130,fs:8.5});
+ch('a15','TLT · 12월 (%)',Y,[{v:[-2.7,-0.6,13.7,-6.3,-3.7,3.4,-2.5,-1.9,3.3,-0.3,-0.5,1.8,5.9,-3.2,-1.2,-2.0,-2.6,8.7,-6.4,-2.7]}],{dec:1,h:160,neg:1,fs:8});
+(function(){var G=[['미국 주식','#10243f',20,53,'12/21 ~ 1/23'],['코스피·코스닥','#e0463c',19,44,'12/20 ~ 1/14'],['삼성·하이닉스','#3b6fd6',6,52,'12/7 ~ 1/22'],['일본','#8a63c8',20,53,'12/21 ~ 1/23'],['금','#c8961a',13,60,'12/14 ~ 1/30'],['은','#8a96a6',20,60,'12/21 ~ 1/30']],h='';
+G.forEach(function(g){h+='<div class="row"><span>'+g[0]+'</span><div class="tr"><i style="left:'+(g[2]/61*100)+'%;width:'+((g[3]-g[2]+1)/61*100)+'%;background:'+g[1]+'">'+g[4]+'</i></div></div>'});
+h+='<div class="now"></div><div class="ax"><span>12/1</span><span>1/1</span><span>1/31</span></div>';document.getElementById('gt').innerHTML=h})();
 </script></body></html>

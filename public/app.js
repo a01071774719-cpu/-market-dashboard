@@ -1096,7 +1096,7 @@ function buildFearGreedPanel(sec) {
   wrap.innerHTML = `
     <div class="fg-error" data-ref="fgError" hidden>⚠️ 일시적으로 데이터를 가져올 수 없음 (CNN 비공식 데이터 소스)</div>
 
-    <div class="fg-top">
+    <div class="fg-featured-grid">
       <div class="card fg-gauge-card" data-ref="fgGaugeCard">
         <div class="fg-gauge-wrap">
           <svg viewBox="0 0 300 165" class="fg-gauge-svg">
@@ -1115,9 +1115,6 @@ function buildFearGreedPanel(sec) {
         <div class="card-hint">클릭하면 1년 차트 보기 ▾</div>
       </div>
 
-    </div>
-
-    <div class="fg-featured-grid">
       <div class="card fg-featured" data-ref="fgVixCard">
         <div class="card-name">시장 변동성 (VIX)</div>
         <div class="fg-featured-value" data-ref="fgVixValue">--</div>

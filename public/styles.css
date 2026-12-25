@@ -1358,3 +1358,6 @@ ul.stocks-note{padding-left:18px}
 .rb-code{font-weight:600;color:#9fd8bb;font-size:15px;margin-left:6px}
 .rb-sh{color:#ff4d4d !important}
 .fg-top{grid-template-columns:1fr !important}.fg-gauge-card{max-width:520px;margin:0 auto;width:100%;cursor:pointer}.fg-sel{border-color:#2ec28b !important;box-shadow:0 0 0 1px #2ec28b inset}
+
+.fg-featured-grid{grid-template-columns:1fr 1fr !important}.fg-featured-grid .fg-gauge-card{max-width:none;margin:0}
+@media (max-width:560px){.fg-gauge-card .card-foot{flex-direction:column;gap:2px;align-items:flex-start}.fg-featured-value{font-size:30px}}

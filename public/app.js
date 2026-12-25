@@ -947,7 +947,7 @@ function buildCandleCard(grid, item) {
       <span class="freshness" data-ref="fresh"><span class="dot"></span><span data-ref="freshtext">연결 중…</span></span>
       <span class="updated-text" data-ref="updated"></span>
     </div>
-    <div class="card-hint">${item.externalUrl ? '클릭하면 트레이딩뷰에서 자세히 보기 ↗' : '클릭하면 CNN 페이지에서 보기 ↗'}</div>
+    <div class="card-hint">${item.externalUrl ? '클릭하면 트레이딩뷰에서 자세히 보기 ↗' : '클릭하면 Yahoo Finance에서 자세히 보기 ↗'}</div>
   `;
   grid.appendChild(el);
   const refs = collectRefs(el);
@@ -1112,22 +1112,28 @@ function buildFearGreedPanel(sec) {
         <div class="fg-featured-value" data-ref="fgVixValue">--</div>
         <div class="fg-featured-badge" data-ref="fgVixBadge">--</div>
         <div class="fg-featured-sub" data-ref="fgVixSub"></div>
-        <div class="card-hint">클릭하면 Yahoo Finance에서 자세히 보기 ↗</div>
+        <div class="card-hint">클릭하면 1년 차트 보기 ▾</div>
       </div>
       <div class="card fg-featured" data-ref="fgPutCallCard">
         <div class="card-name">풋/콜 옵션 비율</div>
         <div class="fg-featured-value" data-ref="fgPutCallValue">--</div>
         <div class="fg-featured-badge" data-ref="fgPutCallBadge">--</div>
         <div class="fg-featured-sub" data-ref="fgPutCallSub"></div>
-        <div class="card-hint">클릭하면 CNN 페이지에서 보기 ↗</div>
+        <div class="card-hint">클릭하면 1년 차트 보기 ▾</div>
       </div>
       <div class="card fg-featured" data-ref="fgHiLoCard">
         <div class="card-name">NYSE 신고가 − 신저가</div>
         <div class="fg-featured-value" data-ref="fgHiLoValue">--</div>
         <div class="fg-featured-badge" data-ref="fgHiLoBadge">--</div>
         <div class="fg-featured-sub" data-ref="fgHiLoSub"></div>
-        <div class="card-hint">클릭하면 CNN 페이지에서 보기 ↗</div>
+        <div class="card-hint">클릭하면 1년 차트 보기 ▾</div>
       </div>
+    </div>
+
+    <div class="card fg-chart-card fg-detail" data-ref="fgDetail" hidden>
+      <div class="card-name" data-ref="fgDetailName"></div>
+      <div class="chart fg-history-chart" data-ref="fgDetailChart"></div>
+      <div class="card-foot"><span data-ref="fgDetailNote"></span><a data-ref="fgDetailLink" target="_blank" rel="noopener" class="fg-source"></a></div>
     </div>
 
     <div class="fg-small-grid" data-ref="fgSmallGrid"></div>
@@ -1138,12 +1144,39 @@ function buildFearGreedPanel(sec) {
 
   // 메인 게이지 카드는 클릭 연결 없음(정보 표시 전용).
   // VIX → 야후 파이낸스 ^VIX 페이지, 풋/콜 → 매크로마이크로 풋/콜 비율 차트 페이지로 연결.
-  // VIX · 풋/콜 · 신고가−신저가 카드를 누르면 CNN 공포탐욕지수 페이지(새 탭)가 열린다.
-  const CNN_FG = 'https://edition.cnn.com/markets/fear-and-greed';
-  ['fgVixCard', 'fgPutCallCard', 'fgHiLoCard'].forEach((k) => {
-    fg.refs[k].style.cursor = 'pointer';
-    fg.refs[k].addEventListener('click', () => window.open(CNN_FG, '_blank', 'noopener'));
-  });
+  // VIX · 풋/콜 · 신고가−신저가 카드를 누르면 아래에 1년 추이 차트를 보여 준다(같은 카드를 다시 누르면 닫힘).
+  fg.detailChart = makeChart(fg.refs.fgDetailChart);
+  fg.detailChart.timeScale().applyOptions({ timeVisible: false });
+  fg.detailSeries = [];
+  const DETAILS = {
+    vix: { card: 'fgVixCard', name: '시장 변동성 VIX — 지난 1년 (주황선: 50일 평균)', dec: 2, note: 'CNN 데이터 · 일별', link: ['https://finance.yahoo.com/quote/%5EVIX', 'Yahoo Finance ↗'] },
+    putcall: { card: 'fgPutCallCard', name: '풋/콜 옵션 비율(5일 평균) — 지난 1년', dec: 3, note: 'CNN 데이터 · 일별', link: ['https://en.macromicro.me/charts/449/us-cboe-options-put-call-ratio', '매크로마이크로 ↗'] },
+    hilo: { card: 'fgHiLoCard', name: 'NYSE 52주 신고가 − 신저가 순증 비율(%) — 지난 1년', dec: 2, note: 'CNN 데이터 · 일별', link: null },
+  };
+  fg.openDetail = null;
+  const showDetail = (key) => {
+    if (fg.openDetail === key) { fg.openDetail = null; fg.refs.fgDetail.hidden = true; return; }
+    const d = DETAILS[key], si = (fg.data && fg.data.subIndicators) || {};
+    const main = key === 'vix' ? si.vix : key === 'putcall' ? si.putCall : si.priceStrength;
+    if (!main || !main.history || !main.history.length) { fg.refs.fgDetailName.textContent = d.name; fg.refs.fgDetailNote.textContent = '차트 자료를 아직 못 받았어요. 잠시 뒤 다시 눌러 보세요.'; fg.refs.fgDetail.hidden = false; fg.openDetail = key; return; }
+    fg.openDetail = key;
+    fg.detailSeries.forEach((s) => fg.detailChart.removeSeries(s)); fg.detailSeries = [];
+    const dedupe = (arr) => { const m = new Map(); arr.forEach((p) => m.set(p.time, p)); return [...m.values()].sort((x, y) => x.time - y.time); };
+    const fmt = { type: 'custom', minMove: 1 / Math.pow(10, d.dec), formatter: (v) => v.toFixed(d.dec) };
+    const s1 = fg.detailChart.addLineSeries({ color: '#2ebd85', lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: fmt });
+    s1.setData(dedupe(main.history)); fg.detailSeries.push(s1);
+    if (key === 'vix' && si.vix50 && si.vix50.history) {
+      const s2 = fg.detailChart.addLineSeries({ color: '#f59e0b', lineWidth: 2, priceLineVisible: false, lastValueVisible: false, priceFormat: fmt });
+      s2.setData(dedupe(si.vix50.history)); fg.detailSeries.push(s2);
+    }
+    fg.refs.fgDetailName.textContent = d.name;
+    fg.refs.fgDetailNote.textContent = d.note;
+    fg.refs.fgDetailLink.textContent = d.link ? d.link[1] : ''; if (d.link) fg.refs.fgDetailLink.href = d.link[0]; else fg.refs.fgDetailLink.removeAttribute('href');
+    fg.refs.fgDetail.hidden = false;
+    fg.detailChart.timeScale().fitContent();
+    fg.refs.fgDetail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  Object.entries(DETAILS).forEach(([k, d]) => { fg.refs[d.card].style.cursor = 'pointer'; fg.refs[d.card].addEventListener('click', () => showDetail(k)); });
 
   fg.chart = makeChart(fg.refs.fgChart);
   fg.chart.timeScale().applyOptions({ timeVisible: false });
@@ -1185,6 +1218,7 @@ async function updateFearGreed() {
       fetch('/api/chart?symbol=' + encodeURIComponent('^VIX') + '&range=1d&interval=5m'),
     ]);
     const fgData = await fgRes.json();
+    fg.data = fgData;
     if (!fgRes.ok || fgData.available === false) {
       throw new Error(fgData.error || `HTTP ${fgRes.status}`);
     }

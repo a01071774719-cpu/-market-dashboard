@@ -3378,10 +3378,11 @@ function staticDraw() {
   body.querySelector('.st-run').addEventListener('click', () => { st.res = stBacktest(A, st.w, st.rebal); drawResult(); });
   const drawSaved = () => {
     const list = stLoad(), el = body.querySelector('.st-saved');
-    el.innerHTML = list.length ? list.map((it, i) => `<div class="st-sv"><div class="st-svn"><b>${it.name}</b><small>${Object.entries(it.w).filter(([, v]) => v > 0).map(([k, v]) => `${(A[k] || {}).name ? A[k].name.replace(/ \(.*\)/, '') : k} ${v}%`).join(' · ')} · ${it.rebal === 'year' ? '연 1회' : it.rebal === 'month' ? '매달' : '안 맞춤'}${it.cagr != null ? ` · 연 ${it.cagr.toFixed(1)}% / 낙폭 ${it.mdd.toFixed(1)}%` : ''}</small></div><button type="button" data-a="load" data-i="${i}">불러오기</button><button type="button" data-a="del" data-i="${i}">삭제</button></div>`).join('') : '<div class="dyn-note">아직 저장한 구성이 없어요. 백테스트 뒤에 "이 구성 저장"을 누르면 여기에 생겨요.</div>';
+    el.innerHTML = list.length ? list.map((it, i) => `<div class="st-sv"><div class="st-svn"><b>${it.name}</b><small>${Object.entries(it.w).filter(([, v]) => v > 0).map(([k, v]) => `${(A[k] || {}).name ? A[k].name.replace(/ \(.*\)/, '') : k} ${v}%`).join(' · ')} · ${it.rebal === 'year' ? '연 1회' : it.rebal === 'month' ? '매달' : '안 맞춤'}${it.cagr != null ? ` · 연 ${it.cagr.toFixed(1)}% / 낙폭 ${it.mdd.toFixed(1)}%` : ''}</small></div><button type="button" data-a="load" data-i="${i}">불러오기</button><button type="button" data-a="ren" data-i="${i}">이름 바꾸기</button><button type="button" data-a="del" data-i="${i}">삭제</button></div>`).join('') : '<div class="dyn-note">아직 저장한 구성이 없어요. 백테스트 뒤에 "이 구성 저장"을 누르면 여기에 생겨요.</div>';
     el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       const L = stLoad(), it = L[Number(b.dataset.i)];
       if (b.dataset.a === 'del') { L.splice(Number(b.dataset.i), 1); stSave(L); drawSaved(); return; }
+      if (b.dataset.a === 'ren') { const nn = (window.prompt('새 이름을 써 주세요', it.name) || '').trim().slice(0, 20); if (nn) { it.name = nn; stSave(L); drawSaved(); } return; }
       st.w = { ...it.w }; st.rebal = it.rebal; st.res = null; staticDraw();
     }));
   };

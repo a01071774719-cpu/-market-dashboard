@@ -1121,6 +1121,12 @@ function buildFearGreedPanel(sec) {
         <div class="fg-featured-sub" data-ref="fgPutCallSub"></div>
         <div class="card-hint">클릭하면 매크로마이크로에서 자세히 보기 ↗</div>
       </div>
+      <div class="card fg-featured" data-ref="fgHiLoCard">
+        <div class="card-name">NYSE 신고가 − 신저가</div>
+        <div class="fg-featured-value" data-ref="fgHiLoValue">--</div>
+        <div class="fg-featured-badge" data-ref="fgHiLoBadge">--</div>
+        <div class="fg-featured-sub" data-ref="fgHiLoSub"></div>
+      </div>
     </div>
 
     <div class="fg-small-grid" data-ref="fgSmallGrid"></div>
@@ -1238,6 +1244,14 @@ async function updateFearGreed() {
     fg.refs.fgPutCallBadge.style.background = fgColor(putCall?.score) + '26';
     fg.refs.fgPutCallBadge.style.color = fgColor(putCall?.score);
     fg.refs.fgPutCallSub.textContent = `CNN 점수 ${fmtNumber(putCall?.score, 1)}`;
+
+    // --- NYSE 52주 신고가 − 신저가 (CNN '주식 가격 강도' 지표의 실제 값, % 단위) ---
+    const hl = fgData.subIndicators.priceStrength;
+    fg.refs.fgHiLoValue.textContent = hl?.lastValue != null ? (hl.lastValue > 0 ? '+' : hl.lastValue < 0 ? '−' : '') + Math.abs(hl.lastValue).toFixed(2) + '%' : '—';
+    fg.refs.fgHiLoBadge.textContent = fgRatingKo(hl?.rating);
+    fg.refs.fgHiLoBadge.style.background = fgColor(hl?.score) + '26';
+    fg.refs.fgHiLoBadge.style.color = fgColor(hl?.score);
+    fg.refs.fgHiLoSub.textContent = `NYSE 52주 신고가−신저가 순증 비율 · CNN 점수 ${fmtNumber(hl?.score, 1)}`;
 
     // --- 나머지 5개 작은 하위 지표 카드 ---
     for (const key of ['momentum', 'priceStrength', 'priceBreadth', 'junkBond', 'safeHaven']) {

@@ -3534,7 +3534,7 @@ function rbMake(cur) {
     if (!(c.total > 0)) { el.innerHTML = '<div class="dyn-note">총 평가금액이나 예수금을 적으면 아래에 "무엇을 몇 주 살지"가 나와요.</div>'; return; }
     let h = `<div class="dyn-cardh">③ 이렇게 사세요 <small>(${it.name} · 총 자산 ${money(c.total)})</small></div>`;
     for (const r of c.rows) {
-      const head = `<div class="rb-h"><b>${r.name}</b><span>${pct(r.w)} · 목표 ${money(r.target)}</span></div>`;
+      const head = `<div class="rb-h"><b>${r.name}${r.etf && r.etf[1] ? ' <small class="rb-code">' + r.etf[1] + '</small>' : ''}</b><span>${pct(r.w)} · 목표 ${money(r.target)}</span></div>`;
       if (r.kind === 'etf') h += `<div class="rb-row">${head}<div class="rb-b"><span class="rb-sh">${r.sh.toLocaleString('ko-KR')}주</span><span class="rb-am">${money(r.buyAmt)}</span></div><div class="rb-s">현재가 ${money(r.price)}</div></div>`;
       else h += `<div class="rb-row ${r.kind === 'spot' ? 'spot' : 'none'}">${head}<div class="rb-b"><span class="rb-sh">${man(r.target)}</span><span class="rb-am">${money(r.target)}</span></div><div class="rb-s">${r.kind === 'spot' ? '현물 · ETF가 없어서 직접 매수' : r.kind === 'noprice' ? '시세를 못 불러와 금액만 보여드려요' : (KR ? '한국에서 마땅한 ETF를 못 찾았어요. 달러 탭을 이용하세요' : '미국 상장 ETF가 없어요') + ' · 금액만'}</div></div>`;
     }

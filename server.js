@@ -2455,7 +2455,7 @@ utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', we
 //   - 서버 전용 계정의 열쇠는 Render 환경변수 GOOGLE_SA_KEY(열쇠 파일 내용 전체)에만 둔다. 코드·저장소에는 넣지 않는다.
 //   - 파일은 메모리에만 잠깐 두고 디스크·GitHub에는 저장하지 않는다. 열쇠가 없으면 {configured:false} 만 돌려준다.
 // ---------------------------------------------------------------------------
-const MR_FOLDERS = [{ kind: 'draft', label: '초안', id: '10_6KzSy1VTEw3ndRlMWZLYbxbYIIngEA' }, { kind: 'final', label: '정리본', id: '1c2S6rTx2Sk77hmXkDr8hqPUMNkpDA6gv' }];
+const MR_FOLDERS = [{ id: '1BEZPsZGahfA2TVTFWslSbUpUZqgjiBdQ' }]; // '아침시황 (대시보드용)' 전용 폴더 하나만 읽는다(이야기꾼 등 다른 폴더는 읽지 않음). 초안/정리본은 파일 이름으로 가른다.
 const MR_KEEP_DAYS = 2;
 let mrToken = null, mrList = null;
 const mrFiles = new Map(); // id -> { at, buf }

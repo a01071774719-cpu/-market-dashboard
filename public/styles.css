@@ -1337,6 +1337,9 @@ ul.stocks-note{padding-left:18px}
 .mr-note{font-size:13px;color:#888;margin:0 0 8px}
 .mr-note a{color:#2fbf8a}
 .mr-frame{height:calc(100dvh - 230px);min-height:460px;background:#fff}
+.mr-pages{overflow-y:auto;-webkit-overflow-scrolling:touch;background:#222;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:8px}
+.mr-pages canvas{display:block;width:100%;height:auto;margin:0 0 6px;background:#fff;pointer-events:none}
+.mr-load{padding:30px 12px;color:#aaa;text-align:center;font-size:14px}
 
 .mr-lock{padding:14px 12px;border:1px solid var(--border,#2a3038);border-radius:10px;background:var(--panel,#161b22);color:inherit;font-size:15px;line-height:2}
 .mr-pin{display:block;width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:8px;border:1px solid var(--border,#2a3038);background:rgba(255,255,255,.05);color:inherit;margin:4px 0 8px}

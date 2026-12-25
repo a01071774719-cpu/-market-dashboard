@@ -795,9 +795,34 @@ function buildSections() {
       const box = document.createElement('div');
       box.className = 'mr-box';
       box.hidden = true;
-      box.innerHTML = '<div class="mr-days"></div><div class="mr-note"></div><iframe class="charts-frame mr-frame" title="아침 시황 보고서" hidden></iframe>';
+      box.innerHTML = '<div class="mr-days"></div><div class="mr-note"></div><div class="mr-frame mr-pages" hidden></div>';
       sec.appendChild(box);
       let mrData = null, mrKind = 'draft', mrDay = null;
+      // PDF를 그림(canvas)으로 그려 보여 준다: 폰에서도 모든 쪽이 보이고, 저장·인쇄 버튼이 없다.
+      let mrLib = null, mrTok = 0;
+      const mrRender = async (el, url) => {
+        if (el.dataset.url === url) return;
+        el.dataset.url = url; const tok = ++mrTok;
+        el.innerHTML = '<div class="mr-load">보고서 불러오는 중…</div>';
+        el.oncontextmenu = (e) => e.preventDefault(); el.ondragstart = (e) => e.preventDefault();
+        try {
+          if (!mrLib) { mrLib = await import('/vendor/pdfjs/pdf.min.mjs'); mrLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs'; }
+          const r = await fetch(url, { credentials: 'same-origin' });
+          if (!r.ok) throw new Error('http ' + r.status);
+          const doc = await mrLib.getDocument({ data: new Uint8Array(await r.arrayBuffer()) }).promise;
+          if (tok !== mrTok) return;
+          el.innerHTML = '';
+          const dpr = Math.min(window.devicePixelRatio || 1, 2), w = el.clientWidth || 360;
+          for (let i = 1; i <= doc.numPages; i++) {
+            const pg = await doc.getPage(i);
+            if (tok !== mrTok) return;
+            const base = pg.getViewport({ scale: 1 }), sc = (w / base.width) * dpr, vp = pg.getViewport({ scale: sc });
+            const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+            el.appendChild(cv);
+            await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+          }
+        } catch (e) { if (tok === mrTok) { el.dataset.url = ''; el.innerHTML = '<div class="mr-load">보고서를 못 그렸어요. 다른 날짜를 눌렀다가 다시 눌러 보세요.</div>'; } }
+      };
       const mrShow = () => {
         const days = box.querySelector('.mr-days'), note = box.querySelector('.mr-note'), pf = box.querySelector('.mr-frame');
         if (!mrData) { note.textContent = '불러오는 중…'; return; }
@@ -829,8 +854,7 @@ function buildSections() {
         const it = mine.find((x) => x.date === mrDay);
         const url = '/api/morning-reports/file?id=' + encodeURIComponent(it.id);
         note.textContent = '최근 3일치만 보여 줘요';
-        const shown = url + '#toolbar=0&navpanes=0'; // 크롬 PDF 도구줄(저장·인쇄 버튼) 숨김
-        if (pf.getAttribute('src') !== shown) pf.setAttribute('src', shown);
+        mrRender(pf, url);
         pf.hidden = false;
       };
       bar.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {

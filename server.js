@@ -2495,7 +2495,8 @@ app.get('/api/morning-reports/file', async (req, res) => {
       while (mrFiles.size > 8) mrFiles.delete(mrFiles.keys().next().value);
     }
     res.set('Content-Type', 'application/pdf');
-    res.set('Content-Disposition', 'inline; filename="report-' + it.date + '-' + it.kind + '.pdf"');
+    const asciiName = 'morning-' + it.kind + '-' + it.date.replace(/-/g, '') + '.pdf';
+    res.set('Content-Disposition', (req.query.dl ? 'attachment' : 'inline') + '; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(it.name.replace(/\.pdf$/i, '') + '.pdf')); // 한글 이름은 인코딩해서(헤더에 한글을 직접 넣지 않는다)
     res.set('Cache-Control', 'private, max-age=600');
     res.send(hit.buf);
   } catch (e) { res.status(502).end(); }

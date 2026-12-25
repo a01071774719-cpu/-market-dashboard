@@ -63,6 +63,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'similar',
+    title: '닮은 과거 찾기',
+    tabLabel: '닮은 과거',
+    custom: 'similar', // 요즘 차트와 가장 닮은 과거 구간을 찾아 그 뒤 흐름을 보여준다(/similar/)
+    items: [],
+  },
+  {
     id: 'fx',
     title: '환율',
     tabLabel: '환율',
@@ -338,7 +345,7 @@ function buildTabBar() {
   bar.innerHTML = '';
   const seen = new Set();
   // 탭 줄에 보이는 순서(섹션 목록 순서와 별개). 목록에 없는 탭(이지인베스팅)은 '개별주' 뒤에 원래 순서대로, 예측 코너는 맨 뒤.
-  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'corr', 'alloc', 'myrb', 'charts', 'stocks', 'reports'];
+  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'corr', 'similar', 'alloc', 'myrb', 'charts', 'stocks', 'reports'];
   const tabRank = (s) => { const k = s.group || s.id; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
   const ordered = SECTIONS.map((s, i) => [s, i]).sort((x, y) => tabRank(x[0]) - tabRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
   for (const section of ordered) {
@@ -902,6 +909,14 @@ function buildSections() {
       fr.className = 'charts-frame';
       fr.title = '상관관계표';
       fr.src = '/corr/';
+      sec.appendChild(fr);
+      continue;
+    }
+    if (section.custom === 'similar') {
+      const fr = document.createElement('iframe');
+      fr.className = 'charts-frame';
+      fr.title = '닮은 과거 찾기';
+      fr.src = '/similar/';
       sec.appendChild(fr);
       continue;
     }

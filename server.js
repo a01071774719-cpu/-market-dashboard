@@ -3389,6 +3389,18 @@ function monthEnds(rows) {
   for (const r of rows) if (Number.isFinite(r[4])) m.set(r[0].slice(0, 7), [r[0], r[4]]);
   return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, v[1], v[0]]);
 }
+
+// ---------------------------------------------------------------------------
+// /api/similar : 닮은 과거 찾기용. 지수별 저장된 일봉 종가(날짜, 종가)만 돌려준다. 닮은 구간 계산은 화면에서 한다.
+app.get('/api/similar', async (_req, res) => {
+  const out = {}, errors = [];
+  for (const [key, name, from] of [['kospi', '코스피', '1980-01-01'], ['sp500', 'S&P 500', '1950-01-01'], ['ixic', '나스닥 종합', '1971-01-01']]) {
+    try { out[key] = { name, rows: JSON.parse((await SIGNAL_SRC[key]()).json).filter((r) => r[0] >= from && r[4] > 0).map((r) => [r[0], r[4]]) }; } catch (e) { errors.push(key + ': ' + String((e && e.message) || e)); }
+  }
+  res.set('Cache-Control', 'public, max-age=600');
+  res.json({ items: out, errors });
+});
+
 app.get('/api/corr', async (_req, res) => {
   const errors = [];
   const rowsOf = {};

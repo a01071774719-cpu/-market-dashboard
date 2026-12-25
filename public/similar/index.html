@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>닮은 과거 찾기</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:#e0242f;--dn:#1f6fe0}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 16px}
+.bar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;font-size:12.5px;padding:5px 12px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.how{background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px;line-height:1.65}
+.sum{background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:13px;line-height:1.7}
+.c{background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.c h3{margin:0 0 2px;font-size:13.5px}
+.c .s{font-size:12px;color:var(--mut)}
+.r{display:flex;gap:6px;margin-top:4px}
+.r div{flex:1;background:var(--bg);border-radius:6px;text-align:center;padding:4px 0;font-size:11px;color:var(--mut)}
+.r b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+svg{width:100%;height:auto;display:block}
+.up{color:var(--up)}.dn{color:var(--dn)}
+#foot{font-size:11px;color:var(--mut);line-height:1.6;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="bar" id="b1"></div>
+<div class="bar" id="b2"></div>
+<div class="how"><b>어떻게 보나요?</b> 요즘 차트 모양과 <b>가장 닮은 과거 구간</b>을 찾아, 그 뒤에 어떻게 됐는지 보여줘요. 모양이 닮았다고 앞으로도 같다는 뜻은 아니에요. 참고만 하세요.</div>
+<div id="main">불러오는 중…</div>
+<div id="foot"></div>
+<script>
+const NAMES={kospi:'코스피',sp500:'S&P 500',ixic:'나스닥'};
+let DATA=null,key='sp500',W=60;
+const H=[60,120]; // 닮은 구간 뒤 3개월·6개월(거래일 기준 대략)
+const pct=(v)=>(v>=0?'+':'')+(v*100).toFixed(1)+'%';
+const cls=(v)=>v>=0?'up':'dn';
+function corr(a,b){const n=a.length;let sa=0,sb=0;for(let i=0;i<n;i++){sa+=a[i];sb+=b[i]}const ma=sa/n,mb=sb/n;let x=0,y=0,z=0;for(let i=0;i<n;i++){const p=a[i]-ma,q=b[i]-mb;x+=p*q;y+=p*p;z+=q*q}return y&&z?x/Math.sqrt(y*z):0}
+function find(rows){
+  const c=rows.map(r=>r[1]),n=c.length,q=c.slice(n-W);
+  const cand=[];
+  const maxEnd=n-1-W-60; // 최소 60거래일 뒤가 있고, 요즘 구간과 겹치지 않는 곳만
+  for(let e=W-1;e<=maxEnd;e+=1){
+    const w=c.slice(e-W+1,e+1);
+    cand.push([corr(q,w),e]);
+  }
+  cand.sort((a,b)=>b[0]-a[0]);
+  const pick=[];
+  for(const [r,e] of cand){if(pick.length>=5)break;if(pick.every(p=>Math.abs(p.e-e)>=W))pick.push({r,e})}
+  return pick.map(p=>{
+    const e=p.e,out={r:p.r,e,start:rows[e-W+1][0],end:rows[e][0],move:c[e]/c[e-W+1]-1,fwd:{}};
+    for(const h of H)out.fwd[h]=e+h<n?c[e+h]/c[e]-1:null;
+    const hmax=Math.min(120,n-1-e);out.path=c.slice(e-W+1,e+hmax+1).map(v=>v/c[e]);out.hmax=hmax;
+    return out});
+}
+function svg(m,now){
+  const w=340,h=110,L=m.path.length,T=W+m.hmax;
+  const all=m.path.concat(now);const lo=Math.min(...all),hi=Math.max(...all),sp=hi-lo||1;
+  const X=i=>2+i*(w-4)/(T-1),Y=v=>h-4-(v-lo)/sp*(h-8);
+  const ln=(arr,off)=>arr.map((v,i)=>(i?'L':'M')+X(i+off).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+  return `<svg viewBox="0 0 ${w} ${h}"><line x1="${X(W-1)}" x2="${X(W-1)}" y1="0" y2="${h}" stroke="#8886" stroke-dasharray="3 3"/><path d="${ln(m.path,0)}" fill="none" stroke="#f08c00" stroke-width="1.8"/><path d="${ln(now,0)}" fill="none" stroke="#3b82f6" stroke-width="2"/></svg>`;
+}
+function draw(){
+  const it=DATA.items[key];if(!it){main.textContent='자료를 못 불러왔어요';return}
+  const rows=it.rows,c=rows.map(r=>r[1]),n=c.length;
+  const ms=find(rows);
+  const last=c[n-1],now=c.slice(n-W).map(v=>v/last);
+  let h=`<div class="sum"><b>${NAMES[key]}</b> 최근 ${W}거래일(${rows[n-W][0]} ~ ${rows[n-1][0]}) 모양과 닮은 구간 5곳이에요.`;
+  for(const hh of H){const v=ms.map(m=>m.fwd[hh]).filter(x=>x!==null);if(v.length){const up=v.filter(x=>x>0).length;h+=`<br>· 그 뒤 ${hh===60?'약 3개월':'약 6개월'}: ${v.length}곳 중 <b>${up}곳 올랐고</b> 평균 <b class="${cls(v.reduce((a,b)=>a+b,0)/v.length)}">${pct(v.reduce((a,b)=>a+b,0)/v.length)}</b>`}}
+  h+='</div>';
+  ms.forEach((m,i)=>{
+    h+=`<div class="c"><h3>${i+1}. ${m.start} ~ ${m.end}</h3><div class="s">닮은 정도 ${(m.r*100).toFixed(0)}% · 그때 ${W}일간 ${pct(m.move)}</div>${svg(m,now)}<div class="s"><span style="color:#3b82f6">━ 요즘</span> &nbsp;<span style="color:#f08c00">━ 그때</span> &nbsp;점선 = 닮은 구간 끝(그 오른쪽이 그 뒤 흐름)</div><div class="r">`;
+    for(const hh of H)h+=`<div>${hh===60?'3개월 뒤':'6개월 뒤'}<b class="${m.fwd[hh]===null?'':cls(m.fwd[hh])}">${m.fwd[hh]===null?'-':pct(m.fwd[hh])}</b></div>`;
+    h+='</div></div>';
+  });
+  main.innerHTML=h;
+  foot.textContent='종가 기준 가격지수(배당 제외)예요. 닮은 정도는 두 모양의 상관계수이고, 겹치지 않는 구간만 골랐어요. 과거 자료이며 미래를 보장하지 않아요.';
+}
+function bars(){
+  b1.innerHTML=Object.keys(NAMES).map(k=>`<button data-k="${k}" class="${k===key?'on':''}">${NAMES[k]}</button>`).join('');
+  b2.innerHTML=[60,120,250].map(w=>`<button data-w="${w}" class="${w===W?'on':''}">최근 ${w===250?'1년':w+'일'}</button>`).join('');
+}
+const main=document.getElementById('main'),foot=document.getElementById('foot'),b1=document.getElementById('b1'),b2=document.getElementById('b2');
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!DATA)return;if(b.dataset.k)key=b.dataset.k;if(b.dataset.w)W=+b.dataset.w;bars();draw()});
+bars();
+fetch('/api/similar').then(r=>r.json()).then(d=>{DATA=d;draw()}).catch(()=>{main.textContent='불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'});
+</script>
+</body>
+</html>

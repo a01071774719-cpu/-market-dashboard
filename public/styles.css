@@ -1345,3 +1345,6 @@ ul.stocks-note{padding-left:18px}
 .mr-pin{display:block;width:100%;box-sizing:border-box;padding:12px;font-size:16px;border-radius:8px;border:1px solid var(--border,#2a3038);background:rgba(255,255,255,.05);color:inherit;margin:4px 0 8px}
 .mr-go{padding:10px 22px;border-radius:8px;border:1px solid #2fbf8a;background:#2fbf8a33;color:inherit;font-size:15px}
 .mr-err{color:#ff7b72;font-size:13px;min-height:1.4em}
+
+.fg-detail a{color:#2fbf8a;text-decoration:none}
+.fg-detail .fg-history-chart{min-height:240px}

@@ -818,6 +818,7 @@ function pickIndicator(obj) {
     rating: obj.rating,
     timestamp: obj.timestamp,
     lastValue: last ? last.y : null, // 해당 지표의 실제(원시) 수치
+    history: data.map((p) => ({ time: Math.floor(p.x / 1000), value: p.y })), // 1년치 추이(클릭 시 차트용)
   };
 }
 
@@ -863,6 +864,7 @@ app.get('/api/feargreed', async (_req, res) => {
         priceBreadth: pickIndicator(j.stock_price_breadth),
         putCall: pickIndicator(j.put_call_options),
         vix: pickIndicator(j.market_volatility_vix),
+        vix50: pickIndicator(j.market_volatility_vix_50),
         junkBond: pickIndicator(j.junk_bond_demand),
         safeHaven: pickIndicator(j.safe_haven_demand),
       },

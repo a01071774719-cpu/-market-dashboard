@@ -1357,3 +1357,4 @@ ul.stocks-note{padding-left:18px}
 .rb-prow{display:flex;gap:6px;align-items:stretch}.rb-prow>button:first-child{flex:1}.rb-pick button.rb-del{flex:0 0 auto;text-align:center;color:#ff7a7a;border-color:rgba(255,122,122,.4);padding:0 12px;font-size:13px}
 .rb-code{font-weight:600;color:#9fd8bb;font-size:15px;margin-left:6px}
 .rb-sh{color:#ff4d4d !important}
+.fg-top{grid-template-columns:1fr !important}.fg-gauge-card{max-width:520px;margin:0 auto;width:100%;cursor:pointer}.fg-sel{border-color:#2ec28b !important;box-shadow:0 0 0 1px #2ec28b inset}

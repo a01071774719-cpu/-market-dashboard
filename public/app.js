@@ -1097,7 +1097,7 @@ function buildFearGreedPanel(sec) {
     <div class="fg-error" data-ref="fgError" hidden>⚠️ 일시적으로 데이터를 가져올 수 없음 (CNN 비공식 데이터 소스)</div>
 
     <div class="fg-top">
-      <div class="card fg-gauge-card">
+      <div class="card fg-gauge-card" data-ref="fgGaugeCard">
         <div class="fg-gauge-wrap">
           <svg viewBox="0 0 300 165" class="fg-gauge-svg">
             ${arcPaths}
@@ -1112,12 +1112,9 @@ function buildFearGreedPanel(sec) {
           <span data-ref="fgUpdated"></span>
           <span class="fg-source">출처: CNN Business (비공식 데이터, 참고용)</span>
         </div>
+        <div class="card-hint">클릭하면 1년 차트 보기 ▾</div>
       </div>
 
-      <div class="card fg-chart-card">
-        <div class="card-name">지난 1년 추이</div>
-        <div class="chart fg-history-chart" data-ref="fgChart"></div>
-      </div>
     </div>
 
     <div class="fg-featured-grid">
@@ -1163,15 +1160,17 @@ function buildFearGreedPanel(sec) {
   fg.detailChart.timeScale().applyOptions({ timeVisible: false });
   fg.detailSeries = [];
   const DETAILS = {
+    fear: { card: 'fgGaugeCard', name: '공포탐욕지수 — 지난 1년', dec: 0, note: 'CNN 데이터 · 일별', link: ['https://edition.cnn.com/markets/fear-and-greed', 'CNN 페이지에서 보기 ↗'] },
     vix: { card: 'fgVixCard', name: '시장 변동성 VIX — 지난 1년 (주황선: 50일 평균)', dec: 2, note: 'CNN 데이터 · 일별', link: ['https://edition.cnn.com/markets/fear-and-greed', 'CNN 페이지에서 보기 ↗'] },
     putcall: { card: 'fgPutCallCard', name: '풋/콜 옵션 비율(5일 평균) — 지난 1년', dec: 3, note: 'CNN 데이터 · 일별', link: ['https://edition.cnn.com/markets/fear-and-greed', 'CNN 페이지에서 보기 ↗'] },
     hilo: { card: 'fgHiLoCard', name: 'NYSE 52주 신고가 − 신저가 순증 비율(%) — 지난 1년', dec: 2, note: 'CNN 데이터 · 일별', link: ['https://edition.cnn.com/markets/fear-and-greed', 'CNN 페이지에서 보기 ↗'] },
   };
   fg.openDetail = null;
   const showDetail = (key) => {
-    if (fg.openDetail === key) { fg.openDetail = null; fg.refs.fgDetail.hidden = true; return; }
+    const mark = () => Object.entries(DETAILS).forEach(([k, d]) => fg.refs[d.card].classList.toggle('fg-sel', fg.openDetail === k));
+    if (fg.openDetail === key) { fg.openDetail = null; fg.refs.fgDetail.hidden = true; mark(); return; }
     const d = DETAILS[key], si = (fg.data && fg.data.subIndicators) || {};
-    const main = key === 'vix' ? si.vix : key === 'putcall' ? si.putCall : si.priceStrength;
+    const main = key === 'fear' ? { history: (fg.data && fg.data.historical) || [] } : key === 'vix' ? si.vix : key === 'putcall' ? si.putCall : si.priceStrength;
     if (!main || !main.history || !main.history.length) { fg.refs.fgDetailName.textContent = d.name; fg.refs.fgDetailNote.textContent = '차트 자료를 아직 못 받았어요. 잠시 뒤 다시 눌러 보세요.'; fg.refs.fgDetail.hidden = false; fg.openDetail = key; return; }
     fg.openDetail = key;
     fg.detailSeries.forEach((s) => fg.detailChart.removeSeries(s)); fg.detailSeries = [];
@@ -1186,20 +1185,16 @@ function buildFearGreedPanel(sec) {
     fg.refs.fgDetailName.textContent = d.name;
     fg.refs.fgDetailNote.textContent = d.note;
     fg.refs.fgDetailLink.textContent = d.link ? d.link[1] : ''; if (d.link) fg.refs.fgDetailLink.href = d.link[0]; else fg.refs.fgDetailLink.removeAttribute('href');
-    fg.refs.fgDetail.hidden = false;
+    fg.refs.fgDetail.hidden = false; mark();
     fg.detailChart.timeScale().fitContent();
-    fg.refs.fgDetail.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
+  fg.showDetail = showDetail;
   Object.entries(DETAILS).forEach(([k, d]) => { fg.refs[d.card].style.cursor = 'pointer'; fg.refs[d.card].addEventListener('click', () => showDetail(k)); });
 
-  fg.chart = makeChart(fg.refs.fgChart);
-  fg.chart.timeScale().applyOptions({ timeVisible: false });
-  fg.series = fg.chart.addLineSeries({
-    color: '#2ebd85',
-    lineWidth: 2,
-    priceLineVisible: false,
-    lastValueVisible: false,
-  });
+  fg.chart = fg.detailChart; // 탭이 다시 보일 때 맞추기용
+  // 창 크기가 바뀌면 그래프가 한쪽으로 쏠려 찌그러지니, 크기가 바뀔 때마다 전체가 보이게 다시 맞춘다.
+  try { let rt = null; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { try { if (!fg.refs.fgDetail.hidden) fg.detailChart.timeScale().fitContent(); } catch (_) {} }, 120); }).observe(fg.refs.fgDetailChart); } catch (_) {}
+
 
   // 작은 하위 지표 5개 카드 틀을 미리 만들어 둔다.
   const smallDefs = [
@@ -1251,18 +1246,8 @@ async function updateFearGreed() {
     fg.refs.fgUpdated.textContent = `갱신 ${new Date().toLocaleTimeString('ko-KR')}`;
 
     // --- 과거 1년 추이 차트 ---
-    if (Array.isArray(fgData.historical) && fgData.historical.length) {
-      const seen = new Set();
-      const points = [];
-      for (const p of fgData.historical) {
-        if (seen.has(p.time)) continue;
-        seen.add(p.time);
-        points.push({ time: p.time, value: p.value });
-      }
-      fg.series.setData(points);
-      fg.series.applyOptions({ color: fgColor(score) });
-      fg.chart.timeScale().fitContent();
-    }
+    // 처음 열 때는 공포탐욕 1년 차트를 보여 주고, 이미 열려 있으면 새 값으로 다시 그린다.
+    if (fg.showDetail) { const k = fg.openDetail || 'fear'; fg.openDetail = null; fg.showDetail(k); }
 
     // --- 하위 지표: VIX 강조 카드 (CNN 등급 + 야후 실시간 실제 수치) ---
     const vix = fgData.subIndicators.vix;

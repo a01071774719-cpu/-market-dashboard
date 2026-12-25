@@ -3785,7 +3785,7 @@ function stocksShow(id) {
 function stocksOnShow() { stocksShow(stocksUi.sub); }
 
 // ---- 시작 ------------------------------------------------------------------
-document.getElementById('refreshSec').textContent = String(REFRESH_MS / 1000);
+const refreshSecEl = document.getElementById('refreshSec'); if (refreshSecEl) refreshSecEl.textContent = String(REFRESH_MS / 1000);
 buildTabBar();
 buildSections();
 buildGroupSubbars();

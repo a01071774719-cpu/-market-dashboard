@@ -2375,7 +2375,7 @@ app.get('/api/btc-live', async (_req, res) => {
 // 과거 자료 data/<key>-base.json, 그 뒤는 야후에서 이어받는다(메모리 캐시). 확정은 UTC일이 끝나고 24시간 10분 뒤(= 한국시간 9시 10분).
 //   eth: 이지 인베스팅 일봉 2017-11-09~ + 야후 ETH-USD / usdkrw: 드라이브 USDKRW_daily.csv(1990~, 주말 칸 뺌) + 야후 KRW=X
 // ---------------------------------------------------------------------------
-function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false }) {
+function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSymbol = null }) {
   const file = path.join(__dirname, 'data', baseFile), KEY = key.toUpperCase();
   let base = null, cache = null, pending = null;
   async function refresh() {
@@ -2387,6 +2387,23 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false }) {
       tail = btcParseYahoo(await fetchYahooChart(symbol, { period1: p1, period2: Math.floor(nowMs / 1000) + 86400 }, '1d'), baseLast, nowMs);
       if (weekdaysOnly) tail = tail.filter((r) => { const w = new Date(r[0] + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; });
     } catch (e) { tailError = String((e && e.message) || e); console.error(`[${key}] 야후 이어받기 실패:`, tailError); }
+    // 야후가 빈 날(null)로 주는 날은 바이낸스 확정 일봉으로 메운다(2026-12-25 ETH 12-24 구멍 수정)
+    if (binanceSymbol && !tailError) {
+      try {
+        const have = new Set(tail.map((r) => r[0]));
+        const rowsB = await binanceGet(`/api/v3/klines?symbol=${binanceSymbol}&interval=1d&limit=10`);
+        const add = [];
+        for (const k of rowsB) {
+          const date = utcDay(k[0]);
+          if (date <= baseLast || have.has(date)) continue;
+          if (nowMs < Date.parse(date + 'T00:00:00Z') + BTC_CONFIRM_DELAY_MS) continue;
+          const o = +k[1], h = +k[2], l = +k[3], c = +k[4];
+          if (![o, h, l, c].every((v) => isFinite(v) && v > 0)) continue;
+          add.push([date, r2(o), r2(h), r2(l), r2(c)]);
+        }
+        if (add.length) { tail = tail.concat(add).sort((a, b) => (a[0] < b[0] ? -1 : 1)); console.log(`[${key}] 야후 빈 날 ${add.map((r) => r[0]).join(',')} 을 바이낸스로 메움`); }
+      } catch (e) { console.error(`[${key}] 바이낸스 빈 날 메우기 실패:`, String((e && e.message) || e)); }
+    }
     if (tailError && !tail.length && cache) tail = cache.tail;
     const rows = sp500WithMa(base.concat(tail), 0);
     const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
@@ -2430,7 +2447,7 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false }) {
     res.status(c.status).json(c.body);
   });
 }
-utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json' });
+utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json', binanceSymbol: 'ETHUSDT' });
 utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
 
 // ---------------------------------------------------------------------------

@@ -2463,13 +2463,19 @@ async function mrLoadList() {
   const items = [];
   for (const f of MR_FOLDERS) {
     const q = encodeURIComponent(`'${f.id}' in parents and trashed=false and mimeType='application/pdf'`);
-    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime%20desc&pageSize=20&fields=files(id,name,createdTime,size)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime%20desc&pageSize=100&fields=files(id,name,createdTime,size)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) throw new Error('드라이브 목록 실패 ' + r.status);
     for (const x of (await r.json()).files || []) {
+      // 아침 시황 파일만(이야기꾼 등 다른 PDF 제외). 초안/정리본은 폴더가 아니라 파일 이름으로 가른다(초안 폴더에 정리본이 섞여 있음).
+      if (!/^아침시황/.test(x.name)) continue;
+      const kind = /초안/.test(x.name) ? 'draft' : /정리/.test(x.name) ? 'final' : null;
       const m = /(\d{4})(\d{2})(\d{2})/.exec(x.name);
-      if (m) items.push({ id: x.id, kind: f.kind, label: f.label, date: `${m[1]}-${m[2]}-${m[3]}`, name: x.name, size: Number(x.size) || 0 });
+      if (m && kind) items.push({ id: x.id, kind, label: kind === 'draft' ? '초안' : '정리본', date: `${m[1]}-${m[2]}-${m[3]}`, name: x.name, size: Number(x.size) || 0, created: x.createdTime || '' });
     }
   }
+  items.sort((a, b) => (a.created < b.created ? 1 : -1)); // 같은 날·같은 종류가 여러 개면 가장 늦게 올라온 것 하나만
+  const seen = new Set();
+  for (let i = 0; i < items.length; i++) { const k = items[i].kind + items[i].date; if (seen.has(k)) { items.splice(i, 1); i--; } else seen.add(k); }
   const dates = [...new Set(items.map((i) => i.date))].sort().reverse().slice(0, MR_KEEP_DAYS);
   const keep = items.filter((i) => dates.includes(i.date)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.kind < b.kind ? -1 : 1));
   mrList = { at: Date.now(), items: keep };

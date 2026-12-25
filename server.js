@@ -2473,15 +2473,42 @@ async function mrLoadList() {
   mrList = { at: Date.now(), items: keep };
   return keep;
 }
-app.get('/api/morning-reports', async (_req, res) => {
+// 비밀번호(Render 환경변수 DASHBOARD_PIN)를 맞게 넣은 기기에만 쿠키를 주고, 그 쿠키가 있어야 목록·PDF 를 내준다. 사이트의 다른 화면은 그대로 공개.
+const mrCrypto = require('crypto');
+const mrPin = () => String(process.env.DASHBOARD_PIN || '');
+const mrToken_ = () => mrCrypto.createHmac('sha256', mrPin()).update('morning-reports-v1').digest('hex');
+const mrSame = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && mrCrypto.timingSafeEqual(x, y); };
+function mrAuthed(req) {
+  if (!mrPin()) return false;
+  const m = /(?:^|;\s*)mr=([0-9a-f]{64})(?:;|$)/.exec(req.headers.cookie || '');
+  return !!m && mrSame(m[1], mrToken_());
+}
+const mrFails = new Map(); // ip -> { n, at } : 10분에 5번 틀리면 잠깐 막는다
+app.post('/api/morning-reports/login', express.json({ limit: '1kb' }), (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const f = mrFails.get(ip);
+  if (f && Date.now() - f.at < 10 * 60e3 && f.n >= 5) return res.status(429).json({ ok: false, error: 'too-many' });
+  const pin = String((req.body && req.body.pin) || '');
+  if (mrPin() && pin && mrSame(pin, mrPin())) {
+    mrFails.delete(ip);
+    res.set('Set-Cookie', 'mr=' + mrToken_() + '; Max-Age=' + 60 * 60 * 24 * 90 + '; Path=/; HttpOnly; Secure; SameSite=Lax');
+    return res.json({ ok: true });
+  }
+  mrFails.set(ip, { n: (f && Date.now() - f.at < 10 * 60e3 ? f.n : 0) + 1, at: Date.now() });
+  res.status(401).json({ ok: false });
+});
+app.get('/api/morning-reports', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!mrKey()) return res.json({ configured: false, items: [] });
+  if (!mrAuthed(req)) return res.status(401).json({ configured: true, locked: true, items: [] });
   try { res.json({ configured: true, items: (await mrLoadList()).map(({ id, kind, label, date, size }) => ({ id, kind, label, date, size })) }); }
   catch (e) { res.status(502).json({ configured: true, error: String((e && e.message) || e), items: [] }); }
 });
 app.get('/api/morning-reports/file', async (req, res) => {
   try {
     if (!mrKey()) return res.status(404).end();
+    if (!mrAuthed(req)) return res.status(401).end();
     const id = String(req.query.id || '');
     const it = (await mrLoadList()).find((x) => x.id === id); // 목록에 있는 최근 3일치 파일만 내준다
     if (!it) return res.status(404).end();

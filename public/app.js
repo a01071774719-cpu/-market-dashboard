@@ -808,6 +808,23 @@ function buildSections() {
       const mrShow = () => {
         const days = box.querySelector('.mr-days'), note = box.querySelector('.mr-note'), pf = box.querySelector('.mr-frame');
         if (!mrData) { note.textContent = '불러오는 중…'; return; }
+        if (mrData.locked) {
+          pf.hidden = true; days.innerHTML = '';
+          note.innerHTML = '<div class="mr-lock">🔒 비밀번호를 입력하세요<br><input type="password" class="mr-pin" inputmode="text" autocomplete="current-password" placeholder="비밀번호"><button type="button" class="mr-go">확인</button><div class="mr-err"></div></div>';
+          const go = async () => {
+            const pin = note.querySelector('.mr-pin').value, err = note.querySelector('.mr-err');
+            if (!pin) return;
+            err.textContent = '확인 중…';
+            try {
+              const r = await fetch('/api/morning-reports/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+              if (r.ok) { mrData = null; mrShow(); const j = await (await fetch('/api/morning-reports')).json(); mrData = j; mrShow(); return; }
+              err.textContent = r.status === 429 ? '너무 많이 틀렸어요. 10분 뒤에 다시 해 보세요.' : '비밀번호가 달라요.';
+            } catch (_) { err.textContent = '연결이 안 됐어요. 다시 해 보세요.'; }
+          };
+          note.querySelector('.mr-go').addEventListener('click', go);
+          note.querySelector('.mr-pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+          return;
+        }
         if (!mrData.configured) { note.textContent = '보고서 연결이 아직 안 됐어요. (서버에 구글 열쇠가 필요해요)'; pf.hidden = true; days.innerHTML = ''; return; }
         if (mrData.error) { note.textContent = '보고서를 못 불러왔어요. 잠시 뒤 다시 해 보세요.'; pf.hidden = true; days.innerHTML = ''; return; }
         const mine = mrData.items.filter((x) => x.kind === mrKind);

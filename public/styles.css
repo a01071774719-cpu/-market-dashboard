@@ -1356,3 +1356,4 @@ ul.stocks-note{padding-left:18px}
 .st-sv{flex-wrap:wrap}.st-svn{flex:1 1 100%}.st-sv button{flex:1}
 .rb-prow{display:flex;gap:6px;align-items:stretch}.rb-prow>button:first-child{flex:1}.rb-pick button.rb-del{flex:0 0 auto;text-align:center;color:#ff7a7a;border-color:rgba(255,122,122,.4);padding:0 12px;font-size:13px}
 .rb-code{font-weight:600;color:#9fd8bb;font-size:15px;margin-left:6px}
+.rb-sh{color:#ff4d4d !important}

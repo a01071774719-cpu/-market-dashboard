@@ -1324,3 +1324,9 @@ ul.stocks-note{padding-left:18px}
 .stocks-hit small{color:#888;font-size:12px;margin-left:6px}
 .stocks-hint{padding:8px 4px;color:#888;font-size:13px}
 .stocks-note2{margin:0 0 6px;padding:8px 12px;font-size:13px;color:#888}
+
+.rep-list{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+.rep-item{text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--border,#2a3038);background:var(--panel,#161b22);color:inherit;font-size:15px}
+.rep-item small{display:block;color:#888;font-size:12px;margin-bottom:2px}
+.rep-item.on{border-color:#2fbf8a}
+.rep-frame{height:calc(100dvh - 220px);min-height:460px}

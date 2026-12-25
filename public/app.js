@@ -56,6 +56,13 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'reports',
+    title: '보고서 (날짜별로 쌓아 두는 보고서)',
+    tabLabel: '보고서',
+    custom: 'reports', // /reports/index.json 목록에서 골라 보는 화면
+    items: [],
+  },
+  {
     id: 'corr',
     title: '상관관계표',
     tabLabel: '상관관계',
@@ -338,7 +345,7 @@ function buildTabBar() {
   bar.innerHTML = '';
   const seen = new Set();
   // 탭 줄에 보이는 순서(섹션 목록 순서와 별개). 목록에 없는 탭(이지인베스팅)은 '개별주' 뒤에 원래 순서대로, 예측 코너는 맨 뒤.
-  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'corr', 'alloc', 'myrb', 'charts', 'stocks'];
+  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'corr', 'alloc', 'myrb', 'charts', 'stocks', 'reports'];
   const tabRank = (s) => { const k = s.group || s.id; if (k === 'maexp') return 1000; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
   const ordered = SECTIONS.map((s, i) => [s, i]).sort((x, y) => tabRank(x[0]) - tabRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
   for (const section of ordered) {
@@ -787,6 +794,21 @@ function buildSections() {
       fr.title = '아침 시황';
       fr.src = '/morning/';
       sec.appendChild(fr);
+      continue;
+    }
+    if (section.custom === 'reports') {
+      const box = document.createElement('div');
+      box.className = 'rep-box';
+      box.innerHTML = '<div class="rep-list">불러오는 중…</div><iframe class="charts-frame rep-frame" title="보고서" hidden></iframe>';
+      sec.appendChild(box);
+      fetch('/reports/index.json', { cache: 'no-store' }).then((r) => r.json()).then((list) => {
+        const L = box.querySelector('.rep-list'), fr = box.querySelector('.rep-frame');
+        list.sort((x, y) => (x.date < y.date ? 1 : -1));
+        L.innerHTML = list.length ? list.map((x, i) => `<button type="button" class="rep-item" data-i="${i}"><small>${x.date}</small><b>${x.title.replace(/</g, '&lt;')}</b></button>`).join('') : '아직 보고서가 없어요.';
+        const open = (i) => { fr.hidden = false; fr.src = list[i].src; L.querySelectorAll('.rep-item').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === i)); };
+        L.querySelectorAll('.rep-item').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
+        if (list.length) open(0);
+      }).catch(() => { box.querySelector('.rep-list').textContent = '보고서 목록을 못 불러왔어요.'; });
       continue;
     }
     if (section.custom === 'maexp') {

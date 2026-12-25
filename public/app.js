@@ -3262,9 +3262,8 @@ const ST_KEY = 'static.saved.v1';
 const ST_PRESETS = [
   { name: '주식60·채권40', w: { sp500: 60, ief: 40 } },
   { name: '영구 포트폴리오', w: { sp500: 25, tlt: 25, gold: 25, cash: 25 } },
-  { name: 'K 올웨더', w: { kospi: 17, sp500: 17, csi300: 16, krbond30: 12.5, tlt: 12.5, gold: 25 } },
-  { name: '11~4월 (주식 50)', w: { kospi: 17, sp500: 17, csi300: 16, krbond30: 12.5, tlt: 12.5, gold: 25 } },
-  { name: '5~10월 (주식 25+현금 25)', w: { kospi: 8, sp500: 8, csi300: 9, cash: 25, krbond30: 12.5, tlt: 12.5, gold: 25 } },
+  { name: 'K 올웨더 11~4월', w: { kospi: 17, sp500: 17, csi300: 16, krbond30: 12.5, tlt: 12.5, gold: 25 } },
+  { name: 'K 올웨더 50 (5~10월, 현금 25)', w: { kospi: 8, sp500: 8, csi300: 9, cash: 25, krbond30: 12.5, tlt: 12.5, gold: 25 } },
 ];
 const st = { data: null, started: false, w: {}, rebal: 'year', chart: null, res: null };
 function stLoad() { try { return JSON.parse(localStorage.getItem(ST_KEY) || '[]'); } catch (_) { return []; } }
@@ -3509,14 +3508,18 @@ function rbMake(cur) {
       return;
     }
     const it = saved[rb.sel], keys = Object.keys(it.w).filter((k) => it.w[k] > 0).sort((a, b) => it.w[b] - it.w[a]);
-    h += '<div class="dyn-cardh">① 구성 고르기</div><div class="rb-pick">' + saved.map((s, i) => `<button type="button" data-i="${i}" class="${i === rb.sel ? 'active' : ''}"><b>${s.name}</b><small>${Object.entries(s.w).filter(([, v]) => v > 0).map(([k, v]) => `${RB_NAMES[k] || k} ${v}%`).join(' · ')}</small></button>`).join('') + '</div>';
+    h += '<div class="dyn-cardh">① 구성 고르기</div><div class="rb-pick">' + saved.map((s, i) => `<div class="rb-prow"><button type="button" data-i="${i}" class="${i === rb.sel ? 'active' : ''}"><b>${s.name}</b><small>${Object.entries(s.w).filter(([, v]) => v > 0).map(([k, v]) => `${RB_NAMES[k] || k} ${v}%`).join(' · ')}</small></button><button type="button" class="rb-del" data-d="${i}">삭제</button></div>`).join('') + '</div>';
     h += `<div class="dyn-cardh">② 내 돈 <small>(증권사 앱에서 보이는 두 숫자만)</small></div>`;
     h += `<label class="rb-in"><span>총 평가금액 <em>${KR ? '원' : '달러'} · 지금 들고 있는 종목의 합계</em></span><input class="rb-ev" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 12,000,000' : '예: 8,000'}" value="${rb.ev > 0 ? rb.ev.toLocaleString('en-US') : ''}"><small class="rb-ko"></small></label>`;
     h += `<label class="rb-in"><span>예수금 <em>${KR ? '원' : '달러'} · 남은 현금</em></span><input class="rb-dep" type="text" inputmode="decimal" autocomplete="off" placeholder="${KR ? '예: 3,000,000' : '예: 2,000'}" value="${rb.dep > 0 ? rb.dep.toLocaleString('en-US') : ''}"><small class="rb-ko"></small></label>`;
     h += '<div class="rb-note">입력한 숫자는 이 폰 브라우저에만 저장되고 서버로 보내지 않아요.</div>';
     h += '<div class="rb-out"></div>';
     body.innerHTML = h;
-    body.querySelectorAll('.rb-pick button').forEach((b) => b.addEventListener('click', () => { rb.sel = Number(b.dataset.i); save(); draw(); out(); }));
+    body.querySelectorAll('.rb-pick button[data-i]').forEach((b) => b.addEventListener('click', () => { rb.sel = Number(b.dataset.i); save(); draw(); out(); }));
+    body.querySelectorAll('.rb-del').forEach((b) => b.addEventListener('click', () => {
+      const L = stLoad(), i = Number(b.dataset.d); if (!L[i] || !window.confirm('"' + L[i].name + '" 구성을 삭제할까요?')) return;
+      L.splice(i, 1); stSave(L); if (rb.sel > i || rb.sel >= L.length) rb.sel = Math.max(0, rb.sel - 1); save(); draw(); out();
+    }));
     const ko = (inp) => { const sm = inp.parentElement.querySelector('.rb-ko'); if (sm) sm.textContent = KR ? rbKoreanWon(num(inp.value)) : ''; };
     const evI = body.querySelector('.rb-ev'), depI = body.querySelector('.rb-dep');
     evI.addEventListener('input', () => { rbCommaFormat(evI); rb.ev = num(evI.value); ko(evI); save(); out(); });

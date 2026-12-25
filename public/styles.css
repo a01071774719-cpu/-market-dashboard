@@ -1354,3 +1354,4 @@ ul.stocks-note{padding-left:18px}
 .st-chip.active{background:#2ec28b;border-color:#2ec28b;color:#06281c;font-weight:700}.st-chip .st-gs{margin:0;font-size:12px;color:#f0b429}.st-chip.active .st-gs{color:#06281c}
 .st-grp[hidden]{display:none}.st-grp{border:0;padding:0;margin:0}
 .st-sv{flex-wrap:wrap}.st-svn{flex:1 1 100%}.st-sv button{flex:1}
+.rb-prow{display:flex;gap:6px;align-items:stretch}.rb-prow>button:first-child{flex:1}.rb-pick button.rb-del{flex:0 0 auto;text-align:center;color:#ff7a7a;border-color:rgba(255,122,122,.4);padding:0 12px;font-size:13px}

@@ -49,13 +49,6 @@ const SECTIONS = [
     items: [],
   },
   {
-    id: 'maexp',
-    title: '예측 코너 (데드크로스 · 골든크로스)',
-    tabLabel: '예측 코너',
-    custom: 'maexp', // 60일선·240일선이 언제 만나는지 자동 계산 화면(/maexp/)을 안에 넣는다
-    items: [],
-  },
-  {
     id: 'reports',
     title: '보고서 (날짜별로 쌓아 두는 보고서)',
     tabLabel: '보고서',
@@ -346,7 +339,7 @@ function buildTabBar() {
   const seen = new Set();
   // 탭 줄에 보이는 순서(섹션 목록 순서와 별개). 목록에 없는 탭(이지인베스팅)은 '개별주' 뒤에 원래 순서대로, 예측 코너는 맨 뒤.
   const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'corr', 'alloc', 'myrb', 'charts', 'stocks', 'reports'];
-  const tabRank = (s) => { const k = s.group || s.id; if (k === 'maexp') return 1000; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
+  const tabRank = (s) => { const k = s.group || s.id; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
   const ordered = SECTIONS.map((s, i) => [s, i]).sort((x, y) => tabRank(x[0]) - tabRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
   for (const section of ordered) {
     // 같은 그룹(코인·게으른 전략 / 배분 원화·달러)은 맨 앞 섹션 하나만 탭 줄에 올린다.
@@ -810,7 +803,7 @@ function buildSections() {
         if (!mrData) { note.textContent = '불러오는 중…'; return; }
         if (mrData.locked) {
           pf.hidden = true; days.innerHTML = '';
-          note.innerHTML = '<div class="mr-lock">🔒 비밀번호를 입력하세요<br><input type="password" class="mr-pin" inputmode="text" autocomplete="current-password" placeholder="비밀번호"><button type="button" class="mr-go">확인</button><div class="mr-err"></div></div>';
+          note.innerHTML = '<div class="mr-lock">🔒 질문: <b>엄마 생일은?</b><br><input type="password" class="mr-pin" inputmode="text" autocomplete="current-password" placeholder="답(비밀번호)"><button type="button" class="mr-go">확인</button><div class="mr-err"></div></div>';
           const go = async () => {
             const pin = note.querySelector('.mr-pin').value, err = note.querySelector('.mr-err');
             if (!pin) return;
@@ -863,14 +856,6 @@ function buildSections() {
         L.querySelectorAll('.rep-item').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
         if (list.length) open(0);
       }).catch(() => { box.querySelector('.rep-list').textContent = '보고서 목록을 못 불러왔어요.'; });
-      continue;
-    }
-    if (section.custom === 'maexp') {
-      const fr = document.createElement('iframe');
-      fr.className = 'charts-frame';
-      fr.title = '예측 코너';
-      fr.src = '/maexp/';
-      sec.appendChild(fr);
       continue;
     }
     if (section.custom === 'corr') {

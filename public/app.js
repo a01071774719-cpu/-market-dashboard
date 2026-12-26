@@ -345,7 +345,7 @@ function buildTabBar() {
   bar.innerHTML = '';
   const seen = new Set();
   // 탭 줄에 보이는 순서(섹션 목록 순서와 별개). 목록에 없는 탭(이지인베스팅)은 '개별주' 뒤에 원래 순서대로, 예측 코너는 맨 뒤.
-  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'corr', 'retire', 'alloc', 'myrb', 'charts', 'stocks', 'reports'];
+  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'retire', 'corr', 'alloc', 'myrb', 'charts', 'stocks', 'reports'];
   const tabRank = (s) => { const k = s.group || s.id; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
   const ordered = SECTIONS.map((s, i) => [s, i]).sort((x, y) => tabRank(x[0]) - tabRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
   for (const section of ordered) {

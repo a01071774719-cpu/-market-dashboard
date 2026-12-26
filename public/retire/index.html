@@ -46,26 +46,24 @@ th:first-child,td:first-child{text-align:left}
 </style>
 </head>
 <body>
+<div class="g"><div><label>지금 모은 돈 (만원)</label><input id="a0" type="number" inputmode="decimal" value="5000"></div><div><label>한 달 저축 (만원)</label><input id="s" type="number" inputmode="decimal" value="100"></div><div><label>몇 년 뒤 (년)</label><input id="y" type="number" inputmode="decimal" value="20"></div><div><label>연 수익률 (%)</label><input id="r" type="number" inputmode="decimal" value="6"></div></div>
 <div class="top" id="top"></div>
 
-<details id="d1"><summary><span class="t">① 내 돈</span><span class="v" id="s1"></span></summary>
-<div class="g"><div><label>지금 모은 돈 (만원)</label><input id="a0" type="number" inputmode="decimal" value="5000"></div><div><label>한 달 저축 (만원)</label><input id="s" type="number" inputmode="decimal" value="100"></div><div><label>몇 년 뒤 (년)</label><input id="y" type="number" inputmode="decimal" value="20"></div></div></details>
-<details id="d2"><summary><span class="t">② 수익률</span><span class="v" id="s2"></span></summary>
-<div class="g"><div><label>연 수익률 (%)</label><input id="r" type="number" inputmode="decimal" value="6"></div></div>
+<details id="d2"><summary><span class="t">① 추천 배분 <small style="font-weight:400;color:var(--mut)">(수익률을 모르겠으면)</small></span><span class="v" id="s2"></span></summary>
 <div class="hint">수익률을 모르겠으면 → 추천 배분을 눌러 보세요 (2000년 이후 과거 성적이 들어가요)</div>
 <div class="pick" id="pick"><button data-k="kall">K 올웨더</button><button data-k="dalio">레이 달리오 올웨더 (달러)</button><button data-k="perm">영구 포트폴리오</button><button data-k="s64">주식 60·채권 40</button><button type="button" id="goalloc" class="go">직접 백테스트 해보기 →</button></div>
 <div class="pcard" id="pcard" style="display:none"></div>
 <div class="hint" style="margin-top:2px">직접 백테스트: 자산배분 탭에서 비중을 내 마음대로 바꿔 과거 성적을 볼 수 있어요.</div>
 </details>
-<details id="d3"><summary><span class="t">③ 물가 · 저축 늘리기 · 나이</span><span class="v" id="s3"></span></summary>
+<details id="d3"><summary><span class="t">② 물가 · 저축 늘리기 · 나이</span><span class="v" id="s3"></span></summary>
 <div class="infl"><label>물가 오름 연 (%) <span>— 보통 2~3%예요. 물가를 빼야 '오늘 돈 가치'가 나와요</span></label><input id="i" type="number" inputmode="decimal" value="2.5"></div>
 <div class="g"><div><label>저축을 해마다 늘리는 % (안 늘리면 0)</label><input id="g" type="number" inputmode="decimal" value="0"></div><div><label>지금 나이 (몰라도 돼요)</label><input id="age" type="number" inputmode="decimal" value="" placeholder="예: 40"></div></div></details>
-<details id="d4"><summary><span class="t">④ 은퇴 뒤</span><span class="v" id="s4"></span></summary>
+<details id="d4"><summary><span class="t">③ 은퇴 뒤</span><span class="v" id="s4"></span></summary>
 <div class="seg" id="seg"><button data-k="a" class="on">한 달 쓸 돈</button><button data-k="b">얼마 있어야</button><button data-k="c">몇 살까지</button></div>
 <div id="wantbox" style="display:none;margin:6px 0"><label>은퇴 뒤 쓰고 싶은 한 달 돈 (만원, 오늘 돈 기준)</label><input id="m" type="number" inputmode="decimal" value="300"></div>
 <div class="panel" id="panel"></div>
 </details>
-<details><summary><span class="t">자세히 보기</span><span class="v">그래프 · 5년마다 표 · 물가 차이</span></summary>
+<details><summary><span class="t">④ 자세히 보기</span><span class="v">그래프 · 5년마다 표 · 물가 차이</span></summary>
 <div id="chart"></div><div id="cmp" style="line-height:1.7;margin:6px 0"></div><table id="tb"></table>
 </details>
 <div class="note">모든 계산은 수익률이 해마다 같다는 가정이에요. 실제는 해마다 달라요. 투자 추천이 아니에요.<br>
@@ -99,8 +97,7 @@ function draw(){
   }
   $('panel').innerHTML=h;
   const bg=$('panel').querySelector('.big'),tn={a:'한 달 쓸 돈',b:'필요한 돈',c:'버티는 기간'}[tab];
-  $('s1').textContent=`${fmt(a0)}원 · 월 ${fmt(s)}원 · ${y}년 뒤`;
-  $('s2').textContent=`연 ${r}%`+(curPre?` · ${PRE[curPre].name}`:'');
+  $('s2').textContent=curPre?PRE[curPre].name:'직접 입력';
   $('s3').textContent=`물가 ${inf}% · 저축 늘리기 ${g}%`+(age?` · ${age}살`:'');
   $('s4').textContent=bg?`${tn} ${bg.textContent.replace(/^한 달 /,'').replace(/^은퇴 뒤 /,'')}`:tn;
   const lb=real;$('cmp').innerHTML=`<b>물가 때문에 생기는 차이</b> (물가 ${inf}%)<br>명목 ${fmt(last.v)}원 → 오늘 돈 ${fmt(real)}원 (차이 ${fmt(last.v-real)}원)`;

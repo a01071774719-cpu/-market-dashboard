@@ -20,8 +20,13 @@ input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;b
 .infl{margin:0 0 8px}.infl span{color:var(--mut)}
 .hint{font-size:12px;color:var(--mut);margin:-2px 0 8px}
 .hint a{color:var(--ac);text-decoration:underline}
-details{background:var(--card);border-radius:8px;padding:6px 10px;margin:8px 0;font-size:12.5px}
-summary{cursor:pointer;color:var(--mut);padding:2px 0}
+details{background:var(--card);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:13px}
+summary{cursor:pointer;padding:2px 0;display:flex;justify-content:space-between;gap:8px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:'▸';color:var(--mut);margin-right:6px}
+details[open]>summary::before{content:'▾'}
+summary .t{flex:1;color:var(--fg);font-weight:600}
+summary .v{color:var(--mut);text-align:right;font-variant-numeric:tabular-nums}
 details .g{margin:8px 0 4px}
 .top{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
 .top div{background:var(--card);border-radius:10px;padding:10px 6px;text-align:center;font-size:11.5px;color:var(--mut)}
@@ -41,28 +46,26 @@ th:first-child,td:first-child{text-align:left}
 </style>
 </head>
 <body>
-<div class="g">
-<div><label>지금 모은 돈 (만원)</label><input id="a0" type="number" inputmode="decimal" value="5000"></div>
-<div><label>한 달 저축 (만원)</label><input id="s" type="number" inputmode="decimal" value="100"></div>
-<div><label>몇 년 뒤 (년)</label><input id="y" type="number" inputmode="decimal" value="20"></div>
-<div><label>연 수익률 (%)</label><input id="r" type="number" inputmode="decimal" value="6"></div>
-</div>
+<div class="top" id="top"></div>
+
+<details id="d1"><summary><span class="t">① 내 돈</span><span class="v" id="s1"></span></summary>
+<div class="g"><div><label>지금 모은 돈 (만원)</label><input id="a0" type="number" inputmode="decimal" value="5000"></div><div><label>한 달 저축 (만원)</label><input id="s" type="number" inputmode="decimal" value="100"></div><div><label>몇 년 뒤 (년)</label><input id="y" type="number" inputmode="decimal" value="20"></div></div></details>
+<details id="d2"><summary><span class="t">② 수익률</span><span class="v" id="s2"></span></summary>
+<div class="g"><div><label>연 수익률 (%)</label><input id="r" type="number" inputmode="decimal" value="6"></div></div>
 <div class="hint">수익률을 모르겠으면 → 추천 배분을 눌러 보세요 (2000년 이후 과거 성적이 들어가요)</div>
 <div class="pick" id="pick"><button data-k="kall">K 올웨더</button><button data-k="dalio">레이 달리오 올웨더 (달러)</button><button data-k="perm">영구 포트폴리오</button><button data-k="s64">주식 60·채권 40</button><button type="button" id="goalloc" class="go">직접 백테스트 해보기 →</button></div>
 <div class="pcard" id="pcard" style="display:none"></div>
 <div class="hint" style="margin-top:2px">직접 백테스트: 자산배분 탭에서 비중을 내 마음대로 바꿔 과거 성적을 볼 수 있어요.</div>
-<div class="infl"><label>물가 오름 연 (%) <span>— 보통 2~3%예요. 물가를 빼야 '오늘 돈 가치'가 나와요</span></label><input id="i" type="number" inputmode="decimal" value="2.5"></div>
-<details><summary>더 설정 (저축 늘리기 · 나이)</summary>
-<div class="g">
-<div><label>저축을 해마다 늘리는 % (안 늘리면 0)</label><input id="g" type="number" inputmode="decimal" value="0"></div>
-<div><label>지금 나이 (몰라도 돼요)</label><input id="age" type="number" inputmode="decimal" value="" placeholder="예: 40"></div>
-</div>
 </details>
-<div class="top" id="top"></div>
+<details id="d3"><summary><span class="t">③ 물가 · 저축 늘리기 · 나이</span><span class="v" id="s3"></span></summary>
+<div class="infl"><label>물가 오름 연 (%) <span>— 보통 2~3%예요. 물가를 빼야 '오늘 돈 가치'가 나와요</span></label><input id="i" type="number" inputmode="decimal" value="2.5"></div>
+<div class="g"><div><label>저축을 해마다 늘리는 % (안 늘리면 0)</label><input id="g" type="number" inputmode="decimal" value="0"></div><div><label>지금 나이 (몰라도 돼요)</label><input id="age" type="number" inputmode="decimal" value="" placeholder="예: 40"></div></div></details>
+<details id="d4"><summary><span class="t">④ 은퇴 뒤</span><span class="v" id="s4"></span></summary>
 <div class="seg" id="seg"><button data-k="a" class="on">한 달 쓸 돈</button><button data-k="b">얼마 있어야</button><button data-k="c">몇 살까지</button></div>
 <div id="wantbox" style="display:none;margin:6px 0"><label>은퇴 뒤 쓰고 싶은 한 달 돈 (만원, 오늘 돈 기준)</label><input id="m" type="number" inputmode="decimal" value="300"></div>
 <div class="panel" id="panel"></div>
-<details><summary>자세히 보기 (그래프 · 5년마다 표 · 물가 차이)</summary>
+</details>
+<details><summary><span class="t">자세히 보기</span><span class="v">그래프 · 5년마다 표 · 물가 차이</span></summary>
 <div id="chart"></div><div id="cmp" style="line-height:1.7;margin:6px 0"></div><table id="tb"></table>
 </details>
 <div class="note">모든 계산은 수익률이 해마다 같다는 가정이에요. 실제는 해마다 달라요. 투자 추천이 아니에요.<br>
@@ -95,6 +98,11 @@ function draw(){
         (age?`<div style="margin-top:6px">지금 ${age}살이면 은퇴는 ${age+y}살, 돈은 약 <b>${Math.round(age+y+yr)}살</b>까지 가요.</div>`:'<div class="note">지금 나이를 위 "더 설정"에 넣으면 몇 살인지 알려 줘요.</div>')}
   }
   $('panel').innerHTML=h;
+  const bg=$('panel').querySelector('.big'),tn={a:'한 달 쓸 돈',b:'필요한 돈',c:'버티는 기간'}[tab];
+  $('s1').textContent=`${fmt(a0)}원 · 월 ${fmt(s)}원 · ${y}년 뒤`;
+  $('s2').textContent=`연 ${r}%`+(curPre?` · ${PRE[curPre].name}`:'');
+  $('s3').textContent=`물가 ${inf}% · 저축 늘리기 ${g}%`+(age?` · ${age}살`:'');
+  $('s4').textContent=bg?`${tn} ${bg.textContent.replace(/^한 달 /,'').replace(/^은퇴 뒤 /,'')}`:tn;
   const lb=real;$('cmp').innerHTML=`<b>물가 때문에 생기는 차이</b> (물가 ${inf}%)<br>명목 ${fmt(last.v)}원 → 오늘 돈 ${fmt(real)}원 (차이 ${fmt(last.v-real)}원)`;
   const W=340,H=130,T=A.length-1,mx=Math.max(...A.map(p=>p.v));const X=t=>6+t*(W-12)/T,Y=v=>H-6-v/mx*(H-14);
   const ln=(f,c,d)=>`<path d="${A.map((p,k)=>(k?'L':'M')+X(p.t).toFixed(1)+' '+Y(f(p)).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2" ${d?'stroke-dasharray="4 3"':''}/>`;
@@ -121,7 +129,7 @@ function fix(a0,r,y,s,g,inf,need){
   return h
 }
 const lowmsg=rr=>`수익률이 물가보다 낮아서(물가 뺀 수익률 ${(rr*100).toFixed(1)}%) 원금을 둔 채 쓸 수 있는 돈이 없어요. 수익률이나 물가를 바꿔 보세요.`;
-document.querySelectorAll('input').forEach(e=>e.addEventListener('input',draw));
+document.querySelectorAll('input').forEach(e=>e.addEventListener('input',()=>{if(e.id==='r')curPre=null;draw()}));
 $('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.k;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));draw()});
 $('goalloc').addEventListener('click',e=>{try{parent.showTab('staticalloc')}catch(_){}});
 
@@ -133,7 +141,7 @@ const PRE={
   perm:{name:'영구 포트폴리오',w:{sp500:25,tlt:25,gold:25,cash:25}},
   s64:{name:'주식 60·채권 40',w:{sp500:60,ief:40}}
 };
-let ASSETS=null;
+let ASSETS=null,curPre=null;
 function run(pre,from){
   const w0=pre.seasonal?Object.assign({},pre.w1,pre.w2):pre.w,keys=Object.keys(w0).filter(k=>k!=='cash');
   let start=from,end='9999-99';for(const k of keys){if(ASSETS[k].start>start)start=ASSETS[k].start;if(ASSETS[k].end<end)end=ASSETS[k].end}
@@ -156,7 +164,7 @@ const wtxt=w=>Object.keys(w).map(k=>`${NAME[k]} ${w[k]}`).join(' · ');
 function pickPre(k){
   const pre=PRE[k],r=run(pre,'2000-01');if(!r)return;
   document.querySelectorAll('#pick button[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
-  $('r').value=r.cagr.toFixed(1);
+  curPre=k;$('r').value=r.cagr.toFixed(1);
   $('pcard').style.display='block';
   $('pcard').innerHTML=`<b>${pre.name}</b><br>`+(pre.seasonal?`11~4월: ${wtxt(pre.w1)} (%)<br>5~10월: ${wtxt(pre.w2)} (%)<br><span style="color:var(--mut)">4월 말·10월 말에 비중을 갈아타요.</span><br>`:`비중: ${wtxt(pre.w)} (%)<br>`)+`연 수익률 <b>${r.cagr.toFixed(1)}%</b> · 최대 낙폭 <b>${r.mdd.toFixed(0)}%</b> (${r.from.slice(0,4)}년~, 달러·월말 기준)<br><span style="color:var(--mut)">위 수익률 칸에 넣었어요. 고쳐서 써도 돼요. 과거 숫자이고 앞날을 보장하지 않아요.</span>`;
   draw();

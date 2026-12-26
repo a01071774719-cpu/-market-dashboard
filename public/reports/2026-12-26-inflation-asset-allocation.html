@@ -1,0 +1,62 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>인플레이션 시대(1970~83) 자산배분 백테스트</title><style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--ln:#8884}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14.5px/1.65 -apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:12px 14px 28px}
+h1{font-size:21px;line-height:1.35;margin:4px 0 6px}h2{font-size:17px;margin:24px 0 6px}
+.by{display:inline-block;background:var(--card);border-radius:99px;padding:1px 10px;font-size:12px;color:var(--mut);margin-right:4px}
+p{margin:6px 0}ul{margin:6px 0;padding-left:18px}li{margin:5px 0}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}th,td{padding:6px 6px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}th{background:var(--card);font-weight:600;color:var(--mut)}
+td.n,th.n{text-align:right;white-space:nowrap}tr.b td{font-weight:700}
+.cht{margin:10px 0 4px}.cht b{display:block;font-size:14px}.cht .s{font-size:12px;color:var(--mut);margin-bottom:2px}.cht svg{width:100%;height:auto;display:block}
+.src{font-size:11px;color:var(--mut);margin-top:2px}
+</style></head><body>
+<h1>인플레이션 시대(1970~83) 자산배분 백테스트</h1>
+<p><span class="by">2026년 12월 26일</span><span class="by">김장욱</span></p>
+
+<h2>결론</h2>
+<p><b>70~83년에 미국 주식은 실질 연 +1.4%, 미국 장기채는 -1.5%였지만, 자산배분은 실질 연 +4.9%(니케이 포함 +6.6%)였습니다.</b></p>
+<ul>
+<li>니케이를 넣으면 연복리가 12.5%에서 14.4%로 오르고 MDD는 -19.7%에서 -19.2%로 거의 같습니다.</li>
+<li>계절성(5~10월 주식 절반 현금)을 넣으면 연복리는 0.2~0.6%p 낮아지고 MDD는 3.5~3.9%p 줄었습니다(-19.7%→-16.2%, -19.2%→-15.3%).</li>
+<li>주식 60/채권 40은 실질 연 +0.6%, MDD -30.2%로 부진했습니다.</li>
+<li>자산배분 성적의 큰 부분은 금(연 +18.7%)에서 나왔습니다. 금을 빼고 주식 60/채권 40으로 하면 연 8.0%입니다.</li>
+</ul>
+
+<h2>구성과 규칙</h2>
+<table><tr><th>항목</th><th>내용</th></tr>
+<tr><td>기간</td><td>1970.1~1983.12 (월 단위)</td></tr>
+<tr><td>A. 니케이 없이</td><td>미국 주식 50% · 미국 장기채 25% · 금 25%</td></tr>
+<tr><td>B. 니케이 포함</td><td>미국 주식 25% · 니케이 25% · 미국 장기채 25% · 금 25%</td></tr>
+<tr><td>계절성</td><td>5~10월 주식 비중을 절반으로 줄이고 현금 보유, 11~4월 원래 비중. 5월·11월 리밸런싱 (계절성 없으면 연 1회)</td></tr>
+<tr><td>실질 수익률</td><td>연복리에서 물가상승률(CPI, 연 7.3%)을 뺀 값</td></tr></table>
+
+<h2>결과표</h2>
+<table><tr><th>구성</th><th class="n">연복리</th><th class="n">실질 연복리</th><th class="n">MDD</th><th class="n">최악의 해</th></tr>
+<tr><td>미국 주식 100</td><td class="n">8.8%</td><td class="n">1.4%</td><td class="n">-41.4%</td><td class="n">-28.0%</td></tr>
+<tr><td>니케이 100 (달러)</td><td class="n">14.4%</td><td class="n">6.6%</td><td class="n">-39.1%</td><td class="n">-17.1%</td></tr>
+<tr><td>미국 장기채 100</td><td class="n">5.7%</td><td class="n">-1.5%</td><td class="n">-23.0%</td><td class="n">-7.6%</td></tr>
+<tr><td>금 100</td><td class="n">18.7%</td><td class="n">10.6%</td><td class="n">-54.9%</td><td class="n">-32.8%</td></tr>
+<tr><td>주식 60/채권 40</td><td class="n">8.0%</td><td class="n">0.6%</td><td class="n">-30.2%</td><td class="n">-15.8%</td></tr>
+<tr class="b"><td>A. 니케이 없이</td><td class="n">12.5%</td><td class="n">4.9%</td><td class="n">-19.7%</td><td class="n">-10.7%</td></tr>
+<tr><td>A + 계절성</td><td class="n">12.3%</td><td class="n">4.7%</td><td class="n">-16.2%</td><td class="n">-7.6%</td></tr>
+<tr class="b"><td>B. 니케이 포함</td><td class="n">14.4%</td><td class="n">6.6%</td><td class="n">-19.2%</td><td class="n">-9.4%</td></tr>
+<tr><td>B + 계절성</td><td class="n">13.8%</td><td class="n">6.1%</td><td class="n">-15.3%</td><td class="n">-5.8%</td></tr></table>
+<p>MDD는 월말 기준이라 일 기준보다 얕게 나옵니다.</p>
+
+<h2>차트</h2>
+<div class="cht"><b>70~83년 실질 수익률: 자산배분이 주식·채권보다 높다</b><div class="s">물가를 뺀 연복리 (%, 물가 연 7.3% 상승)</div><svg viewBox="0 0 640 340" role="img" aria-label="실질 수익률 막대그래프"><line x1="150.0" x2="150.0" y1="8" y2="314" stroke="currentColor" opacity="0.12"/><text x="150.0" y="332" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">-3%</text><line x1="238.0" x2="238.0" y1="8" y2="314" stroke="currentColor" opacity="0.5"/><text x="238.0" y="332" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">0%</text><line x1="326.0" x2="326.0" y1="8" y2="314" stroke="currentColor" opacity="0.12"/><text x="326.0" y="332" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">3%</text><line x1="414.0" x2="414.0" y1="8" y2="314" stroke="currentColor" opacity="0.12"/><text x="414.0" y="332" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">6%</text><line x1="502.0" x2="502.0" y1="8" y2="314" stroke="currentColor" opacity="0.12"/><text x="502.0" y="332" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">9%</text><line x1="590.0" x2="590.0" y1="8" y2="314" stroke="currentColor" opacity="0.12"/><text x="590.0" y="332" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">12%</text><rect x="238.0" y="14.1" width="41.1" height="21.8" fill="#8b93a7"/><text x="144" y="29.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="400">미국 주식 100</text><text x="283.1" y="29.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+1.4%</text><rect x="238.0" y="48.1" width="193.6" height="21.8" fill="#8b93a7"/><text x="144" y="63.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="400">니케이 100</text><text x="435.6" y="63.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+6.6%</text><rect x="194.0" y="82.1" width="44.0" height="21.8" fill="#d9484a"/><text x="144" y="97.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="400">미국 장기채 100</text><text x="190.0" y="97.0" font-size="14" font-weight="700" text-anchor="end" fill="currentColor">-1.5%</text><rect x="238.0" y="116.1" width="310.9" height="21.8" fill="#8b93a7"/><text x="144" y="131.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="400">금 100</text><text x="552.9" y="131.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+10.6%</text><rect x="238.0" y="150.1" width="17.6" height="21.8" fill="#8b93a7"/><text x="144" y="165.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="400">주식 60/채권 40</text><text x="259.6" y="165.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+0.6%</text><rect x="238.0" y="184.1" width="143.7" height="21.8" fill="#269a70"/><text x="144" y="199.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="700">A 니케이 없이</text><text x="385.7" y="199.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+4.9%</text><rect x="238.0" y="218.1" width="137.9" height="21.8" fill="#269a70"/><text x="144" y="233.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="700">A + 계절성</text><text x="379.9" y="233.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+4.7%</text><rect x="238.0" y="252.1" width="193.6" height="21.8" fill="#269a70"/><text x="144" y="267.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="700">B 니케이 포함</text><text x="435.6" y="267.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+6.6%</text><rect x="238.0" y="286.1" width="178.9" height="21.8" fill="#269a70"/><text x="144" y="301.0" font-size="14" text-anchor="end" fill="currentColor" font-weight="700">B + 계절성</text><text x="420.9" y="301.0" font-size="14" font-weight="700" text-anchor="start" fill="currentColor">+6.1%</text></svg><div class="src">출처: 야후·실러·FRED·드라이브 금, 월 단위 계산</div></div>
+<p>주식은 물가를 간신히 이겼고 장기채는 졌습니다. 금이 혼자 크게 올랐고, 자산배분은 그 위에 있습니다.</p>
+<div class="cht"><b>물가를 반영하면 주식·채권은 제자리, 자산배분은 올랐다</b><div class="s">실질 누적 지수 (1969.12 = 100, 물가 반영)</div><svg viewBox="0 0 640 330" role="img" aria-label="물가를 반영한 누적 지수"><line x1="44" x2="435" y1="300.0" y2="300.0" stroke="currentColor" opacity=".15"/><text x="39" y="303.5" font-size="14" text-anchor="end" fill="currentColor" opacity=".7">0</text><line x1="44" x2="435" y1="263.8" y2="263.8" stroke="currentColor" opacity=".15"/><text x="39" y="267.2" font-size="14" text-anchor="end" fill="currentColor" opacity=".7">100</text><line x1="44" x2="435" y1="227.5" y2="227.5" stroke="currentColor" opacity=".15"/><text x="39" y="231.0" font-size="14" text-anchor="end" fill="currentColor" opacity=".7">200</text><line x1="44" x2="435" y1="155.0" y2="155.0" stroke="currentColor" opacity=".15"/><text x="39" y="158.5" font-size="14" text-anchor="end" fill="currentColor" opacity=".7">400</text><line x1="44" x2="435" y1="82.5" y2="82.5" stroke="currentColor" opacity=".15"/><text x="39" y="86.0" font-size="14" text-anchor="end" fill="currentColor" opacity=".7">600</text><line x1="44" x2="435" y1="10.0" y2="10.0" stroke="currentColor" opacity=".15"/><text x="39" y="13.5" font-size="14" text-anchor="end" fill="currentColor" opacity=".7">800</text><text x="44.0" y="322" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">1970</text><text x="127.5" y="322" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">1973</text><text x="211.0" y="322" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">1976</text><text x="294.5" y="322" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">1979</text><text x="378.0" y="322" font-size="14" text-anchor="middle" fill="currentColor" opacity=".7">1982</text><polyline points="44.0,263.8 125.8,238.1 153.3,204.4 181.3,159.6 210.1,201.2 238.5,209.0 265.6,195.3 292.7,169.7 294.4,166.8 322.7,27.0 350.7,30.9 379.1,133.1 407.5,120.0 435.0,150.7" fill="none" stroke="#d4a017" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><polyline points="44.0,263.8 102.4,256.1 124.5,251.2 157.1,251.6 181.7,255.2 207.2,252.2 235.5,247.0 260.6,248.9 288.9,248.3 294.8,247.6 323.6,233.9 348.6,231.3 351.1,231.3 379.5,243.4 406.6,231.9 435.0,229.3" fill="none" stroke="#1f5fd0" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/><polyline points="44.0,263.8 48.2,265.3 62.8,265.6 76.5,264.0 103.3,253.5 124.5,241.1 155.0,240.4 179.2,243.7 191.3,243.7 210.5,243.0 237.6,237.8 264.3,237.2 294.0,228.6 323.6,214.2 351.1,211.6 379.1,226.4 408.3,214.9 435.0,211.6" fill="none" stroke="#269a70" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/><polyline points="44.0,263.8 44.8,264.7 45.3,262.0 49.8,264.0 55.3,264.3 72.4,263.3 103.7,259.4 106.6,258.8 107.8,256.1 125.8,254.2 144.6,260.1 152.1,264.7 159.2,266.6 180.0,276.4 183.4,276.4 202.6,271.2 235.5,264.7 265.2,269.2 293.5,270.2 306.9,268.6 323.2,268.6 347.8,263.3 382.0,267.3 407.0,262.7 435.0,255.5" fill="none" stroke="#6b7287" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><polyline points="44.0,263.8 96.6,257.4 125.8,256.8 151.7,263.3 180.5,266.6 210.1,266.6 233.4,262.7 244.3,262.7 294.8,267.9 352.0,276.4 378.2,278.1 407.0,269.2 435.0,270.5" fill="none" stroke="#d9484a" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><text x="441" y="155.4" font-size="14" font-weight="700" fill="currentColor">금 410</text><text x="441" y="215.6" font-size="14" font-weight="700" fill="currentColor">자산배분 B(니케이 포함) 244</text><text x="441" y="233.7" font-size="14" font-weight="700" fill="currentColor">자산배분 A 194</text><text x="441" y="259.8" font-size="14" font-weight="700" fill="currentColor">미국 주식 122</text><text x="441" y="276.8" font-size="14" font-weight="700" fill="currentColor">미국 장기채 81</text></svg><div class="src">출처: 야후·실러·FRED·드라이브 금. 니케이는 달러 환산 가격지수</div></div>
+<p>73~74년에 주식 실질 지수는 126에서 63으로 반토막이 났습니다. 자산배분 A는 134에서 123으로, B는 164에서 155로만 빠졌습니다.</p>
+
+<h2>한계와 가정</h2>
+<ul>
+<li>니케이는 엔화를 달러로 환산한 가격지수입니다. 배당이 빠져 실제보다 낮을 수 있습니다. 환율은 1971년부터 자료가 있고 그 전은 360엔 고정입니다.</li>
+<li>일본 채권과 신흥국은 뺐습니다(자료 부족).</li>
+<li>미국 주식은 S&amp;P500 가격에 실러 배당을 더했습니다. 해마다 ±1~2%p 오차가 있을 수 있습니다.</li>
+<li>미국 장기채는 20년 국채 금리로 계산한 값이고, 현금은 3개월 국채 금리입니다.</li>
+<li>70~83년 금 급등이 결과를 크게 좌우합니다.</li>
+<li>MDD는 월말 기준이고 수수료·세금은 없습니다.</li>
+<li>과거 계산이며 투자 권유가 아닙니다.</li>
+</ul>
+</body></html>

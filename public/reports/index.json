@@ -1,5 +1,10 @@
 [
  {
+  "date": "2026-12-26",
+  "title": "인플레이션 시대(1970~83) 자산배분 백테스트",
+  "src": "/reports/2026-12-26-inflation-asset-allocation.html"
+ },
+ {
   "date": "2026-12-25",
   "title": "비트코인 120일선 예측 — 언제 6만 달러를 깨고 5만 달러대로 내려오나",
   "src": "/reports/2026-12-25-btc-120ma-forecast.html"

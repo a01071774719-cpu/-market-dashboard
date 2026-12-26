@@ -41,7 +41,7 @@ const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 const ZERO=['t10y2y','sloos'];
 const GROUPS=['신용·대출','금리','유동성'];
 const dayDiff=(a,b)=>Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/864e5);
-function maInfo(it){return it.freq==='매일'?[50,'50일선']:null}
+function maInfo(it){return it.key==='dgs10'?[20,'20일선']:it.freq==='매일'?[50,'50일선']:null}
 function view(it){
   const last=it.rows[it.rows.length-1];
   const cut=new Date(Date.parse(last[0]+'T00:00:00Z')-years*365*86400e3).toISOString().slice(0,10);

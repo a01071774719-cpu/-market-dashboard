@@ -393,6 +393,8 @@ const MACRO_SERIES = [
     note: '미국 은행 전체 대출 중 연체된 비율. 오르면 빚 갚기 힘든 사람·기업이 늘고 있다는 뜻.' },
   { key: 't10y2y', fred: 'T10Y2Y', name: '장단기 금리차 (10년−2년)', group: '금리', unit: '%p', dec: 2, scale: 1, freq: '매일',
     note: '미국 10년물 금리 − 2년물 금리. 0 아래로 내려가면(역전) 경기 침체 신호로 자주 봄. 역전이 풀리며 다시 오를 때 침체가 오는 경우도 많음.' },
+  { key: 'dgs10', fred: 'DGS10', name: '미국 10년물 금리', group: '금리', unit: '%', dec: 2, scale: 1, freq: '매일',
+    note: '미국 정부가 10년 빌릴 때 내는 금리. 전 세계 금리의 기준. 빠르게 오르면 주식·채권·부동산 모두 부담.' },
   { key: 'mortgage', fred: 'MORTGAGE30US', name: '모기지 금리 (30년 고정)', group: '금리', unit: '%', dec: 2, scale: 1, freq: '주 1회(목)',
     note: '미국에서 집 살 때 빌리는 30년 대출 금리. 높을수록 집 거래와 부동산이 얼어붙음.' },
   { key: 'sofr', fred: 'SOFR', name: 'SOFR (하루짜리 담보 금리)', group: '금리', unit: '%', dec: 2, scale: 1, freq: '매일',

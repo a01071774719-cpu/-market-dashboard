@@ -172,10 +172,10 @@ function renderRetire(c){
     else{const Y=n/12;sum='은퇴 뒤 '+Y.toFixed(1)+'년';
       const f=Math.pow(1+o.i,o.N),l=Math.pow(1+o.i,o.N+Y);
       const a0=o.age?o.age+o.N:null,a1=o.age?Math.round(o.age+o.N+Y):null;
-      h=`<div class="big">은퇴 뒤 <span class="hl">${Y.toFixed(1)}년</span></div><div class="hint">월 ${Math.round(o.E)}만원(오늘 돈)을 물가만큼 해마다 늘려 쓸 때 버티는 기간이에요.</div>
-      <table><tr><th></th><th>통장에서 나가는 돈</th><th>오늘 돈으로</th></tr>
-      <tr><td>${a0?a0+'살 (은퇴 첫 해)':'은퇴 첫 해'}</td><td>월 ${Math.round(o.E*f).toLocaleString('ko-KR')}만원</td><td>${Math.round(o.E)}만원</td></tr>
-      <tr><td>${a1?a1+'살 (바닥나는 해)':'마지막 해'}</td><td>월 ${Math.round(o.E*l).toLocaleString('ko-KR')}만원</td><td>${Math.round(o.E)}만원</td></tr></table>`;
+      const first=Math.round(o.E*f),lastv=Math.round(o.E*l);
+      h=`<div class="big">은퇴 뒤 <span class="hl">${Y.toFixed(1)}년</span></div>
+      <div class="card">${a0?`<b>${a0}살</b>`:'<b>은퇴하는 해</b>'}부터 매달 ${Math.round(o.E)}만원어치 생활을 하면<br>(첫 달 통장에서 <span class="hl">${first.toLocaleString('ko-KR')}만원</span> 나가요)<br><b>${a1?a1+'살':'은퇴 뒤 '+Y.toFixed(1)+'년'}</b>에 <span class="warn">돈이 바닥나요.</span></div>
+      <div class="hint">물가가 올라서 같은 생활을 하려면 해마다 통장에서 나가는 돈이 늘어요. 바닥나는 해에는 월 ${lastv.toLocaleString('ko-KR')}만원이 나가요. (오늘 돈으로는 계속 ${Math.round(o.E)}만원)</div>`;
       if(rr<=0)h+=`<div class="warn">수익률이 물가보다 낮아서 원금이 줄어드는 계산이에요.</div>`;
     }
   }

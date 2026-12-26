@@ -79,13 +79,13 @@ function render(){
   const weak=idx.slice().sort((a,b)=>s.m[a].avg-s.m[b].avg).slice(0,3).sort((a,b)=>a-b);
   const mm=l=>l.map(i=>(i+1)+'월').join('·');
   let h='<div class="say"><b>'+NAMES[cur]+'</b>은 평균으로 보면<br><b class="u">잘 오른 달: '+mm(strong)+'</b><br><b class="d">약했던 달: '+mm(weak)+'</b></div>';
-  h+='<h2>달마다 평균 등락 <span style="font-weight:400;font-size:11px;color:var(--mut)">(누르면 해마다 모습)</span></h2><div class="grid">';
+  h+='<h2>달마다 평균 등락 <span style="font-weight:400;font-size:11px;color:var(--mut)">(달을 눌러 보세요 👆 그 달의 전적이 아래에 나와요)</span></h2><div class="grid">';
   const cap=Math.max(...s.m.map(x=>Math.abs(x.avg)));
   s.m.forEach((x,i)=>{h+='<div class="cell'+(selM===i?' sel':'')+'" data-m="'+i+'" style="background:'+tint(x.avg,cap)+'"><div class="m">'+(i+1)+'월</div><div class="a">'+pct(x.avg)+'</div><div class="w">'+x.n+'년 중 '+x.up+'번 오름</div></div>'});
   h+='</div>';
   if(selM!=null){
     const x=s.m[selM],cap2=Math.max(...x.list.map(z=>Math.abs(z.r)),0.01);
-    h+='<h2>'+(selM+1)+'월 자세히</h2>';
+    h+='<h2>👇 '+(selM+1)+'월 과거 전적 <span style="font-weight:400;font-size:11px;color:var(--mut)">(위 달력에서 다른 달을 누르면 바뀌어요)</span></h2>';
     h+=acc('flow',(selM+1)+'월 안에서의 흐름','날짜별 평균');
     if(OPEN.flow)h+='<div class="accb" id="daily">계산 중…</div>';
     h+=acc('yrs','해마다 어땠나','가운데 값 '+pct(x.med));
@@ -152,11 +152,11 @@ function loadDaily(k,m){
   getDaily(k).then(rows=>{const el=document.getElementById('daily');if(!el||cur!==k||selM!==m)return;el.innerHTML=dailyHtml(dailyCalc(rows,m,DATA.today))}).catch(()=>{const el=document.getElementById('daily');if(el)el.textContent='일별 자료를 못 불러왔어요'});
 }
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button[data-k]');if(b){cur=b.dataset.k;selM=null;OPEN.flow=true;render();return}
+  const b=e.target.closest('button[data-k]');if(b){cur=b.dataset.k;OPEN.flow=true;render();return}
   const ac=e.target.closest('.acc');if(ac){OPEN[ac.dataset.a]=!OPEN[ac.dataset.a];render();return}
-  const c=e.target.closest('.cell');if(c){const i=+c.dataset.m;selM=selM===i?null:i;render()}
+  const c=e.target.closest('.cell');if(c){selM=+c.dataset.m;render()}
 });
-(window.__DATA__?Promise.resolve(window.__DATA__):fetch('/api/corr').then(r=>r.json())).then(j=>{DATA=j;render()}).catch(()=>{document.getElementById('out').textContent='자료를 못 불러왔어요'});
+(window.__DATA__?Promise.resolve(window.__DATA__):fetch('/api/corr').then(r=>r.json())).then(j=>{DATA=j;selM=+(j.today||'').slice(5,7)-1;if(!(selM>=0&&selM<12))selM=0;render()}).catch(()=>{document.getElementById('out').textContent='자료를 못 불러왔어요'});
 </script>
 </body>
 </html>

@@ -83,7 +83,7 @@ function draw(){
     h=rr>0?`모은 돈(오늘 돈 ${fmt(real)}원)을 그대로 두고, 물가 뺀 수익(연 ${(rr*100).toFixed(1)}%)만 쓰면<br><b class="big">한 달 ${fmt(real*rr/12)}원</b>(오늘 돈 기준)`:lowmsg(rr)
   }else if(tab==='b'){
     if(rr>0){const need=want*12/rr,nom=need*Math.pow(1+inf/100,y),pct=real/need*100;
-      h=`한 달 ${fmt(want)}원을 쓰려면 오늘 돈으로<br><b class="big">${fmt(need)}원</b>이 있어야 해요.<br>${y}년 뒤 통장 숫자로는 ${fmt(nom)}원이에요.<br>지금 계산으로는 목표의 <b>${pct.toFixed(0)}%</b>${pct>=100?'를 채워요':'까지 와요 (부족 '+fmt(need-real)+'원)'}.`}else h=lowmsg(rr)
+      h=`한 달 ${fmt(want)}원을 쓰려면 오늘 돈으로<br><b class="big">${fmt(need)}원</b>이 있어야 해요.<br>${y}년 뒤 통장 숫자로는 ${fmt(nom)}원이에요.<br>지금 계산으로는 목표의 <b>${pct.toFixed(0)}%</b>${pct>=100?'를 채워요':'까지 와요 (부족 '+fmt(need-real)+'원)'}.`+(pct>=100?'':fix(a0,r,y,s,g,inf,need))}else h=lowmsg(rr)
   }else{
     const rm=Math.pow(1+rr,1/12)-1;let bal=real,mo=0;const w=want;
     while(bal>0&&mo<720){bal=bal*(1+rm)-w;mo++}
@@ -102,6 +102,19 @@ function draw(){
   let t='<tr><th>몇 년 뒤</th><th>명목</th><th>오늘 돈</th><th>넣은 돈</th></tr>';
   for(const p of A)if(p.t===0||p.t%5===0||p.t===T)t+=`<tr><td>${p.t}년</td><td>${fmt(p.v)}</td><td>${fmt(p.v/Math.pow(1+inf/100,p.t))}</td><td>${fmt(p.paid)}</td></tr>`;
   $('tb').innerHTML=t;
+}
+
+// 모자랄 때: ① 저축을 얼마 더 하면 되나 ② 은퇴를 몇 년 늦추면 되나 (둘 다 따로 계산)
+function fix(a0,r,y,s,g,inf,need){
+  const f=1+inf/100,tail=v=>v[v.length-1].v;
+  const realAt=(yy,ss)=>tail(sim(a0,r,yy,ss,g))/Math.pow(f,yy);
+  const base=realAt(y,s),per=realAt(y,s+1)-realAt(y,s);          // 저축 1만원 더 하면 오늘 돈으로 얼마 늘어나나(직선)
+  let h='<hr style="border:0;border-top:1px solid #8884;margin:10px 0 8px"><b>모자라면 이렇게 하면 돼요</b> (둘 중 하나만 해도 돼요)<br>';
+  const x=(need-base)/per;
+  h+=`① 한 달 저축을 <b>${fmt(x)}원 더</b> (지금 ${fmt(s)}원 → ${fmt(s+x)}원)<br>`;
+  let yy=y;while(yy<60&&realAt(yy,s)<need)yy++;
+  h+=realAt(yy,s)>=need?`② 은퇴를 <b>${yy-y}년 늦추면</b> (${y}년 → ${yy}년 뒤)`:`② 은퇴를 60년까지 늦춰도 지금 저축으로는 모자라요`;
+  return h
 }
 const lowmsg=rr=>`수익률이 물가보다 낮아서(물가 뺀 수익률 ${(rr*100).toFixed(1)}%) 원금을 둔 채 쓸 수 있는 돈이 없어요. 수익률이나 물가를 바꿔 보세요.`;
 document.querySelectorAll('input').forEach(e=>e.addEventListener('input',draw));

@@ -149,9 +149,9 @@ function renderRetire(c){
       h=`<div class="hint">모은 돈 오늘 돈 가치 <b>${fmt(c.real)}</b>를 그대로 두고, 물가 뺀 수익률 <b>${pct(rr*100)}</b>로 나오는 수익만 쓸 때예요.</div><div class="big">한 달 <span class="hl">${Math.round(m).toLocaleString('ko-KR')}만원</span></div><div class="hint">오늘 돈 기준이에요.${o.age?` ${o.age+o.N}살에 시작해요.`:''}</div>`;
     }else{sum='쓸 돈 없음';h=`<div class="warn">수익률(${pct(o.r*100)})이 물가(${pct(o.i*100)})보다 낮아서, 원금을 둔 채 쓸 수 있는 돈이 없어요.</div>`}
   }else if(st.tab===1){
-    if(rr>0){const needNom=need*c.dis,pc=c.real/need*100,short=need-c.real;sum='목표 '+fmt(need);
-      h=`<div class="card"><div class="k">월 ${Math.round(o.E)}만원 쓰려면</div><div class="big" style="color:var(--fg)">오늘 돈으로 <span class="hl">${fmt(need)}</span></div>은퇴 때 통장 숫자로는 <span class="hl">${fmt(needNom)}</span> 있어야 해요.<br><span class="hint">(물가 뺀 수익률 ${pct(rr*100)}로 나오는 수익만 쓰는 기준)</span></div>
-      <div class="card"><div class="k">쉽게 풀면</div>같은 10.5억이라도 물가 때문에 ${o.N}년 뒤에는 숫자가 커져요.<br>• <b>오늘 돈 ${fmt(need)}</b> = <b>${o.N}년 뒤 통장 ${fmt(needNom)}</b><br>• ${o.N}년 뒤 통장에 ${fmt(needNom)}이 있으면, 그때 <span class="hl">월 ${Math.round(o.E*c.dis).toLocaleString('ko-KR')}만원</span>씩 써도 원금이 그대로예요.<br>• 월 ${Math.round(o.E*c.dis).toLocaleString('ko-KR')}만원은 물가가 올라서 그런 거고, <b>오늘 돈으로는 ${Math.round(o.E)}만원</b>이에요.</div>
+    if(rr>0){const needNom=need*c.dis,pc=c.real/need*100,short=need-c.real;sum='목표 '+fmt(needNom);
+      h=`<div class="card"><div class="k">월 ${Math.round(o.E)}만원(오늘 돈) 쓰려면</div><div class="big" style="color:var(--fg)">${o.N}년 뒤 통장에 <span class="hl">${fmt(needNom)}</span></div>있어야 해요. (은퇴할 때 통장 숫자)<br>오늘 돈으로 바꾸면 <b>${fmt(need)}</b>이에요. (물가 ${pct(o.i*100)}를 ${o.N}년 뺀 값)<br><span class="hint">물가 뺀 수익률 ${pct(rr*100)}로 나오는 수익만 쓰는 기준</span></div>
+      <div class="card"><div class="k">쉽게 풀면</div>같은 돈이라도 물가 때문에 ${o.N}년 뒤에는 숫자가 커져요.<br>• ${o.N}년 뒤 통장 <b>${fmt(needNom)}</b> = 오늘 돈 <b>${fmt(need)}</b><br>• ${o.N}년 뒤 통장에 ${fmt(needNom)}이 있으면, 그때 <span class="hl">월 ${Math.round(o.E*c.dis).toLocaleString('ko-KR')}만원</span>씩 써도 원금이 그대로예요.<br>• 월 ${Math.round(o.E*c.dis).toLocaleString('ko-KR')}만원은 물가가 올라서 그런 거고, <b>오늘 돈으로는 ${Math.round(o.E)}만원</b>이에요.</div>
       <div class="card">지금 모은 돈 <b>${fmt(o.P)}</b> + 한 달 ${Math.round(o.S)}만원씩 ${o.N}년 저축하면<br>${o.N}년 뒤 오늘 돈 <b>${fmt(c.real)}</b> (통장 숫자 ${fmt(c.A)})<br>→ 목표의 <span class="hl">${Math.round(pc)}%</span>${short>0?`, <span class="warn">${fmt(short)} 모자라요</span>`:' — 목표를 채웠어요'}</div>`;
       if(short>0){
         const F=sim(0,1,o.g,o.r,o.N).pop().A;const extra=Math.ceil((needNom-c.A)/F);

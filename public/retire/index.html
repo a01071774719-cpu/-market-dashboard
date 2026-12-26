@@ -11,6 +11,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"No
 .g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 label{display:block;font-size:11.5px;color:var(--mut);margin-bottom:2px}
 input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border:1px solid var(--mut);border-radius:6px;background:var(--bg);color:var(--fg)}
+.infl{margin:0 0 8px}.infl span{color:var(--mut)}
 .hint{font-size:12px;color:var(--mut);margin:-2px 0 8px}
 .hint a{color:var(--ac);text-decoration:underline}
 details{background:var(--card);border-radius:8px;padding:6px 10px;margin:8px 0;font-size:12.5px}
@@ -41,10 +42,10 @@ th:first-child,td:first-child{text-align:left}
 <div><label>연 수익률 (%)</label><input id="r" type="number" inputmode="decimal" value="6"></div>
 </div>
 <div class="hint">수익률을 모르겠으면 → <a href="#" id="goalloc">자산배분 탭에서 과거 성적 보기</a></div>
-<details><summary>더 설정 (저축 늘리기 · 물가 · 나이)</summary>
+<div class="infl"><label>물가 오름 연 (%) <span>— 보통 2~3%예요. 물가를 빼야 '오늘 돈 가치'가 나와요</span></label><input id="i" type="number" inputmode="decimal" value="2.5"></div>
+<details><summary>더 설정 (저축 늘리기 · 나이)</summary>
 <div class="g">
 <div><label>저축을 해마다 늘리는 % (안 늘리면 0)</label><input id="g" type="number" inputmode="decimal" value="0"></div>
-<div><label>물가 오름 연 (%)</label><input id="i" type="number" inputmode="decimal" value="2.5"></div>
 <div><label>지금 나이 (몰라도 돼요)</label><input id="age" type="number" inputmode="decimal" value="" placeholder="예: 40"></div>
 </div>
 </details>
@@ -66,7 +67,7 @@ function sim(a0,r,y,s,g){const rm=Math.pow(1+r/100,1/12)-1,out=[{t:0,v:a0,paid:a
 function draw(){
   const a0=+$('a0').value||0,r=+$('r').value||0,y=Math.max(1,Math.min(60,+$('y').value||1)),s=+$('s').value||0,g=+$('g').value||0,inf=+$('i').value||0,age=+$('age').value||0,want=+$('m').value||0;
   const A=sim(a0,r,y,s,g),last=A[A.length-1],real=last.v/Math.pow(1+inf/100,y),rr=(1+r/100)/(1+inf/100)-1;
-  $('top').innerHTML=`<div>${y}년 뒤 통장 숫자<br>(명목)<b>${fmt(last.v)}원</b></div><div>오늘 돈으로는<br>(물가 뺀 값)<b>${fmt(real)}원</b></div>`;
+  $('top').innerHTML=`<div>${y}년 뒤 통장 숫자<br>(명목)<b>${fmt(last.v)}원</b></div><div>오늘 돈으로는<br>(물가 ${inf}% 뺀 값)<b>${fmt(real)}원</b></div>`;
   $('wantbox').style.display=tab==='a'?'none':'block';
   let h='';
   if(tab==='a'){

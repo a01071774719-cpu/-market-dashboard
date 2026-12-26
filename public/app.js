@@ -3260,7 +3260,7 @@ const ST_PRESETS = [
   { name: '주식60·채권40', w: { sp500: 60, ief: 40 } },
   { name: '영구 포트폴리오', w: { sp500: 25, tlt: 25, gold: 25, cash: 25 } },
   { name: 'K 올웨더 11~4월', w: { kospi: 17, sp500: 17, csi300: 16, krbond30: 12.5, tlt: 12.5, gold: 25 } },
-  { name: 'K 올웨더 5~10월 (현금 25%)', w: { kospi: 8, sp500: 8, csi300: 9, cash: 25, krbond30: 12.5, tlt: 12.5, gold: 25 } },
+  { name: 'K 올웨더 5~10월 (현금 25%)', w: { kospi: 8.5, sp500: 8.5, csi300: 8, cash: 25, krbond30: 12.5, tlt: 12.5, gold: 25 } },
 ];
 const st = { data: null, started: false, w: {}, rebal: 'year', chart: null, res: null };
 function stLoad() { try { return JSON.parse(localStorage.getItem(ST_KEY) || '[]'); } catch (_) { return []; } }

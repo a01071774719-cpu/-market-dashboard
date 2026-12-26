@@ -114,6 +114,10 @@ function fix(a0,r,y,s,g,inf,need){
   h+=`① 한 달 저축을 <b>${fmt(x)}원 더</b> (지금 ${fmt(s)}원 → ${fmt(s+x)}원)<br>`;
   let yy=y;while(yy<60&&realAt(yy,s)<need)yy++;
   h+=realAt(yy,s)>=need?`② 은퇴를 <b>${yy-y}년 늦추면</b> (${y}년 → ${yy}년 뒤)`:`② 은퇴를 60년까지 늦춰도 지금 저축으로는 모자라요`;
+  // 같이 하면: 저축을 조금씩 더 늘렸을 때 은퇴를 몇 년 늦추면 되나
+  const step=Math.max(10,Math.round(x/4/10)*10),rows=[];
+  for(let k=1;k<=3;k++){const add=step*k;if(add>=x)break;let y2=y;while(y2<60&&realAt(y2,s+add)<need)y2++;rows.push([s+add,realAt(y2,s+add)>=need?(y2-y)+'년 늦추기':'60년 넘게'])}
+  if(rows.length)h+='<div style="margin-top:8px"><b>둘을 같이 하면</b><table style="margin-top:4px"><tr><th>한 달 저축</th><th>은퇴 늦추기</th></tr>'+rows.map(r=>`<tr><td>${fmt(r[0])}원 (+${fmt(r[0]-s)})</td><td>${r[1]}</td></tr>`).join('')+'</table></div>';
   return h
 }
 const lowmsg=rr=>`수익률이 물가보다 낮아서(물가 뺀 수익률 ${(rr*100).toFixed(1)}%) 원금을 둔 채 쓸 수 있는 돈이 없어요. 수익률이나 물가를 바꿔 보세요.`;

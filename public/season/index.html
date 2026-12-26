@@ -33,6 +33,7 @@ table{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;
 th{color:var(--mut);font-weight:600;font-size:10.5px;padding:2px 0;line-height:1.25}
 td{text-align:center;padding:7px 0;border-radius:4px;font-variant-numeric:tabular-nums;font-weight:700}
 td.mm{background:none;color:var(--mut);font-weight:600}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}.seg div{background:var(--card);border-radius:8px;padding:7px 2px;text-align:center;font-size:11px;color:var(--mut)}.seg b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
 .warn{color:var(--mut);font-size:11.5px;line-height:1.6;margin-top:12px}
 </style>
 </head>
@@ -80,12 +81,63 @@ function render(){
     const x=s.m[selM],cap2=Math.max(...x.list.map(z=>Math.abs(z.r)),0.01);
     h+='<h2>'+(selM+1)+'월, 해마다 어땠나 <span style="font-weight:400;font-size:11px;color:var(--mut)">가운데 값 '+pct(x.med)+'</span></h2><div class="yrs">';
     for(const z of x.list.slice().reverse()){const w=Math.abs(z.r)/cap2*50;h+='<div class="yr"><span class="y">'+z.y+'</span><span class="t"><i style="'+(z.r>=0?'left:50%':'left:'+(50-w)+'%')+';width:'+w+'%;background:rgb(var('+(z.r>=0?'--up':'--dn')+'))"></i></span><span class="p '+cls(z.r)+'">'+pct(z.r)+'</span></div>'}
-    h+='</div>';
+    h+='</div><h2>'+(selM+1)+'월 안에서의 흐름 <span style="font-weight:400;font-size:11px;color:var(--mut)">(날짜별 평균)</span></h2><div id="daily">계산 중…</div>';
   }
   h+='<h2>자산끼리 비교 <span style="font-weight:400;font-size:11px;color:var(--mut)">(달마다 평균)</span></h2><table><tr><th></th>'+ORDER.map(k=>'<th>'+NAMES[k].replace('S&P 500','S&amp;P')+'<br>'+S[k].from+'~</th>').join('')+'</tr>';
   for(let i=0;i<12;i++){h+='<tr><td class="mm">'+(i+1)+'월</td>'+ORDER.map(k=>{const v=S[k].m[i].avg;return '<td class="'+cls(v)+'" style="background:'+tint(v,k==='btc'?0.2:0.04)+'">'+pct(v,1).replace('%','')+'</td>'}).join('')+'</tr>'}
   h+='</table><div class="warn">비교표 숫자는 %예요. 자산마다 자료가 시작된 해가 달라서(비트코인은 2014년부터) 똑같이 견줄 순 없어요. 이건 과거 평균일 뿐 앞날을 알려주지 않아요. 해마다 들쭉날쭉했고, 가격 기준(배당 뺀 값)이에요.</div>';
   document.getElementById('out').innerHTML=h;
+  if(selM!=null)loadDaily(cur,selM);
+}
+
+// ---- 한 달 안에서 날짜별 평균 흐름 (일봉 자료는 누른 자산 것만 받는다) ----
+const DAILY={};
+function getDaily(k){
+  if(DAILY[k])return DAILY[k];
+  const src=window.__DAILY__&&window.__DAILY__[k]?Promise.resolve(window.__DAILY__[k]):fetch('/'+k+'/data.json').then(r=>r.json()).then(j=>(Array.isArray(j)?j:(j.rows||j.data||j)).filter(r=>r&&r[0]&&r[4]>0).map(r=>[r[0],r[4]]));
+  return DAILY[k]=src;
+}
+function dailyCalc(rows,m,today){
+  const ds=rows.map(r=>r[0]);
+  const at=(date)=>{let lo=0,hi=ds.length-1,r=-1;while(lo<=hi){const mid=(lo+hi)>>1;if(ds[mid]<=date){r=mid;lo=mid+1}else hi=mid-1}return r};
+  const lastDate=ds[ds.length-1];
+  const sum=new Array(32).fill(0),cnt=new Array(32).fill(0);
+  const segs=[[],[],[]];
+  const t=today.slice(0,7);
+  const years=new Set(ds.map(d=>d.slice(0,4)));
+  for(const y of years){
+    const mm=String(m+1).padStart(2,'0'),ym=y+'-'+mm;
+    if(ym>=t)continue;
+    const len=new Date(+y,m+1,0).getDate();
+    const bi=at(y+'-'+mm+'-00'); // 전달 마지막 거래일 (문자열로 '00'일은 전달 말보다 뒤·이번달 1일보다 앞)
+    if(bi<0||ds[bi].slice(0,7)>=ym)continue;
+    const base=rows[bi][1];
+    if(lastDate<y+'-'+mm+'-'+String(len).padStart(2,'0'))continue;
+    const v=[];
+    for(let d=1;d<=len;d++){const i=at(y+'-'+mm+'-'+String(d).padStart(2,'0'));const c=rows[i][1];v[d]=c/base;sum[d]+=c/base-1;cnt[d]++}
+    segs[0].push(v[10]-1);segs[1].push(v[20]/v[10]-1);segs[2].push(v[len]/v[20]-1);
+  }
+  const line=[];for(let d=1;d<=31;d++)if(cnt[d]>=5)line.push([d,sum[d]/cnt[d]]);
+  return {line,segs,n:segs[0].length};
+}
+function dailyHtml(r){
+  if(!r.n)return '자료가 모자라요';
+  const L=r.line,W=360,H=130,pl=4,pr=4,pt=8,pb=18;
+  const vs=L.map(x=>x[1]),mn=Math.min(0,...vs),mx=Math.max(0,...vs),rg=(mx-mn)||0.01;
+  const X=d=>pl+(d-1)/30*(W-pl-pr),Y=v=>pt+(mx-v)/rg*(H-pt-pb);
+  let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;background:var(--card);border-radius:8px">';
+  s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="#8886" stroke-dasharray="3 3"/>';
+  for(const d of [1,10,20,30])s+='<text x="'+(d===1?X(d)+2:X(d))+'" y="'+(H-4)+'" font-size="10" fill="#889" text-anchor="'+(d===1?'start':'middle')+'">'+d+'일</text>';
+  s+='<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="'+L.map(x=>X(x[0]).toFixed(1)+','+Y(x[1]).toFixed(1)).join(' ')+'"/>';
+  const hi=L.reduce((a,b)=>b[1]>a[1]?b:a),lo=L.reduce((a,b)=>b[1]<a[1]?b:a);
+  s+='<circle cx="'+X(hi[0])+'" cy="'+Y(hi[1])+'" r="3.5" fill="rgb(var(--up))"/><circle cx="'+X(lo[0])+'" cy="'+Y(lo[1])+'" r="3.5" fill="rgb(var(--dn))"/></svg>';
+  const names=['초 (1~10일)','중순 (11~20일)','말 (21일~끝)'];
+  s+='<div class="seg">'+r.segs.map((a,i)=>{const av=a.reduce((p,q)=>p+q,0)/a.length;return '<div>'+names[i]+'<b class="'+cls(av)+'">'+pct(av)+'</b>'+a.filter(x=>x>0).length+'/'+a.length+'번 오름</div>'}).join('')+'</div>';
+  s+='<div class="sub">파란 선 = 전달 마지막 날 대비 그날까지 평균 등락. <span class="u">●</span>제일 높은 날 '+hi[0]+'일, <span class="d">●</span>제일 낮은 날 '+lo[0]+'일. ('+r.n+'년 평균)</div>';
+  return s;
+}
+function loadDaily(k,m){
+  getDaily(k).then(rows=>{const el=document.getElementById('daily');if(!el||cur!==k||selM!==m)return;el.innerHTML=dailyHtml(dailyCalc(rows,m,DATA.today))}).catch(()=>{const el=document.getElementById('daily');if(el)el.textContent='일별 자료를 못 불러왔어요'});
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-k]');if(b){cur=b.dataset.k;selM=null;render();return}

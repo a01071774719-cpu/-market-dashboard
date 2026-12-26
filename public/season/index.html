@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>계절성 달력</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:211,51,51;--dn:34,119,204}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 18px}
+#bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+button{font:inherit;font-size:12.5px;padding:6px 11px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.sub{font-size:11.5px;color:var(--mut);margin-bottom:8px}
+.say{background:var(--card);border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.7;margin-bottom:10px}
+.say b.u{color:rgb(var(--up))}.say b.d{color:rgb(var(--dn))}
+h2{font-size:14px;margin:14px 0 6px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.cell{border-radius:8px;padding:8px 4px;text-align:center;border:2px solid transparent;color:var(--fg)}
+.cell.sel{border-color:#3b82f6}
+.cell .m{font-size:12px;font-weight:700}
+.cell .a{font-size:17px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums}
+.cell .w{font-size:11px;color:var(--mut)}
+.yrs{max-height:260px;overflow:auto;border-radius:8px;background:var(--card);padding:6px 8px}
+.yr{display:flex;align-items:center;gap:6px;font-size:12px;padding:2px 0;font-variant-numeric:tabular-nums}
+.yr .y{width:34px;color:var(--mut)}
+.yr .t{flex:1;height:12px;position:relative}
+.yr .t i{position:absolute;top:0;height:12px;border-radius:2px}
+.yr .p{width:54px;text-align:right}
+.u{color:rgb(var(--up))}.d{color:rgb(var(--dn))}
+table{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-size:11.5px}
+th{color:var(--mut);font-weight:600;font-size:10.5px;padding:2px 0;line-height:1.25}
+td{text-align:center;padding:7px 0;border-radius:4px;font-variant-numeric:tabular-nums;font-weight:700}
+td.mm{background:none;color:var(--mut);font-weight:600}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}.seg div{background:var(--card);border-radius:8px;padding:7px 2px;text-align:center;font-size:11px;color:var(--mut)}.seg b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.acc{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:8px;padding:10px 11px;margin-top:8px;font-size:13.5px;font-weight:700;cursor:pointer}
+.acc small{font-weight:400;color:var(--mut);font-size:11px}
+.acc i{font-style:normal;color:var(--mut);margin-left:6px}
+.accb{margin-top:6px}
+.warn{color:var(--mut);font-size:11.5px;line-height:1.6;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div class="sub" id="sub"></div>
+<div id="out">불러오는 중…</div>
+<script>
+const NAMES={sp500:'S&P 500',ixic:'나스닥',kospi:'코스피',gold:'금',btc:'비트코인'};
+const ORDER=['sp500','ixic','kospi','gold','btc'];
+let DATA=null,cur='sp500',selM=null;
+const OPEN={yrs:false,flow:true,cmp:false};
+const acc=(k,t,s)=>'<div class="acc" data-a="'+k+'"><span>'+t+' <small>'+s+'</small></span><i>'+(OPEN[k]?'▲':'▼')+'</i></div>';
+function pct(x,d){const v=x*100;return (v>0?'+':'')+v.toFixed(d==null?1:d)+'%'}
+function cls(x){return x>=0?'u':'d'}
+function med(a){a=a.slice().sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2}
+function tint(v,cap){const k=Math.min(Math.abs(v)/cap,1);return 'rgba('+(v>=0?'var(--up)':'var(--dn)')+','+(0.10+0.55*k).toFixed(2)+')'}
+// 월별 등락: 달 끝 종가끼리 비교. 아직 안 끝난 달은 뺀다.
+function stats(a,today){
+  let rows=a.rows.slice();
+  if(a.last&&rows.length&&rows[rows.length-1][0]===a.last.slice(0,7)&&a.last.slice(0,7)===today.slice(0,7))rows.pop();
+  const by=Array.from({length:12},()=>[]);
+  for(let i=1;i<rows.length;i++){
+    const [ym,c]=rows[i],p=rows[i-1][1];
+    if(!(c>0&&p>0))continue;
+    by[+ym.slice(5,7)-1].push({y:+ym.slice(0,4),r:c/p-1});
+  }
+  const m=by.map(l=>({n:l.length,avg:l.reduce((s,x)=>s+x.r,0)/(l.length||1),med:l.length?med(l.map(x=>x.r)):0,up:l.filter(x=>x.r>0).length,list:l}));
+  return {m,from:by[0][0]?by[0][0].y:rows[0][0].slice(0,4)};
+}
+function render(){
+  const S={};for(const k of ORDER){const a=DATA.assets.find(x=>x.key===k);if(a)S[k]=stats(a,DATA.today)}
+  const s=S[cur];
+  document.getElementById('bar').innerHTML=ORDER.map(k=>'<button data-k="'+k+'" class="'+(k===cur?'on':'')+'">'+NAMES[k]+'</button>').join('');
+  const minY=Math.min(...s.m.map(x=>x.list.length?x.list[0].y:9999)),maxY=Math.max(...s.m.map(x=>x.list.length?x.list[x.list.length-1].y:0));
+  document.getElementById('sub').textContent='자료: '+minY+'~'+maxY+'년 ('+s.m[0].n+'년치 이상)';
+  const idx=s.m.map((x,i)=>i);
+  const strong=idx.slice().sort((a,b)=>s.m[b].avg-s.m[a].avg).slice(0,3).sort((a,b)=>a-b);
+  const weak=idx.slice().sort((a,b)=>s.m[a].avg-s.m[b].avg).slice(0,3).sort((a,b)=>a-b);
+  const mm=l=>l.map(i=>(i+1)+'월').join('·');
+  let h='<div class="say"><b>'+NAMES[cur]+'</b>은 평균으로 보면<br><b class="u">잘 오른 달: '+mm(strong)+'</b><br><b class="d">약했던 달: '+mm(weak)+'</b></div>';
+  h+='<h2>달마다 평균 등락 <span style="font-weight:400;font-size:11px;color:var(--mut)">(누르면 해마다 모습)</span></h2><div class="grid">';
+  const cap=Math.max(...s.m.map(x=>Math.abs(x.avg)));
+  s.m.forEach((x,i)=>{h+='<div class="cell'+(selM===i?' sel':'')+'" data-m="'+i+'" style="background:'+tint(x.avg,cap)+'"><div class="m">'+(i+1)+'월</div><div class="a">'+pct(x.avg)+'</div><div class="w">'+x.n+'년 중 '+x.up+'번 오름</div></div>'});
+  h+='</div>';
+  if(selM!=null){
+    const x=s.m[selM],cap2=Math.max(...x.list.map(z=>Math.abs(z.r)),0.01);
+    h+='<h2>'+(selM+1)+'월 자세히</h2>';
+    h+=acc('flow',(selM+1)+'월 안에서의 흐름','날짜별 평균');
+    if(OPEN.flow)h+='<div class="accb" id="daily">계산 중…</div>';
+    h+=acc('yrs','해마다 어땠나','가운데 값 '+pct(x.med));
+    if(OPEN.yrs){h+='<div class="accb yrs">';
+    for(const z of x.list.slice().reverse()){const w=Math.abs(z.r)/cap2*50;h+='<div class="yr"><span class="y">'+z.y+'</span><span class="t"><i style="'+(z.r>=0?'left:50%':'left:'+(50-w)+'%')+';width:'+w+'%;background:rgb(var('+(z.r>=0?'--up':'--dn')+'))"></i></span><span class="p '+cls(z.r)+'">'+pct(z.r)+'</span></div>'}
+    h+='</div>';}
+  }
+  h+='<h2>다른 자산과 비교</h2>'+acc('cmp','달마다 평균 비교표','5개 자산');
+  if(OPEN.cmp){h+='<div class="accb"><table><tr><th></th>'+ORDER.map(k=>'<th>'+NAMES[k].replace('S&P 500','S&amp;P')+'<br>'+S[k].from+'~</th>').join('')+'</tr>';
+  for(let i=0;i<12;i++){h+='<tr><td class="mm">'+(i+1)+'월</td>'+ORDER.map(k=>{const v=S[k].m[i].avg;return '<td class="'+cls(v)+'" style="background:'+tint(v,k==='btc'?0.2:0.04)+'">'+pct(v,1).replace('%','')+'</td>'}).join('')+'</tr>'}
+  h+='</table></div>';}
+  h+='<div class="warn">비교표 숫자는 %예요. 자산마다 자료가 시작된 해가 달라서(비트코인은 2014년부터) 똑같이 견줄 순 없어요. 이건 과거 평균일 뿐 앞날을 알려주지 않아요. 해마다 들쭉날쭉했고, 가격 기준(배당 뺀 값)이에요.</div>';
+  document.getElementById('out').innerHTML=h;
+  if(selM!=null&&OPEN.flow)loadDaily(cur,selM);
+}
+
+// ---- 한 달 안에서 날짜별 평균 흐름 (일봉 자료는 누른 자산 것만 받는다) ----
+const DAILY={};
+function getDaily(k){
+  if(DAILY[k])return DAILY[k];
+  const src=window.__DAILY__&&window.__DAILY__[k]?Promise.resolve(window.__DAILY__[k]):fetch('/'+k+'/data.json').then(r=>r.json()).then(j=>(Array.isArray(j)?j:(j.rows||j.data||j)).filter(r=>r&&r[0]&&r[4]>0).map(r=>[r[0],r[4]]));
+  return DAILY[k]=src;
+}
+function dailyCalc(rows,m,today){
+  const ds=rows.map(r=>r[0]);
+  const at=(date)=>{let lo=0,hi=ds.length-1,r=-1;while(lo<=hi){const mid=(lo+hi)>>1;if(ds[mid]<=date){r=mid;lo=mid+1}else hi=mid-1}return r};
+  const lastDate=ds[ds.length-1];
+  const sum=new Array(32).fill(0),cnt=new Array(32).fill(0);
+  const segs=[[],[],[]];
+  const t=today.slice(0,7);
+  const years=new Set(ds.map(d=>d.slice(0,4)));
+  for(const y of years){
+    const mm=String(m+1).padStart(2,'0'),ym=y+'-'+mm;
+    if(ym>=t)continue;
+    const len=new Date(+y,m+1,0).getDate();
+    const bi=at(y+'-'+mm+'-00'); // 전달 마지막 거래일 (문자열로 '00'일은 전달 말보다 뒤·이번달 1일보다 앞)
+    if(bi<0||ds[bi].slice(0,7)>=ym)continue;
+    const base=rows[bi][1];
+    if(lastDate<y+'-'+mm+'-'+String(len).padStart(2,'0'))continue;
+    const v=[];
+    for(let d=1;d<=len;d++){const i=at(y+'-'+mm+'-'+String(d).padStart(2,'0'));const c=rows[i][1];v[d]=c/base;sum[d]+=c/base-1;cnt[d]++}
+    segs[0].push(v[10]-1);segs[1].push(v[20]/v[10]-1);segs[2].push(v[len]/v[20]-1);
+  }
+  const line=[];for(let d=1;d<=31;d++)if(cnt[d]>=5)line.push([d,sum[d]/cnt[d]]);
+  return {line,segs,n:segs[0].length};
+}
+function dailyHtml(r){
+  if(!r.n)return '자료가 모자라요';
+  const L=r.line,W=360,H=130,pl=4,pr=4,pt=8,pb=18;
+  const vs=L.map(x=>x[1]),mn=Math.min(0,...vs),mx=Math.max(0,...vs),rg=(mx-mn)||0.01;
+  const X=d=>pl+(d-1)/30*(W-pl-pr),Y=v=>pt+(mx-v)/rg*(H-pt-pb);
+  let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block;background:var(--card);border-radius:8px">';
+  s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="#8886" stroke-dasharray="3 3"/>';
+  for(const d of [1,10,20,30])s+='<text x="'+(d===1?X(d)+2:X(d))+'" y="'+(H-4)+'" font-size="10" fill="#889" text-anchor="'+(d===1?'start':'middle')+'">'+d+'일</text>';
+  s+='<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="'+L.map(x=>X(x[0]).toFixed(1)+','+Y(x[1]).toFixed(1)).join(' ')+'"/>';
+  const hi=L.reduce((a,b)=>b[1]>a[1]?b:a),lo=L.reduce((a,b)=>b[1]<a[1]?b:a);
+  s+='<circle cx="'+X(hi[0])+'" cy="'+Y(hi[1])+'" r="3.5" fill="rgb(var(--up))"/><circle cx="'+X(lo[0])+'" cy="'+Y(lo[1])+'" r="3.5" fill="rgb(var(--dn))"/></svg>';
+  const names=['초 (1~10일)','중순 (11~20일)','말 (21일~끝)'];
+  s+='<div class="seg">'+r.segs.map((a,i)=>{const av=a.reduce((p,q)=>p+q,0)/a.length;return '<div>'+names[i]+'<b class="'+cls(av)+'">'+pct(av)+'</b>'+a.filter(x=>x>0).length+'/'+a.length+'번 오름</div>'}).join('')+'</div>';
+  s+='<div class="sub">파란 선 = 전달 마지막 날 대비 그날까지 평균 등락. <span class="u">●</span>제일 높은 날 '+hi[0]+'일, <span class="d">●</span>제일 낮은 날 '+lo[0]+'일. ('+r.n+'년 평균)</div>';
+  return s;
+}
+function loadDaily(k,m){
+  getDaily(k).then(rows=>{const el=document.getElementById('daily');if(!el||cur!==k||selM!==m)return;el.innerHTML=dailyHtml(dailyCalc(rows,m,DATA.today))}).catch(()=>{const el=document.getElementById('daily');if(el)el.textContent='일별 자료를 못 불러왔어요'});
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-k]');if(b){cur=b.dataset.k;selM=null;OPEN.flow=true;render();return}
+  const ac=e.target.closest('.acc');if(ac){OPEN[ac.dataset.a]=!OPEN[ac.dataset.a];render();return}
+  const c=e.target.closest('.cell');if(c){const i=+c.dataset.m;selM=selM===i?null:i;render()}
+});
+(window.__DATA__?Promise.resolve(window.__DATA__):fetch('/api/corr').then(r=>r.json())).then(j=>{DATA=j;render()}).catch(()=>{document.getElementById('out').textContent='자료를 못 불러왔어요'});
+</script>
+</body>
+</html>

@@ -2785,7 +2785,7 @@ usIndexChart({ key: 'ixic', symbol: '^IXIC', baseFile: 'ixic-base.json' }); // �
 usIndexChart({ key: 'ant', symbol: 'ANT', baseFile: 'ant-base.json' }); // 앤트로픽(Nasdaq: ANT, 2026-11-19 상장) — 개별주 탭
 // 코스피: 날짜는 한국시간, 확정 봉은 장 마감(15:30) 30분 뒤인 한국시간 16:00(= 해당일 07:00 UTC) 이후에만 붙인다.
 usIndexChart({ key: 'kospi', symbol: '^KS11', baseFile: 'kospi-base.json', tz: 'Asia/Seoul', confirmAt: 'T07:00:00Z', endExtraMs: 30 * 60 * 1000 });
-// 금: 과거는 인베스팅 현물(XAU/USD, 2026-12-21까지), 새 봉은 야후 금 선물(GC=F). 선물은 뉴욕 17:00 에 마감하는데 야후는 정규장을 하루 종일로 적으므로
+// 금: 과거는 인베스팅 현물(XAU/USD, 2026-12-24까지, 매주 선물 구간을 현물로 교체), 새 봉은 야후 금 선물(GC=F). 선물은 뉴욕 17:00 에 마감하는데 야후는 정규장을 하루 종일로 적으므로
 //   장중 구간은 그날 22:00 UTC 까지, 확정 봉은 그날 23:00 UTC(= 한국시간 다음날 08:00) 이후에만 붙인다. 날짜는 뉴욕 기준.
 usIndexChart({ key: 'gold', symbol: 'GC=F', baseFile: 'gold-base.json', confirmAt: 'T23:00:00Z', endAt: 'T22:00:00Z' });
 // (야후는 코스피 정규장 끝을 15:00 으로 적지만 실제 마감은 15:30 이라, 그 30분 동안도 장중으로 본다)

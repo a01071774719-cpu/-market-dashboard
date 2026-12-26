@@ -3416,10 +3416,10 @@ function staticDraw() {
 
 // ---- 리밸런싱 탭 (백테스트 구성): 정적 탭에서 저장한 구성 → 살 ETF 몇 주 / 현물은 금액 -------------------
 // '내 구성'(맨 뒤 '내 리밸런싱' 탭)과는 완전히 별개다. 여기서는 아무것도 덮어쓰지 않고, 저장한 구성(localStorage 'static.saved.v1')을 읽기만 한다.
-const RB_NAMES = { sp500: 'S&P 500', qqq: '나스닥 100', iwm: '미국 소형주', efa: '선진국 주식', eem: '신흥국 주식', vnq: '미국 리츠', gold: '금', silver: '은', pdbc: '원자재', btc: '비트코인', kospi: '코스피', shy: '미국 단기채', ief: '미국 중기채', tlt: '미국 장기채', tip: '물가연동채', lqd: '회사채', hyg: '하이일드', agg: '미국 종합채', krbond3: '한국 국고채 3년', krbond10: '한국 국고채 10년', krbond30: '한국 국고채 30년', csi300: '중국 본토 CSI300', kweb: '중국 기술·홍콩', cash: '현금' };
+const RB_NAMES = { sp500: 'S&P 500', qqq: '나스닥 100', iwm: '미국 소형주', efa: '선진국 주식', eem: '신흥국 주식', vnq: '미국 리츠', gold: '금', silver: '은', pdbc: '원자재', btc: '비트코인', kospi: '코스피', shy: '미국 단기채', ief: '미국 중기채', tlt: '미국 장기채', tip: '물가연동채', lqd: '회사채', hyg: '하이일드', agg: '미국 종합채', krbond3: '한국 국고채 3년', krbond10: '한국 국고채 10년', krbond30: '한국 국고채 30년', csi300: '중국 본토 CSI300', kweb: '중국 기술·홍콩', cash: '현금', cashusd: '달러 현금' };
 const RB_MAP = {
   // 원화(한국 상장 ETF): 이름과 코드를 확인한 것만 연결했다. 없는 자산은 "달러 탭을 이용하세요"로 안내한다.
-  KR: { sp500: ['TIGER 미국S&P500', '360750'], qqq: ['KODEX 미국나스닥100', '379810'], kospi: ['KODEX 200', '069500'], eem: ['PLUS 신흥국MSCI(합성 H)', '195980'], vnq: ['TIGER 미국MSCI리츠(합성 H)', '182480'], csi300: ['KODEX 차이나CSI300', '283580'], kweb: ['TIGER 차이나항셍테크', '371160'], gold: ['ACE KRX금현물', '411060'], silver: ['KODEX 은선물(H)', '144600'], ief: ['TIGER 미국채10년선물', '305080'], tlt: ['PLUS 미국채30년액티브', '464470'], krbond3: ['KODEX 국고채3년', '114260'], krbond10: ['KOSEF 국고채10년', '148070'], krbond30: ['RISE KIS 국고채30년Enhanced', '385560'], cash: ['KODEX KOFR금리액티브(합성)', '423160'] },
+  KR: { sp500: ['TIGER 미국S&P500', '360750'], qqq: ['KODEX 미국나스닥100', '379810'], kospi: ['KODEX 200', '069500'], eem: ['PLUS 신흥국MSCI(합성 H)', '195980'], vnq: ['TIGER 미국MSCI리츠(합성 H)', '182480'], csi300: ['KODEX 차이나CSI300', '283580'], kweb: ['TIGER 차이나항셍테크', '371160'], gold: ['ACE KRX금현물', '411060'], silver: ['KODEX 은선물(H)', '144600'], ief: ['TIGER 미국채10년선물', '305080'], tlt: ['PLUS 미국채30년액티브', '464470'], krbond3: ['KODEX 국고채3년', '114260'], krbond10: ['KOSEF 국고채10년', '148070'], krbond30: ['RISE KIS 국고채30년Enhanced', '385560'], cash: ['KODEX KOFR금리액티브(합성)', '423160'], cashusd: ['TIGER 미국달러SOFR금리액티브(합성)', '456610'] },
   // 달러(미국 상장 ETF): 한국 국고채는 미국 상장 ETF가 없어 미국 장기채(TLT)로 합친다.
   US: { sp500: ['Vanguard S&P 500', 'VOO'], qqq: ['Invesco QQQ', 'QQQ'], iwm: ['iShares Russell 2000', 'IWM'], efa: ['iShares MSCI EAFE', 'EFA'], eem: ['iShares MSCI Emerging Markets', 'EEM'], csi300: ['Xtrackers Harvest CSI 300 China A', 'ASHR'], kweb: ['KraneShares CSI China Internet', 'KWEB'], vnq: ['Vanguard Real Estate', 'VNQ'], gold: ['SPDR Gold MiniShares', 'GLDM'], silver: ['iShares Silver Trust', 'SLV'], pdbc: ['Invesco Optimum Yield Commodity', 'PDBC'], kospi: ['iShares MSCI South Korea', 'EWY'], shy: ['iShares 1-3 Year Treasury', 'SHY'], ief: ['iShares 7-10 Year Treasury', 'IEF'], tlt: ['iShares 20+ Year Treasury', 'TLT'], tip: ['iShares TIPS Bond', 'TIP'], lqd: ['iShares Investment Grade Corp', 'LQD'], hyg: ['iShares High Yield Corp', 'HYG'], agg: ['iShares Core US Aggregate', 'AGG'], cash: ['iShares 0-3 Month Treasury', 'SGOV'] },
 };
@@ -3472,8 +3472,9 @@ function rbMake(cur) {
   }
   function kindOf(k) { return RB_SPOT[k] ? 'spot' : MAP[k] ? 'etf' : 'none'; }
   function calc(w0) {
-    const w = { ...w0 }, merged = [];
+    const w = { ...w0 }, merged = []; let split = '';
     if (!KR) for (const k of ['krbond3', 'krbond10', 'krbond30']) if (w[k] > 0) { w.tlt = (w.tlt || 0) + w[k]; merged.push(RB_NAMES[k] + ' ' + pct(w[k])); delete w[k]; }
+    if (KR && w.cash > 0) { const half = w.cash / 2; w.cash = half; w.cashusd = half; split = '현금 ' + pct(half * 2) + '는 원화 현금(KOFR) ' + pct(half) + ' + 달러 현금(SOFR, 환율 영향) ' + pct(half) + '로 반씩 나눴어요.'; }
     const keys = Object.keys(w).filter((k) => w[k] > 0).sort((a, b) => w[b] - w[a]);
     const total = (Number(rb.dep) || 0) + (Number(rb.ev) || 0);
     const rows = keys.map((k) => {
@@ -3491,7 +3492,7 @@ function rbMake(cur) {
       best.r.sh++; left -= best.r.price;
     }
     rows.forEach((r) => { r.buyAmt = r.kind === 'etf' ? r.sh * r.price : r.target; });
-    return { rows, total, left, merged };
+    return { rows, total, left, merged, split };
   }
   function draw() {
     if (!rb.box) return;
@@ -3536,6 +3537,7 @@ function rbMake(cur) {
       else h += `<div class="rb-row ${r.kind === 'spot' ? 'spot' : 'none'}">${head}<div class="rb-b"><span class="rb-sh">${man(r.target)}</span><span class="rb-am">${money(r.target)}</span></div><div class="rb-s">${r.kind === 'spot' ? '현물 · ETF가 없어서 직접 매수' : r.kind === 'noprice' ? '시세를 못 불러와 금액만 보여드려요' : (KR ? '한국에서 마땅한 ETF를 못 찾았어요. 달러 탭을 이용하세요' : '미국 상장 ETF가 없어요') + ' · 금액만'}</div></div>`;
     }
     if (c.merged.length) h += `<div class="dyn-note">${c.merged.join(', ')}는 미국 상장 ETF가 없어서 <b>미국 장기채(TLT)에 합쳤어요.</b></div>`;
+    if (c.split) h += `<div class="dyn-note">${c.split}</div>`;
     h += `<div class="rb-sum">합계 <b>${money(c.total - c.left)}</b> · 남는 돈 <b>${money(c.left)}</b></div>`;
     h += `<div class="dyn-note">총 자산을 비중대로 나눈 <b>목표 주수</b>예요. 지금 들고 있는 종목과 비교해서 사고팔 수를 정하시면 돼요. 주수는 현재가(야후 파이낸스${KR ? '' : ', 달러'}, 지연될 수 있음) 기준이에요. 주문 전에 증권사 앱의 현재가를 확인하세요. 1주 단위로 맞추고 남는 돈은 모자란 쪽부터 1주씩 더 샀어요.</div>`;
     el.innerHTML = h;

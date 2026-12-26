@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>닮은 과거 찾기</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:#d33;--dn:#27c}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 16px}
+.how{background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px;line-height:1.65}
+h2{font-size:14px;margin:14px 0 6px}
+.now{font-size:13px;line-height:1.7}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{color:var(--mut);font-weight:600;font-size:11px;padding:4px 2px;text-align:right}
+td{padding:7px 2px;text-align:right;font-variant-numeric:tabular-nums;border-top:1px solid #8883}
+th:first-child,td:first-child{text-align:left}
+.u{color:var(--up);font-weight:700}.d{color:var(--dn);font-weight:700}
+.sum td{font-weight:800;background:var(--card)}
+.warn{color:var(--mut);font-size:11.5px;line-height:1.6;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="how">지금 S&amp;P 500이 걸어온 모습(최근 3개월 등락·고점에서 얼마나 내려왔는지)과 <b>제일 닮은 과거 5번</b>을 찾아서, 그 뒤 3·6·12개월에 어떻게 됐는지 보여줘요.</div>
+<div id="out">불러오는 중…</div>
+<script>
+function pct(x){const v=x*100;return (v>0?'+':'')+v.toFixed(1)+'%'}
+function cls(x){return x>=0?'u':'d'}
+function med(a){a=a.slice().sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2}
+function run(rows){
+  const d=[],c=[];
+  for(const r of rows){if(r&&r[0]&&r[4]>0){d.push(r[0]);c.push(r[4]);}}
+  const n=c.length;
+  const f=[];
+  for(let i=0;i<n;i++){
+    if(i<252){f.push(null);continue}
+    let mx=0;for(let k=i-251;k<=i;k++)if(c[k]>mx)mx=c[k];
+    f.push([c[i]/c[i-63]-1,c[i]/mx-1,c[i]/c[i-21]-1]);
+  }
+  const now=f[n-1];
+  const W=[1,1,0.7];
+  const sd=[0,1,2].map(j=>{const v=f.filter(Boolean).map(x=>x[j]);const m=v.reduce((a,b)=>a+b,0)/v.length;return Math.sqrt(v.reduce((a,b)=>a+(b-m)*(b-m),0)/v.length)});
+  const cand=[];
+  for(let i=252;i<n-130;i++){
+    let s=0;for(let j=0;j<3;j++){const z=(f[i][j]-now[j])/sd[j];s+=W[j]*z*z}
+    cand.push([Math.sqrt(s),i]);
+  }
+  cand.sort((a,b)=>a[0]-b[0]);
+  const pick=[];
+  for(const [s,i] of cand){
+    if(pick.every(p=>Math.abs(p[1]-i)>=90)){pick.push([s,i]);if(pick.length>=5)break}
+  }
+  pick.sort((a,b)=>a[1]-b[1]);
+  const H=[63,126,252];
+  const res=pick.map(([s,i])=>({date:d[i],h:H.map(h=>i+h<n?c[i+h]/c[i]-1:null)}));
+  let h='<h2>지금 모습</h2><div class="now">기준일 '+d[n-1]+'<br>최근 3개월 <b>'+pct(now[0])+'</b> · 1년 최고점 대비 <b>'+pct(now[1])+'</b> · 최근 1개월 <b>'+pct(now[2])+'</b></div>';
+  h+='<h2>제일 닮은 과거 5번, 그 뒤 얼마나?</h2><table><tr><th>그때 날짜</th><th>3개월 뒤</th><th>6개월 뒤</th><th>1년 뒤</th></tr>';
+  for(const r of res){h+='<tr><td>'+r.date+'</td>'+r.h.map(v=>v==null?'<td>-</td>':'<td class="'+cls(v)+'">'+pct(v)+'</td>').join('')+'</tr>'}
+  h+='<tr class="sum"><td>가운데 값</td>'+[0,1,2].map(j=>{const a=res.map(r=>r.h[j]).filter(v=>v!=null);return a.length?'<td class="'+cls(med(a))+'">'+pct(med(a))+'</td>':'<td>-</td>'}).join('')+'</tr>';
+  h+='<tr class="sum"><td>오른 횟수</td>'+[0,1,2].map(j=>{const a=res.map(r=>r.h[j]).filter(v=>v!=null);return '<td>'+a.filter(v=>v>0).length+' / '+a.length+'</td>'}).join('')+'</tr></table>';
+  h+='<div class="warn">닮은 정도는 ①최근 3개월 등락 ②1년 최고점 대비 ③최근 1개월 등락, 세 가지로만 잰 거예요. 5번뿐이라 참고만 하세요. 앞날을 알려주는 건 아니에요. 지수 값은 배당 뺀 가격 기준.</div>';
+  document.getElementById('out').innerHTML=h;
+}
+(window.__DATA__?Promise.resolve(window.__DATA__):fetch('/sp500/data.json').then(r=>r.json())).then(j=>run(Array.isArray(j)?j:(j.rows||j.data||j))).catch(e=>{document.getElementById('out').textContent='자료를 못 불러왔어요'});
+</script>
+</body>
+</html>

@@ -19,9 +19,9 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"No
 .res .rl b{color:var(--gr)}
 details{border-top:1px solid var(--grid);padding:0}
 details:last-of-type{border-bottom:1px solid var(--grid)}
-summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 2px;font-weight:700;font-size:15px}
+summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 2px;font-weight:700;font-size:14px;white-space:nowrap}
 summary::-webkit-details-marker{display:none}
-summary .sm{font-weight:600;font-size:12px;color:var(--mut);text-align:right}
+summary .sm{font-weight:600;font-size:11px;color:var(--mut);text-align:right}
 summary::after{content:'▾';color:var(--mut);margin-left:2px}
 details[open] summary::after{content:'▴'}
 .bd{padding:0 2px 14px}
@@ -138,7 +138,7 @@ function render(){
   $('l2').textContent='오늘 돈으로 (물가 '+pct(o.i*100)+' 뺀 값)';
   $('v1').textContent=fmt(c.A);$('v2').textContent=fmt(c.real);
   $('s1').textContent=st.plan+' · '+pct(o.r*100);
-  $('s2').textContent='물가 '+pct(o.i*100)+' · 저축↑ '+pct(o.g*100)+' · '+(o.age?o.age+'살':'나이 –');
+  $('s2').textContent='물가 '+pct(o.i*100)+' · 늘리기 '+pct(o.g*100,0)+' · '+(o.age?o.age+'살':'나이 –');
   renderRetire(c);renderDetail(c);
 }
 function renderRetire(c){
@@ -149,16 +149,20 @@ function renderRetire(c){
       h=`<div class="hint">모은 돈 오늘 돈 가치 <b>${fmt(c.real)}</b>를 그대로 두고, 물가 뺀 수익률 <b>${pct(rr*100)}</b>로 나오는 수익만 쓸 때예요.</div><div class="big">한 달 <span class="hl">${Math.round(m).toLocaleString('ko-KR')}만원</span></div><div class="hint">오늘 돈 기준이에요.${o.age?` ${o.age+o.N}살에 시작해요.`:''}</div>`;
     }else{sum='쓸 돈 없음';h=`<div class="warn">수익률(${pct(o.r*100)})이 물가(${pct(o.i*100)})보다 낮아서, 원금을 둔 채 쓸 수 있는 돈이 없어요.</div>`}
   }else if(st.tab===1){
-    if(rr>0){const needNom=need*c.dis,pc=c.real/need*100,short=need-c.real;sum='목표의 '+Math.round(pc)+'%';
-      h=`<div class="card">월 <b>${Math.round(o.E)}만원</b> 쓰려면<br>오늘 돈으로 <span class="hl">${fmt(need)}</span> · 은퇴 때 통장 숫자로 <span class="hl">${fmt(needNom)}</span><br>지금 계획은 목표의 <span class="hl">${Math.round(pc)}%</span></div>`;
+    if(rr>0){const needNom=need*c.dis,pc=c.real/need*100,short=need-c.real;sum='목표 '+fmt(need);
+      h=`<div class="card"><div class="k">월 ${Math.round(o.E)}만원 쓰려면</div><div class="big" style="color:var(--fg)">오늘 돈으로 <span class="hl">${fmt(need)}</span></div>은퇴 때 통장 숫자로는 <span class="hl">${fmt(needNom)}</span> 있어야 해요.<br><span class="hint">(물가 뺀 수익률 ${pct(rr*100)}로 나오는 수익만 쓰는 기준)</span></div>
+      <div class="card">지금 모은 돈 <b>${fmt(o.P)}</b> + 한 달 ${Math.round(o.S)}만원씩 ${o.N}년 저축하면<br>${o.N}년 뒤 오늘 돈 <b>${fmt(c.real)}</b> (통장 숫자 ${fmt(c.A)})<br>→ 목표의 <span class="hl">${Math.round(pc)}%</span>${short>0?`, <span class="warn">${fmt(short)} 모자라요</span>`:' — 목표를 채웠어요'}</div>`;
       if(short>0){
         const F=sim(0,1,o.g,o.r,o.N).pop().A;const extra=Math.ceil((needNom-c.A)/F);
         const d=delayYears(o.P,o.S,o.g,o.r,o.i,o.N,need);
-        h+=`<div class="warn">부족 ${fmt(short)} (오늘 돈)</div><div class="sub">모자라면 이렇게 하면 돼요 (둘 중 하나만 해도 돼요)</div>
-        <div class="card">① 한 달 저축을 <span class="hl">${extra.toLocaleString('ko-KR')}만원</span> 더 (총 ${(o.S+extra).toLocaleString('ko-KR')}만원)<br>② 은퇴를 <span class="hl">${d==null?'너무 오래 걸려요':d+'년'}</span> ${d==null?'':'늦추면'}</div>`;
+        // 수익률: 수익률이 오르면 필요한 돈도 줄어드니, 채워지는 가장 낮은 수익률을 찾는다
+        const ok=r=>{const A=fvAt(o.P,o.S,o.g,r,o.N),q=(1+r)/(1+o.i)-1;return q>0&&A/c.dis>=o.E*12/q};
+        let lo=o.i+1e-6,hi=0.6,rq=null;if(ok(hi)){for(let k=0;k<40;k++){const mid=(lo+hi)/2;if(ok(mid))hi=mid;else lo=mid}rq=Math.ceil(hi*1000)/10}
+        h+=`<div class="sub">목표를 채우려면 (셋 중 하나만 해도 돼요)</div>
+        <div class="card">① <b>수익률</b>을 연 <span class="hl">${rq==null?'너무 높아야 해요':rq.toFixed(1)+'%'}</span>로 올리기 (지금 ${pct(o.r*100)})<br>② <b>기간</b>을 <span class="hl">${d==null?'너무 길어요':(o.N+d)+'년'}</span>으로 늘리기 (지금 ${o.N}년${d==null?'':', '+d+'년 더'})<br>③ <b>한 달 저축</b>을 <span class="hl">${(o.S+extra).toLocaleString('ko-KR')}만원</span>으로 늘리기 (지금 ${Math.round(o.S)}만원, ${extra.toLocaleString('ko-KR')}만원 더)</div>`;
         const rowsH=[1,2,3].map(k=>{const tot=Math.round((o.S+extra*k/4)/10)*10;if(tot<=o.S)return '';const dy=delayYears(o.P,tot,o.g,o.r,o.i,o.N,need);return `<tr><td>총 ${tot.toLocaleString('ko-KR')}만원</td><td>${dy==null?'-':'+'+dy+'년'}</td></tr>`}).join('');
-        h+=`<div class="sub">둘을 같이 하면 (저축을 조금씩 더 늘렸을 때)</div><table><tr><th>한 달 저축</th><th>은퇴 늦추기</th></tr>${rowsH}</table>`;
-      }else h+=`<div class="big">목표를 채웠어요</div><div class="hint">목표보다 ${fmt(-short)} (오늘 돈) 많아요.</div>`;
+        h+=`<div class="sub">저축과 기간을 같이 하면</div><table><tr><th>한 달 저축</th><th>기간 늘리기</th></tr>${rowsH}</table>`;
+      }
     }else{sum='계산 불가';h=`<div class="warn">수익률(${pct(o.r*100)})이 물가(${pct(o.i*100)})보다 높아야 필요한 돈을 계산할 수 있어요.</div>`}
   }else{
     // 월 생활비를 물가만큼 해마다 늘려 쓸 때: 오늘 돈으로 보면 매달 E씩 쓰고 물가 뺀 수익률로 불어난다

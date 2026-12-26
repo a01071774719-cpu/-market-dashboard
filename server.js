@@ -408,11 +408,11 @@ const MACRO_SERIES = [
 ];
 const macroCache = {};
 let macroBase = null;
-async function macroLive(sr) {
+async function macroLive(sr, since) {
   let lastErr;
   for (let t = 0; t < 2; t++) {
     try {
-      const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${sr.fred}&cosd=${new Date(Date.now() - 6 * 365 * 86400e3).toISOString().slice(0, 10)}`, { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(12000) });
+      const res = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${sr.fred}&cosd=${since || new Date(Date.now() - 6 * 365 * 86400e3).toISOString().slice(0, 10)}`, { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(12000) });
       if (!res.ok) throw new Error('FRED HTTP ' + res.status);
       const rows = [];
       for (const line of (await res.text()).trim().split('\n').slice(1)) {
@@ -432,8 +432,22 @@ function macroMerge(key, live) {
   for (const r of live || []) m.set(r[0], r[1]);
   return [...m.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
 }
-app.get('/api/macro', async (_req, res) => {
+const macroFullCache = {};
+app.get('/api/macro', async (req, res) => {
   const now = Date.now();
+  if (req.query.full) {
+    // 한 지표만 2000년부터 전체 기간을 받아 간다("전체" 버튼을 눌렀을 때만).
+    const sr = MACRO_SERIES.find((x) => x.key === String(req.query.full));
+    if (!sr) return res.status(404).json({ error: 'unknown key' });
+    const c = macroFullCache[sr.key];
+    res.set('Cache-Control', 'no-store');
+    if (c && now - c.at < 30 * 60e3) return res.json({ key: sr.key, rows: c.rows });
+    try {
+      const rows = macroMerge(sr.key, await macroLive(sr, '2000-01-01'));
+      macroFullCache[sr.key] = { rows, at: now };
+      return res.json({ key: sr.key, rows });
+    } catch (e) { return res.status(502).json({ error: String((e && e.message) || e) }); }
+  }
   const items = await Promise.all(MACRO_SERIES.map(async (sr) => {
     const meta = { key: sr.key, code: sr.fred, name: sr.name, group: sr.group, unit: sr.unit, dec: sr.dec, freq: sr.freq, note: sr.note };
     const c = macroCache[sr.key];

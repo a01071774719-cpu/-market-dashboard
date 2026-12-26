@@ -8,7 +8,7 @@
 :root{--bg:#fff;--fg:#111;--mut:#667;--grid:#8884;--card:#f5f6f8}
 @media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 16px}
-#bar{display:flex;gap:6px;margin-bottom:8px}
+#bar{display:none}.rg{display:flex;gap:5px;margin:5px 0 2px}.rg button{padding:3px 10px;font-size:12px}
 button{font:inherit;font-size:12.5px;padding:5px 12px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
 button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
 #new{background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px;line-height:1.6}
@@ -31,20 +31,19 @@ svg{width:100%;height:auto;display:block;touch-action:pan-y}
 </style>
 </head>
 <body>
-<div id="bar"><button data-y="1" class="on">1년</button><button data-y="5">5년</button></div>
 <div id="new"></div>
 <div id="cards">불러오는 중…</div>
 <div id="foot">출처: 미국 FRED(세인트루이스 연준) · 발표가 늦어서 하루~며칠 전 값이에요 · 차트를 누르거나 끌면 날짜별 값 · 아침 시황 FRED 9개와 같은 지표</div>
 <script>
-let DATA=null,years=1;
+let DATA=null;
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const ZERO=['t10y2y','sloos'];
 const GROUPS=[['매일 갱신',f=>f==='매일'],['매주 갱신',f=>f.startsWith('주')],['분기마다 갱신',f=>f==='분기']];
 const dayDiff=(a,b)=>Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/864e5);
 function maInfo(it){return it.key==='dgs10'?[20,'20일선']:it.freq==='매일'?[50,'50일선']:null}
 function view(it){
-  const last=it.rows[it.rows.length-1];
-  const cut=new Date(Date.parse(last[0]+'T00:00:00Z')-years*365*86400e3).toISOString().slice(0,10);
+  const last=it.rows[it.rows.length-1],years=it.yrs;
+  const cut=years?new Date(Date.parse(last[0]+'T00:00:00Z')-years*365*86400e3).toISOString().slice(0,10):'0000';
   const mi=maInfo(it),n=mi?mi[0]:0,all=it.rows;let acc=0;
   const ma=all.map((r,i)=>{if(!n)return null;acc+=r[1];if(i>=n)acc-=all[i-n][1];return i>=n-1?acc/n:null});
   const idx=all.findIndex(r=>r[0]>=cut);
@@ -56,9 +55,15 @@ function geom(rows,ma){
   const pad=(hi-lo)*0.08||0.1;return {lo:lo-pad,hi:hi+pad,vals};
 }
 const W=640,H=190,L=44,R=8,T=8,B=22;
+function rangeBtns(it){
+  const first=it.rows.length?dayDiff(it.rows[it.rows.length-1][0],it.rows[0][0])/365:0;
+  const O=[[1,'1년'],[3,'3년'],[5,'5년'],[0,'전체']];
+  // 받은 자료가 짧은 지표(하이일드 3년치)는 쓸모없는 버튼을 빼고, 가장 긴 것을 "전체"로
+  return O.filter(o=>o[0]===1||(o[0]===0?(!it.noMore):o[0]<first+0.2)).map(o=>`<button data-k="${it.key}" data-y="${o[0]}"${o[0]===it.yrs?' class="on"':''}>${o[1]}</button>`).join('');
+}
 function draw(it){
   if(!it.rows.length)return `<div class="card"><div class="nm">${esc(it.name)}</div><div class="err">데이터를 못 받았습니다${it.error?' ('+esc(it.error)+')':''}</div></div>`;
-  const V=view(it),rows=V.rows,mav=V.ma,ml=(maInfo(it)||[0,''])[1];const last=it.rows[it.rows.length-1];
+  const years=it.yrs,V=view(it),rows=V.rows,mav=V.ma,ml=(maInfo(it)||[0,''])[1];const last=it.rows[it.rows.length-1];
   const prev=it.rows.length>1?it.rows[it.rows.length-2]:last;
   const g=geom(rows,mav);const {lo,hi,vals}=g;
   const n=Math.max(rows.length-1,1);
@@ -66,7 +71,8 @@ function draw(it){
   const steps=[0.001,0.002,0.005,0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10,20,50,100];
   const step=steps[steps.findIndex(s=>(hi-lo)/s<=5)]||200;
   let gr='';for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const yy=y(v).toFixed(1);gr+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="#8884" stroke-width=".6"/><text x="${L-4}" y="${(+yy+3).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity=".7">${+v.toFixed(3)}</text>`}
-  let xl='';rows.forEach((r,i)=>{const m=r[0].slice(5,7),p=i?rows[i-1][0].slice(5,7):'';const ok=years>1?(m==='01'||m==='07'):(m%2===1);if(ok&&m!==p)xl+=`<text x="${x(i).toFixed(1)}" y="${H-6}" font-size="10" text-anchor="${x(i)>W-36?'end':'middle'}" fill="currentColor" opacity=".7">${r[0].slice(2,7)}</text>`});
+  let xl='';const span=rows.length>1?dayDiff(rows[rows.length-1][0],rows[0][0])/365:0;const ys=span>15?5:span>8?2:1;
+  rows.forEach((r,i)=>{const m=r[0].slice(5,7),p=i?rows[i-1][0].slice(5,7):'',yr=+r[0].slice(0,4);const ok=span>8?(m==='01'&&yr%ys===0):span>1.5?(m==='01'||m==='07'):(m%2===1);if(ok&&m!==p)xl+=`<text x="${x(i).toFixed(1)}" y="${H-6}" font-size="10" text-anchor="${x(i)>W-36?'end':'middle'}" fill="currentColor" opacity=".7">${span>8?r[0].slice(0,4):r[0].slice(2,7)}</text>`});
   const pts=rows.map((r,i)=>x(i).toFixed(1)+','+y(r[1]).toFixed(1)).join(' ');
   const mpts=mav.map((v,i)=>v==null?'':x(i).toFixed(1)+','+y(v).toFixed(1)).filter(Boolean).join(' ');
   const lg=`<line x1="${L+8}" x2="${L+26}" y1="${T+11}" y2="${T+11}" stroke="#e0242f" stroke-width="3"/><text x="${L+32}" y="${T+16}" font-size="15" font-weight="700" fill="currentColor">${ml}</text>`;
@@ -77,13 +83,14 @@ function draw(it){
   const age=dayDiff(it.today,last[0]);const fresh=age<=3;
   const when=it.freq.startsWith('분기')?`${last[0]} (분기 자료·발표가 늦음)`:`${last[0]}`;
   return `<div class="card" data-k="${it.key}"><div class="head"><span class="nm">${esc(it.name)}${fresh?'<span class="badge">새 값</span>':''}</span><span class="big">${last[1].toFixed(it.dec)}<small>${esc(it.unit)}</small></span></div>
-  <div class="sub">기준일 ${when} · ${esc(it.freq)} 갱신 · 직전(${prev[0].slice(2)}) 대비 <span class="${cls}">${c>0?'+':''}${c.toFixed(it.dec)}</span> · ${years}년 최고 ${Math.max(...vals).toFixed(it.dec)} / 최저 ${Math.min(...vals).toFixed(it.dec)}${mlast!=null?` · <span class="ma">${ml} ${mlast.toFixed(it.dec)}</span>`:''}</div>
+  <div class="sub">기준일 ${when} · ${esc(it.freq)} 갱신 · 직전(${prev[0].slice(2)}) 대비 <span class="${cls}">${c>0?'+':''}${c.toFixed(it.dec)}</span> · ${years?years+'년':'2000년~'} 최고 ${Math.max(...vals).toFixed(it.dec)} / 최저 ${Math.min(...vals).toFixed(it.dec)}${mlast!=null?` · <span class="ma">${ml} ${mlast.toFixed(it.dec)}</span>`:''}</div>
+  <div class="rg">${rangeBtns(it)}</div>
   ${it.error?`<div class="err">갱신 실패${it.stale?' — 저장해 둔 값을 보여 줍니다':''} (${esc(it.error)})</div>`:''}
   <div class="wrap"><svg viewBox="0 0 ${W} ${H}">${gr}${zero}<polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-linejoin="round"/>${mpts?`<polyline points="${mpts}" fill="none" stroke="#e0242f" stroke-width="1.8" stroke-linejoin="round"/>`:''}${mpts?lg:''}${dots}${xl}<line class="cr" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="#888" stroke-width=".8" visibility="hidden"/><circle class="dot" r="4" fill="#3b82f6" stroke="#fff" stroke-width="1" visibility="hidden"/></svg><div class="tip" hidden></div></div>
   <div class="sub">${esc(it.note)}</div></div>`;
 }
-function bind(){
-  document.querySelectorAll('.card[data-k]').forEach(card=>{
+function bind(root){
+  (root?[root]:[...document.querySelectorAll('.card[data-k]')]).forEach(card=>{
     const it=DATA.items.find(s=>s.key===card.dataset.k);const V=view(it),rows=V.rows,mav=V.ma,ml=(maInfo(it)||[0,''])[1];
     const svg=card.querySelector('svg'),tip=card.querySelector('.tip'),cr=card.querySelector('.cr'),dot=card.querySelector('.dot');
     const {lo,hi}=geom(rows,mav);const n=Math.max(rows.length-1,1);
@@ -98,7 +105,7 @@ function bind(){
   });
 }
 function render(){
-  DATA.items.forEach(i=>i.today=DATA.today);
+  DATA.items.forEach(i=>{i.today=DATA.today;if(i.yrs===undefined)i.yrs=1;});
   const fresh=DATA.items.filter(i=>i.rows.length&&dayDiff(DATA.today,i.rows[i.rows.length-1][0])<=3);
   document.getElementById('new').innerHTML=fresh.length
     ?`<b>3일 안에 새 값이 나온 지표 ${fresh.length}개</b><br>`+fresh.map(i=>`<span class="chip">${esc(i.name.replace(/ \(.*\)/,''))}</span>`).join('')
@@ -106,7 +113,19 @@ function render(){
   document.getElementById('cards').innerHTML=GROUPS.map(g=>`<h2>${g[0]}</h2>`+DATA.items.filter(i=>g[1](i.freq)).map(draw).join('')).join('');
   bind();
 }
-document.getElementById('bar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;years=+b.dataset.y;document.querySelectorAll('#bar button').forEach(x=>x.classList.toggle('on',x===b));if(DATA)render()});
+document.getElementById('cards').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-k]');if(!b||!DATA)return;
+  const it=DATA.items.find(s=>s.key===b.dataset.k),y=+b.dataset.y;
+  const redo=()=>{const old=document.querySelector(`.card[data-k="${it.key}"]`);const t=document.createElement('div');t.innerHTML=draw(it);const nc=t.firstElementChild;old.replaceWith(nc);bind(nc)};
+  if(y===0&&!it.full){
+    b.textContent='불러오는 중…';
+    try{const r=await fetch('/api/macro?full='+it.key);if(!r.ok)throw 0;const d=await r.json();
+      it.full=true;
+      if(d.rows&&d.rows.length>it.rows.length+5)it.rows=d.rows;else{it.noMore=true;redo();return}
+    }catch(_){b.textContent='실패 — 다시';return}
+  }
+  it.yrs=y;redo();
+});
 async function load(){try{const r=await fetch('/api/macro');if(!r.ok)throw new Error('HTTP '+r.status);DATA=await r.json();render()}catch(e){document.getElementById('cards').innerHTML='<div class="err">불러오기 실패: '+esc(e.message)+' (잠시 뒤 다시 시도)</div>'}}
 load();setInterval(load,30*60e3);
 </script>

@@ -1,6 +1,11 @@
 [
  {
   "date": "2026-12-26",
+  "title": "인플레이션 시대(1970~83) 동적자산배분 백테스트",
+  "src": "/reports/2026-12-26-dynamic-allocation-1970-83.html"
+ },
+ {
+  "date": "2026-12-26",
   "title": "인플레이션 시대(1970~83) 자산배분 백테스트",
   "src": "/reports/2026-12-26-inflation-asset-allocation.html"
  },

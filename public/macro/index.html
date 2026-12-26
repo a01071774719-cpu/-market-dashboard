@@ -41,13 +41,12 @@ const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 const ZERO=['t10y2y','sloos'];
 const GROUPS=['신용·대출','금리','유동성'];
 const dayDiff=(a,b)=>Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/864e5);
-const MAWIN={'매일':[50,'50일선'],'주 1회(목)':[10,'10주선'],'주 1회(수)':[10,'10주선'],'분기':[4,'4분기선']};
-function maInfo(it){return MAWIN[it.freq]||[50,'50일선']}
+function maInfo(it){return it.freq==='매일'?[50,'50일선']:null}
 function view(it){
   const last=it.rows[it.rows.length-1];
   const cut=new Date(Date.parse(last[0]+'T00:00:00Z')-years*365*86400e3).toISOString().slice(0,10);
-  const n=maInfo(it)[0],all=it.rows;let s0=0,acc=0;
-  const ma=all.map((r,i)=>{acc+=r[1];if(i>=n)acc-=all[i-n][1];return i>=n-1?acc/n:null});
+  const mi=maInfo(it),n=mi?mi[0]:0,all=it.rows;let acc=0;
+  const ma=all.map((r,i)=>{if(!n)return null;acc+=r[1];if(i>=n)acc-=all[i-n][1];return i>=n-1?acc/n:null});
   const idx=all.findIndex(r=>r[0]>=cut);
   return {rows:all.slice(idx<0?0:idx),ma:ma.slice(idx<0?0:idx)};
 }
@@ -59,7 +58,7 @@ function geom(rows,ma){
 const W=640,H=190,L=44,R=8,T=8,B=22;
 function draw(it){
   if(!it.rows.length)return `<div class="card"><div class="nm">${esc(it.name)}</div><div class="err">데이터를 못 받았습니다${it.error?' ('+esc(it.error)+')':''}</div></div>`;
-  const V=view(it),rows=V.rows,mav=V.ma,[mn,ml]=maInfo(it);const last=it.rows[it.rows.length-1];
+  const V=view(it),rows=V.rows,mav=V.ma,ml=(maInfo(it)||[0,''])[1];const last=it.rows[it.rows.length-1];
   const prev=it.rows.length>1?it.rows[it.rows.length-2]:last;
   const g=geom(rows,mav);const {lo,hi,vals}=g;
   const n=Math.max(rows.length-1,1);
@@ -80,12 +79,12 @@ function draw(it){
   return `<div class="card" data-k="${it.key}"><div class="head"><span class="nm">${esc(it.name)}${fresh?'<span class="badge">새 값</span>':''}</span><span class="big">${last[1].toFixed(it.dec)}<small>${esc(it.unit)}</small></span></div>
   <div class="sub">기준일 ${when} · ${esc(it.freq)} 갱신 · 직전(${prev[0].slice(2)}) 대비 <span class="${cls}">${c>0?'+':''}${c.toFixed(it.dec)}</span> · ${years}년 최고 ${Math.max(...vals).toFixed(it.dec)} / 최저 ${Math.min(...vals).toFixed(it.dec)}${mlast!=null?` · <span class="ma">${ml} ${mlast.toFixed(it.dec)}</span>`:''}</div>
   ${it.error?`<div class="err">갱신 실패${it.stale?' — 저장해 둔 값을 보여 줍니다':''} (${esc(it.error)})</div>`:''}
-  <div class="wrap"><svg viewBox="0 0 ${W} ${H}">${gr}${zero}<polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-linejoin="round"/>${mpts?`<polyline points="${mpts}" fill="none" stroke="#e0242f" stroke-width="1.8" stroke-linejoin="round"/>`:''}${lg}${dots}${xl}<line class="cr" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="#888" stroke-width=".8" visibility="hidden"/><circle class="dot" r="4" fill="#3b82f6" stroke="#fff" stroke-width="1" visibility="hidden"/></svg><div class="tip" hidden></div></div>
+  <div class="wrap"><svg viewBox="0 0 ${W} ${H}">${gr}${zero}<polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-linejoin="round"/>${mpts?`<polyline points="${mpts}" fill="none" stroke="#e0242f" stroke-width="1.8" stroke-linejoin="round"/>`:''}${mpts?lg:''}${dots}${xl}<line class="cr" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="#888" stroke-width=".8" visibility="hidden"/><circle class="dot" r="4" fill="#3b82f6" stroke="#fff" stroke-width="1" visibility="hidden"/></svg><div class="tip" hidden></div></div>
   <div class="sub">${esc(it.note)}</div></div>`;
 }
 function bind(){
   document.querySelectorAll('.card[data-k]').forEach(card=>{
-    const it=DATA.items.find(s=>s.key===card.dataset.k);const V=view(it),rows=V.rows,mav=V.ma,ml=maInfo(it)[1];
+    const it=DATA.items.find(s=>s.key===card.dataset.k);const V=view(it),rows=V.rows,mav=V.ma,ml=(maInfo(it)||[0,''])[1];
     const svg=card.querySelector('svg'),tip=card.querySelector('.tip'),cr=card.querySelector('.cr'),dot=card.querySelector('.dot');
     const {lo,hi}=geom(rows,mav);const n=Math.max(rows.length-1,1);
     const mv=ev=>{const rc=svg.getBoundingClientRect();const cx=(ev.touches?ev.touches[0].clientX:ev.clientX);

@@ -79,7 +79,11 @@ function draw(){
     const rm=Math.pow(1+rr,1/12)-1;let bal=real,mo=0;const w=want;
     while(bal>0&&mo<720){bal=bal*(1+rm)-w;mo++}
     if(bal>0){h=`한 달 ${fmt(want)}원씩 써도 60년이 지나도 돈이 남아요.<br><b class="big">사실상 안 떨어져요</b>(원금 유지)`}
-    else{const yr=mo/12;h=`한 달 ${fmt(want)}원씩(오늘 돈 기준, 물가만큼 해마다 늘려서) 쓰면<br><b class="big">은퇴 뒤 ${yr.toFixed(1)}년</b> 버텨요.`+(age?`<br>지금 ${age}살이면 은퇴는 ${age+y}살, 돈은 약 <b>${Math.round(age+y+yr)}살</b>까지 가요.`:'<br>지금 나이를 위 "더 설정"에 넣으면 몇 살까지인지 알려 줘요.')}
+    else{const yr=mo/12,f=1+inf/100,n0=want*Math.pow(f,y),n1=want*Math.pow(f,y+yr);
+      const a0s=age?`${age+y}살`:'은퇴 첫 해',a1s=age?`${Math.round(age+y+yr)}살`:'마지막 해';
+      h=`한 달 ${fmt(want)}원씩(오늘 돈 기준, 물가만큼 해마다 늘려서) 쓰면<br><b class="big">은퇴 뒤 ${yr.toFixed(1)}년</b> 버텨요.`+
+        `<table style="margin-top:8px"><tr><th></th><th>통장에서 나가는 돈</th><th>오늘 돈으로</th></tr><tr><td>${a0s}</td><td>월 ${fmt(n0)}원</td><td>${fmt(want)}원</td></tr><tr><td>${a1s}</td><td>월 ${fmt(n1)}원</td><td>${fmt(want)}원</td></tr></table>`+
+        (age?`<div style="margin-top:6px">지금 ${age}살이면 은퇴는 ${age+y}살, 돈은 약 <b>${Math.round(age+y+yr)}살</b>까지 가요.</div>`:'<div class="note">지금 나이를 위 "더 설정"에 넣으면 몇 살인지 알려 줘요.</div>')}
   }
   $('panel').innerHTML=h;
   const lb=real;$('cmp').innerHTML=`<b>물가 때문에 생기는 차이</b> (물가 ${inf}%)<br>명목 ${fmt(last.v)}원 → 오늘 돈 ${fmt(real)}원 (차이 ${fmt(last.v-real)}원)`;

@@ -20,7 +20,7 @@ button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
 .wrap{position:relative}
 svg{width:100%;height:auto;display:block;touch-action:pan-y}
 .tip{position:absolute;top:0;left:0;font-size:11.5px;background:var(--bg);border:1px solid var(--mut);border-radius:5px;padding:2px 6px;pointer-events:none;white-space:nowrap}
-.up{color:#e0242f}.dn{color:#1f6fe0}
+.ma{color:#e0242f;font-weight:600}.up{color:#e0242f}.dn{color:#1f6fe0}
 #foot{font-size:11px;color:var(--mut)}
 </style>
 </head>
@@ -40,9 +40,10 @@ function draw(sr,d){
   if(!rows.length)return `<div class="card"><div class="nm">${d.name}</div><div class="err">데이터를 못 받았습니다${d.error?' ('+esc(d.error)+')':''}</div></div>`;
   const last=rows[rows.length-1];
   const cut=new Date(Date.parse(last[0]+'T00:00:00Z')-years*365*86400e3).toISOString().slice(0,10);
-  rows=rows.filter(r=>r[0]>=cut);
+  const all=rows,MN=50;let acc=0;const maAll=all.map((r,i)=>{acc+=r[1];if(i>=MN)acc-=all[i-MN][1];return i>=MN-1?acc/MN:null});
+  const i0=Math.max(0,all.findIndex(r=>r[0]>=cut));rows=all.slice(i0);const mav=maAll.slice(i0);
   const week=rows.length>5?rows[rows.length-6]:rows[0], month=rows.length>21?rows[rows.length-22]:rows[0];
-  const vals=rows.map(r=>r[1]);let lo=Math.min(...vals),hi=Math.max(...vals);
+  const vals=rows.map(r=>r[1]);const _a=vals.concat(mav.filter(v=>v!=null));let lo=Math.min(..._a),hi=Math.max(..._a);
   const pad=(hi-lo)*0.08||0.1;lo-=pad;hi+=pad;
   const W=640,H=200,L=38,R=8,T=8,B=22;
   const x=i=>L+(W-L-R)*i/(rows.length-1), y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
@@ -50,12 +51,15 @@ function draw(sr,d){
   let g='';for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step){const yy=y(v).toFixed(1);g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="#8884" stroke-width=".6"/><text x="${L-4}" y="${(+yy+3).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity=".7">${+v.toFixed(2)}</text>`}
   let xl='';rows.forEach((r,i)=>{const m=r[0].slice(5,7),p=i?rows[i-1][0].slice(5,7):'';const ok=years>1?(m==='01'||m==='07'):(m%2===1);if(ok&&m!==p)xl+=`<text x="${x(i).toFixed(1)}" y="${H-6}" font-size="10" text-anchor="middle" fill="currentColor" opacity=".7">${r[0].slice(2,7)}</text>`});
   const pts=rows.map((r,i)=>x(i).toFixed(1)+','+y(r[1]).toFixed(1)).join(' ');
+  const mpts=mav.map((v,i)=>v==null?'':x(i).toFixed(1)+','+y(v).toFixed(1)).filter(Boolean).join(' ');
+  const lg=`<line x1="${L+8}" x2="${L+26}" y1="${T+11}" y2="${T+11}" stroke="#e0242f" stroke-width="3"/><text x="${L+32}" y="${T+16}" font-size="15" font-weight="700" fill="currentColor">50일선</text>`;
+  const mlast=mav[mav.length-1];
   const ref=sr.key==='move'?`<line x1="${L}" x2="${W-R}" y1="${y(100).toFixed(1)}" y2="${y(100).toFixed(1)}" stroke="#e8590c" stroke-width=".8" stroke-dasharray="4 3" ${100>lo&&100<hi?'':'visibility="hidden"'}/>`:'';
   const chg=(a,b)=>{const c=a-b;return `<span class="${c>0?'up':c<0?'dn':''}">${c>0?'+':''}${c.toFixed(sr.dec)}</span>`};
   return `<div class="card" data-k="${sr.key}"><div class="head"><span class="nm">${d.name}</span><span class="big">${last[1].toFixed(sr.dec)}${d.unit}</span></div>
-  <div class="sub">기준일 ${last[0]} · 1주 전 대비 ${chg(last[1],week[1])} · 1개월 전 대비 ${chg(last[1],month[1])} · ${years}년 최고 ${Math.max(...vals).toFixed(sr.dec)} / 최저 ${Math.min(...vals).toFixed(sr.dec)}</div>
+  <div class="sub">기준일 ${last[0]} · 1주 전 대비 ${chg(last[1],week[1])} · 1개월 전 대비 ${chg(last[1],month[1])} · ${years}년 최고 ${Math.max(...vals).toFixed(sr.dec)} / 최저 ${Math.min(...vals).toFixed(sr.dec)}${mlast!=null?` · <span class="ma">50일선 ${mlast.toFixed(sr.dec)}</span>`:''}</div>
   ${d.error?`<div class="err">갱신 실패${d.stale?' — 직전에 받은 값을 보여 줍니다':''} (${esc(d.error)})</div>`:''}
-  <div class="wrap"><svg viewBox="0 0 ${W} ${H}">${g}${ref}<polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-linejoin="round"/>${xl}<line class="cr" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="#888" stroke-width=".8" visibility="hidden"/><circle class="dot" r="3.5" fill="#3b82f6" visibility="hidden"/></svg><div class="tip" hidden></div></div>
+  <div class="wrap"><svg viewBox="0 0 ${W} ${H}">${g}${ref}<polyline points="${pts}" fill="none" stroke="#3b82f6" stroke-width="1.6" stroke-linejoin="round"/>${mpts?`<polyline points="${mpts}" fill="none" stroke="#e0242f" stroke-width="1.8" stroke-linejoin="round"/>`:''}${lg}${xl}<line class="cr" x1="0" x2="0" y1="${T}" y2="${H-B}" stroke="#888" stroke-width=".8" visibility="hidden"/><circle class="dot" r="3.5" fill="#3b82f6" visibility="hidden"/></svg><div class="tip" hidden></div></div>
   <div class="sub">${sr.note}</div></div>`;
 }
 function bind(){
@@ -63,15 +67,16 @@ function bind(){
     const sr=SERIES.find(s=>s.key===card.dataset.k),d=DATA[sr.key];
     const last=d.rows[d.rows.length-1];
     const cut=new Date(Date.parse(last[0]+'T00:00:00Z')-years*365*86400e3).toISOString().slice(0,10);
-    const rows=d.rows.filter(r=>r[0]>=cut);
+    const all=d.rows;let acc=0;const maAll=all.map((r,i)=>{acc+=r[1];if(i>=50)acc-=all[i-50][1];return i>=49?acc/50:null});
+    const i0=Math.max(0,all.findIndex(r=>r[0]>=cut));const rows=all.slice(i0),mav=maAll.slice(i0);
     const svg=card.querySelector('svg'),tip=card.querySelector('.tip'),cr=card.querySelector('.cr'),dot=card.querySelector('.dot');
-    const vals=rows.map(r=>r[1]);let lo=Math.min(...vals),hi=Math.max(...vals);const pad=(hi-lo)*0.08||0.1;lo-=pad;hi+=pad;
+    const _a=rows.map(r=>r[1]).concat(mav.filter(v=>v!=null));let lo=Math.min(..._a),hi=Math.max(..._a);const pad=(hi-lo)*0.08||0.1;lo-=pad;hi+=pad;
     const W=640,H=200,L=38,R=8,T=8,B=22;
     const mv=ev=>{const rc=svg.getBoundingClientRect();const cx=(ev.touches?ev.touches[0].clientX:ev.clientX);
       const px=(cx-rc.left)/rc.width*W;let i=Math.round((px-L)/(W-L-R)*(rows.length-1));i=Math.max(0,Math.min(rows.length-1,i));
       const X=L+(W-L-R)*i/(rows.length-1),Y=T+(H-T-B)*(hi-rows[i][1])/(hi-lo);
       cr.setAttribute('x1',X);cr.setAttribute('x2',X);cr.setAttribute('visibility','visible');dot.setAttribute('cx',X);dot.setAttribute('cy',Y);dot.setAttribute('visibility','visible');
-      tip.hidden=false;tip.textContent=rows[i][0]+'  '+rows[i][1].toFixed(sr.dec)+d.unit;
+      tip.hidden=false;tip.textContent=rows[i][0]+'  '+rows[i][1].toFixed(sr.dec)+d.unit+(mav[i]!=null?'  ·  50일선 '+mav[i].toFixed(sr.dec):'');
       const tx=X/W*rc.width;tip.style.left=Math.max(0,Math.min(rc.width-tip.offsetWidth,tx-tip.offsetWidth/2))+'px';};
     const out=()=>{cr.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.hidden=true};
     svg.addEventListener('mousemove',mv);svg.addEventListener('mouseleave',out);svg.addEventListener('touchstart',mv,{passive:true});svg.addEventListener('touchmove',mv,{passive:true});svg.addEventListener('touchend',out);

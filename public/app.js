@@ -64,8 +64,8 @@ const SECTIONS = [
   },
   {
     id: 'retire',
-    title: '낙원 계산기',
-    tabLabel: '낙원 계산기',
+    title: '은퇴 계산기',
+    tabLabel: '은퇴 계산기',
     custom: 'retire', // 모은 돈·저축·수익률로 은퇴 자금을 계산하는 페이지(/retire/)를 안에 넣는다
     items: [],
   },
@@ -915,7 +915,7 @@ function buildSections() {
     if (section.custom === 'retire') {
       const fr = document.createElement('iframe');
       fr.className = 'charts-frame';
-      fr.title = '낙원 계산기';
+      fr.title = '은퇴 계산기';
       fr.src = '/retire/';
       sec.appendChild(fr);
       continue;

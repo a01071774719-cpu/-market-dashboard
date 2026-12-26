@@ -44,7 +44,7 @@ svg{width:100%;height:auto;display:block}
 <table id="tb"></table>
 <div class="note">
 <b>명목 vs 오늘 돈 가치</b>: 명목은 통장에 찍히는 숫자예요. 물가가 오르면 같은 돈으로 살 수 있는 게 줄어서, 20년 뒤 1억은 오늘 돈으로 약 6천만 원어치예요. 그래서 <b>오늘 돈 가치</b>로 바꿔서 같이 보여 줘요.<br>
-저축을 해마다 늘리지 않으면 매달 넣는 돈의 가치는 물가만큼 해마다 줄어요. 그래서 늘리지 않은 결과와 물가만큼 늘린 결과를 나란히 보여 줘요.<br>
+'저축을 해마다 늘리는 %'와 '물가'는 따로예요. 저축 늘리기는 내가 넣는 돈을 바꾸고, 물가는 명목과 오늘 돈 가치의 차이만 보여 줘요. 서로 영향을 주지 않아요.<br>
 수익률은 해마다 같다고 가정한 계산이에요. 실제는 해마다 달라요. 투자 추천이 아니에요.
 </div>
 <script>
@@ -60,13 +60,12 @@ function sim(a0,r,y,s,g){ // 월 복리, 저축 증액은 해마다 한 번
 }
 function draw(){
   const a0=+$('a0').value||0,r=+$('r').value||0,y=Math.max(1,Math.min(60,+$('y').value||1)),s=+$('s').value||0,g=+$('g').value||0,inf=+$('i').value||0;
-  const A=sim(a0,r,y,s,g),B=sim(a0,r,y,s,inf);   // B: 물가만큼 저축을 늘린 경우
+  const A=sim(a0,r,y,s,g);
   const last=A[A.length-1],real=last.v/Math.pow(1+inf/100,y),paid=last.paid;
   $('res').innerHTML=`<div class="big">${y}년 뒤 (명목, 통장에 찍히는 숫자)<b>${fmt(last.v)}원</b></div>
 <div>오늘 돈 가치로는<b>${fmt(real)}원</b></div><div>내가 넣은 돈 합계<b>${fmt(paid)}원</b></div>
 <div>수익 (명목)<b>${fmt(last.v-paid)}원</b></div><div>물가 뺀 연 수익률<b>${(((1+r/100)/(1+inf/100)-1)*100).toFixed(1)}%</b></div>`;
-  const lb=B[B.length-1],rb=lb.v/Math.pow(1+inf/100,y);
-  $('cmp').innerHTML=`<b>저축을 안 늘리면 vs 물가만큼 늘리면</b><br>안 늘림(${g}%): 명목 ${fmt(last.v)}원 · 오늘 돈 ${fmt(real)}원<br>물가만큼 늘림(${inf}%): 명목 ${fmt(lb.v)}원 · 오늘 돈 ${fmt(rb)}원<br>차이는 오늘 돈으로 <b>${fmt(rb-real)}원</b>`;
+  $('cmp').innerHTML=`<b>물가 때문에 생기는 차이</b> (물가 ${inf}%)<br>통장에 찍히는 숫자(명목) <b>${fmt(last.v)}원</b><br>오늘 돈으로 바꾸면(실질) <b>${fmt(real)}원</b><br>차이 <b>${fmt(last.v-real)}원</b> — 물가 때문에 줄어든 몫이에요`;
   // 그래프: 명목, 오늘 돈 가치, 넣은 돈
   const W=340,H=140,T=A.length-1,mx=Math.max(...A.map(p=>p.v));
   const X=t=>6+t*(W-12)/T,Y=v=>H-6-v/mx*(H-14);

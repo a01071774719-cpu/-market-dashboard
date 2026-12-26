@@ -5,84 +5,95 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>낙원 계산기</title>
 <style>
-:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:#e0242f;--dn:#1f6fe0}
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--ac:#3b82f6}
 @media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 18px}
-.how{background:var(--card);border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12.5px;line-height:1.65}
 .g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
-label{display:block;font-size:11.5px;color:var(--mut)}
+label{display:block;font-size:11.5px;color:var(--mut);margin-bottom:2px}
 input{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border:1px solid var(--mut);border-radius:6px;background:var(--bg);color:var(--fg)}
-.res{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
-.res div{background:var(--card);border-radius:8px;padding:8px;text-align:center;font-size:11.5px;color:var(--mut)}
-.res b{display:block;font-size:19px;color:var(--fg);font-variant-numeric:tabular-nums}
-.big{grid-column:1/3}
-.big b{font-size:24px}
+.hint{font-size:12px;color:var(--mut);margin:-2px 0 8px}
+.hint a{color:var(--ac);text-decoration:underline}
+details{background:var(--card);border-radius:8px;padding:6px 10px;margin:8px 0;font-size:12.5px}
+summary{cursor:pointer;color:var(--mut);padding:2px 0}
+details .g{margin:8px 0 4px}
+.top{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.top div{background:var(--card);border-radius:10px;padding:10px 6px;text-align:center;font-size:11.5px;color:var(--mut)}
+.top b{display:block;font-size:24px;color:var(--fg);font-variant-numeric:tabular-nums}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0 6px}
+.seg button{font:inherit;font-size:13px;padding:8px 2px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:8px}
+.seg button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.panel{background:var(--card);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.75}
+.panel b{font-size:15px}
+.panel .big{font-size:22px;display:block;margin:2px 0}
+.note{font-size:11.5px;color:var(--mut);line-height:1.65;margin-top:8px}
+svg{width:100%;height:auto;display:block}
 table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 th,td{padding:5px 3px;text-align:right;border-bottom:1px solid #8884}
 th{color:var(--mut);font-weight:600;font-size:11.5px}
 th:first-child,td:first-child{text-align:left}
-h3{font-size:13.5px;margin:14px 0 4px}
-.note{font-size:12px;color:var(--mut);line-height:1.65;margin-top:8px}
-svg{width:100%;height:auto;display:block}
-.cmp{background:var(--card);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.7;margin-top:8px}
 </style>
 </head>
 <body>
-<div class="how"><b>어떻게 쓰나요?</b> 지금 모은 돈, 1년 수익률, 몇 년 뒤인지만 넣으면 돼요. 매달 저축하면 같이 넣어 보세요. 돈 단위는 <b>만원</b>이에요(5000 = 5천만 원).</div>
 <div class="g">
 <div><label>지금 모은 돈 (만원)</label><input id="a0" type="number" inputmode="decimal" value="5000"></div>
-<div><label>연 수익률 (%)</label><input id="r" type="number" inputmode="decimal" value="6"></div>
-<div><label>몇 년 뒤 (년)</label><input id="y" type="number" inputmode="decimal" value="20"></div>
 <div><label>한 달 저축 (만원)</label><input id="s" type="number" inputmode="decimal" value="100"></div>
+<div><label>몇 년 뒤 (년)</label><input id="y" type="number" inputmode="decimal" value="20"></div>
+<div><label>연 수익률 (%)</label><input id="r" type="number" inputmode="decimal" value="6"></div>
+</div>
+<div class="hint">수익률을 모르겠으면 → <a href="#" id="goalloc">자산배분 탭에서 과거 성적 보기</a></div>
+<details><summary>더 설정 (저축 늘리기 · 물가 · 나이)</summary>
+<div class="g">
 <div><label>저축을 해마다 늘리는 % (안 늘리면 0)</label><input id="g" type="number" inputmode="decimal" value="0"></div>
 <div><label>물가 오름 연 (%)</label><input id="i" type="number" inputmode="decimal" value="2.5"></div>
+<div><label>지금 나이 (몰라도 돼요)</label><input id="age" type="number" inputmode="decimal" value="" placeholder="예: 40"></div>
 </div>
-<div class="g"><div><label>은퇴 뒤 쓰고 싶은 한 달 돈 (만원, 오늘 돈 기준)</label><input id="m" type="number" inputmode="decimal" value="300"></div></div>
-<div class="res" id="res"></div>
-<div class="cmp" id="paradise"></div>
-<div id="chart"></div>
-<div class="cmp" id="cmp"></div>
-<h3>5년마다 얼마가 되나요</h3>
-<table id="tb"></table>
-<div class="note">
-<b>명목 vs 오늘 돈 가치</b>: 명목은 통장에 찍히는 숫자예요. 물가가 오르면 같은 돈으로 살 수 있는 게 줄어서, 20년 뒤 1억은 오늘 돈으로 약 6천만 원어치예요. 그래서 <b>오늘 돈 가치</b>로 바꿔서 같이 보여 줘요.<br>
-'저축을 해마다 늘리는 %'와 '물가'는 따로예요. 저축 늘리기는 내가 넣는 돈을 바꾸고, 물가는 명목과 오늘 돈 가치의 차이만 보여 줘요. 서로 영향을 주지 않아요.<br>
-'은퇴 뒤 쓸 수 있는 돈'은 모은 돈의 원금은 그대로 두고, 물가를 뺀 수익만 쓴다고 본 단순한 계산이에요(오늘 돈 기준). 수익률은 해마다 같다고 가정한 계산이에요. 실제는 해마다 달라요. 투자 추천이 아니에요.
-</div>
+</details>
+<div class="top" id="top"></div>
+<div class="seg" id="seg"><button data-k="a" class="on">한 달 쓸 돈</button><button data-k="b">얼마 있어야</button><button data-k="c">몇 살까지</button></div>
+<div id="wantbox" style="display:none;margin:6px 0"><label>은퇴 뒤 쓰고 싶은 한 달 돈 (만원, 오늘 돈 기준)</label><input id="m" type="number" inputmode="decimal" value="300"></div>
+<div class="panel" id="panel"></div>
+<details><summary>자세히 보기 (그래프 · 5년마다 표 · 물가 차이)</summary>
+<div id="chart"></div><div id="cmp" style="line-height:1.7;margin:6px 0"></div><table id="tb"></table>
+</details>
+<div class="note">모든 계산은 수익률이 해마다 같다는 가정이에요. 실제는 해마다 달라요. 투자 추천이 아니에요.<br>
+<b>명목</b>은 통장에 찍히는 숫자, <b>오늘 돈 가치</b>는 물가를 뺀 값이에요(20년 뒤 1억은 오늘 돈으로 약 6천만 원어치). '저축 늘리기'와 '물가'는 따로 계산해요.<br>
+'한 달 쓸 돈'은 모은 돈 원금은 두고 물가 뺀 수익만 쓴다고 본 단순 계산이에요.</div>
 <script>
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);let tab='a';
 const fmt=v=>{const m=Math.round(v);if(Math.abs(m)>=10000){const e=m/10000;return (e>=100?Math.round(e).toLocaleString():e.toFixed(1))+'억'}return m.toLocaleString()+'만'};
-function sim(a0,r,y,s,g){ // 월 복리, 저축 증액은 해마다 한 번
-  const rm=Math.pow(1+r/100,1/12)-1,out=[{t:0,v:a0,paid:a0}];let A=a0,paid=a0,mon=s;
-  for(let m=1;m<=Math.round(y*12);m++){
-    A=A*(1+rm)+mon;paid+=mon;
-    if(m%12===0){out.push({t:m/12,v:A,paid});mon*=1+g/100}
-  }
-  return out;
-}
+function sim(a0,r,y,s,g){const rm=Math.pow(1+r/100,1/12)-1,out=[{t:0,v:a0,paid:a0}];let A=a0,paid=a0,mon=s;
+  for(let m=1;m<=Math.round(y*12);m++){A=A*(1+rm)+mon;paid+=mon;if(m%12===0){out.push({t:m/12,v:A,paid});mon*=1+g/100}}return out}
 function draw(){
-  const a0=+$('a0').value||0,r=+$('r').value||0,y=Math.max(1,Math.min(60,+$('y').value||1)),s=+$('s').value||0,g=+$('g').value||0,inf=+$('i').value||0;
-  const A=sim(a0,r,y,s,g);
-  const last=A[A.length-1],real=last.v/Math.pow(1+inf/100,y),paid=last.paid;
-  $('res').innerHTML=`<div class="big">${y}년 뒤 (명목, 통장에 찍히는 숫자)<b>${fmt(last.v)}원</b></div>
-<div>오늘 돈 가치로는<b>${fmt(real)}원</b></div><div>내가 넣은 돈 합계<b>${fmt(paid)}원</b></div>
-<div>수익 (명목)<b>${fmt(last.v-paid)}원</b></div><div>물가 뺀 연 수익률<b>${(((1+r/100)/(1+inf/100)-1)*100).toFixed(1)}%</b></div>`;
-  const rr=(1+r/100)/(1+inf/100)-1;
-  if(rr>0){
-    const mon=real*rr/12,need=(+$('m').value||0)*12/rr,needNom=need*Math.pow(1+inf/100,y),pct=real/need*100;
-    $('paradise').innerHTML=`<b>은퇴 뒤 한 달에 쓸 수 있는 돈</b><br>모은 돈(오늘 돈 ${fmt(real)}원)을 그대로 두고 물가 뺀 수익(연 ${(rr*100).toFixed(1)}%)만 쓰면 <b>한 달 ${fmt(mon)}원</b> (오늘 돈 기준)이에요.<br><br><b>한 달 ${fmt(+$('m').value||0)}원을 쓰려면</b><br>오늘 돈으로 <b>${fmt(need)}원</b>이 있어야 해요. ${y}년 뒤 통장 숫자로는 <b>${fmt(needNom)}원</b>이에요.<br>지금 계산으로는 목표의 <b>${pct.toFixed(0)}%</b>${pct>=100?'를 채워요':'까지 와요 (부족 '+fmt(need-real)+'원)'}.`;
-  }else $('paradise').innerHTML='<b>은퇴 뒤 한 달에 쓸 수 있는 돈</b><br>수익률이 물가보다 낮아서(물가 뺀 수익률 '+(rr*100).toFixed(1)+'%) 원금을 그대로 둔 채 쓸 수 있는 돈이 없어요. 수익률이나 물가를 바꿔 보세요.';
-  $('cmp').innerHTML=`<b>물가 때문에 생기는 차이</b> (물가 ${inf}%)<br>통장에 찍히는 숫자(명목) <b>${fmt(last.v)}원</b><br>오늘 돈으로 바꾸면(실질) <b>${fmt(real)}원</b><br>차이 <b>${fmt(last.v-real)}원</b> — 물가 때문에 줄어든 몫이에요`;
-  // 그래프: 명목, 오늘 돈 가치, 넣은 돈
-  const W=340,H=140,T=A.length-1,mx=Math.max(...A.map(p=>p.v));
-  const X=t=>6+t*(W-12)/T,Y=v=>H-6-v/mx*(H-14);
+  const a0=+$('a0').value||0,r=+$('r').value||0,y=Math.max(1,Math.min(60,+$('y').value||1)),s=+$('s').value||0,g=+$('g').value||0,inf=+$('i').value||0,age=+$('age').value||0,want=+$('m').value||0;
+  const A=sim(a0,r,y,s,g),last=A[A.length-1],real=last.v/Math.pow(1+inf/100,y),rr=(1+r/100)/(1+inf/100)-1;
+  $('top').innerHTML=`<div>${y}년 뒤 통장 숫자<br>(명목)<b>${fmt(last.v)}원</b></div><div>오늘 돈으로는<br>(물가 뺀 값)<b>${fmt(real)}원</b></div>`;
+  $('wantbox').style.display=tab==='a'?'none':'block';
+  let h='';
+  if(tab==='a'){
+    h=rr>0?`모은 돈(오늘 돈 ${fmt(real)}원)을 그대로 두고, 물가 뺀 수익(연 ${(rr*100).toFixed(1)}%)만 쓰면<br><b class="big">한 달 ${fmt(real*rr/12)}원</b>(오늘 돈 기준)`:lowmsg(rr)
+  }else if(tab==='b'){
+    if(rr>0){const need=want*12/rr,nom=need*Math.pow(1+inf/100,y),pct=real/need*100;
+      h=`한 달 ${fmt(want)}원을 쓰려면 오늘 돈으로<br><b class="big">${fmt(need)}원</b>이 있어야 해요.<br>${y}년 뒤 통장 숫자로는 ${fmt(nom)}원이에요.<br>지금 계산으로는 목표의 <b>${pct.toFixed(0)}%</b>${pct>=100?'를 채워요':'까지 와요 (부족 '+fmt(need-real)+'원)'}.`}else h=lowmsg(rr)
+  }else{
+    const rm=Math.pow(1+rr,1/12)-1;let bal=real,mo=0;const w=want;
+    while(bal>0&&mo<720){bal=bal*(1+rm)-w;mo++}
+    if(bal>0){h=`한 달 ${fmt(want)}원씩 써도 60년이 지나도 돈이 남아요.<br><b class="big">사실상 안 떨어져요</b>(원금 유지)`}
+    else{const yr=mo/12;h=`한 달 ${fmt(want)}원씩(오늘 돈 기준, 물가만큼 해마다 늘려서) 쓰면<br><b class="big">은퇴 뒤 ${yr.toFixed(1)}년</b> 버텨요.`+(age?`<br>지금 ${age}살이면 은퇴는 ${age+y}살, 돈은 약 <b>${Math.round(age+y+yr)}살</b>까지 가요.`:'<br>지금 나이를 위 "더 설정"에 넣으면 몇 살까지인지 알려 줘요.')}
+  }
+  $('panel').innerHTML=h;
+  const lb=real;$('cmp').innerHTML=`<b>물가 때문에 생기는 차이</b> (물가 ${inf}%)<br>명목 ${fmt(last.v)}원 → 오늘 돈 ${fmt(real)}원 (차이 ${fmt(last.v-real)}원)`;
+  const W=340,H=130,T=A.length-1,mx=Math.max(...A.map(p=>p.v));const X=t=>6+t*(W-12)/T,Y=v=>H-6-v/mx*(H-14);
   const ln=(f,c,d)=>`<path d="${A.map((p,k)=>(k?'L':'M')+X(p.t).toFixed(1)+' '+Y(f(p)).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2" ${d?'stroke-dasharray="4 3"':''}/>`;
   $('chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}">${ln(p=>p.v,'#e0242f')}${ln(p=>p.v/Math.pow(1+inf/100,p.t),'#1f6fe0')}${ln(p=>p.paid,'#8a8f98',1)}</svg><div class="note" style="margin:0"><span style="color:#e0242f">━ 명목</span> &nbsp;<span style="color:#1f6fe0">━ 오늘 돈 가치</span> &nbsp;<span style="color:#8a8f98">┅ 넣은 돈</span></div>`;
-  let h='<tr><th>몇 년 뒤</th><th>명목</th><th>오늘 돈</th><th>넣은 돈</th></tr>';
-  for(const p of A){if(p.t===0||p.t%5===0||p.t===T)h+=`<tr><td>${p.t}년</td><td>${fmt(p.v)}</td><td>${fmt(p.v/Math.pow(1+inf/100,p.t))}</td><td>${fmt(p.paid)}</td></tr>`}
-  $('tb').innerHTML=h;
+  let t='<tr><th>몇 년 뒤</th><th>명목</th><th>오늘 돈</th><th>넣은 돈</th></tr>';
+  for(const p of A)if(p.t===0||p.t%5===0||p.t===T)t+=`<tr><td>${p.t}년</td><td>${fmt(p.v)}</td><td>${fmt(p.v/Math.pow(1+inf/100,p.t))}</td><td>${fmt(p.paid)}</td></tr>`;
+  $('tb').innerHTML=t;
 }
-document.querySelectorAll('input').forEach(e=>e.addEventListener('input',draw));draw();
+const lowmsg=rr=>`수익률이 물가보다 낮아서(물가 뺀 수익률 ${(rr*100).toFixed(1)}%) 원금을 둔 채 쓸 수 있는 돈이 없어요. 수익률이나 물가를 바꿔 보세요.`;
+document.querySelectorAll('input').forEach(e=>e.addEventListener('input',draw));
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.k;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));draw()});
+$('goalloc').addEventListener('click',e=>{e.preventDefault();try{parent.showTab('staticalloc')}catch(_){}});
+draw();
 </script>
 </body>
 </html>

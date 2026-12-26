@@ -2684,7 +2684,7 @@ const MODES_KR = {
   },
   summer: {
     label: '5~10월 25',
-    rows: [['us', 25 / 3], ['kr', 25 / 3], ['cn', 25 / 3], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
+    rows: [['us', 8.5], ['kr', 8.5], ['cn', 8], ['kbond', 12.5], ['ubond', 12.5], ['gold', 25]],
     cash: [['usd', 12.5], ['krw', 12.5]],
   },
 };
@@ -2713,7 +2713,7 @@ const MODES_US = {
   },
   summer: {
     label: '5~10월 25',
-    rows: [['us', 25 / 3], ['kr', 25 / 3], ['cn', 25 / 3], ['ubond', 25], ['gold', 25]],
+    rows: [['us', 8.5], ['kr', 8.5], ['cn', 8], ['ubond', 25], ['gold', 25]],
     cash: [['usd', 25]],
   },
 };

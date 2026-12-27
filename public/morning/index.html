@@ -49,9 +49,9 @@ h2 .ct{margin-left:auto;font-weight:400;font-size:12px;color:var(--mut)}
 <body>
 <div id="bar"><button id="re">새로고침</button><button id="dr" hidden>7:10 초안 보기</button><span id="stamp"></span></div>
 <div id="top"></div>
-<div id="sum">불러오는 중…</div>
+<div id="sum" hidden></div>
 <div id="list"></div>
-<div id="foot">시세는 야후 파이낸스 일봉(전날 종가 대비 등락률)이에요. 1분마다 저절로 새로 받아요. 야후가 안 되면 이지 인베스팅(하루쯤 늦을 수 있음)을, 그것도 안 되면 마지막 값을 보여 주고 줄 옆에 표시해요. 한국시간 7시 10분 이후 처음 만든 화면은 "7:10 초안"으로 따로 볼 수 있어요. 선물·환율·금·비트코인은 24시간 움직이는 값이라 "지금" 기준이에요. 투자 추천이 아니에요.</div>
+<div id="foot">시세는 야후 파이낸스 일봉(전날 종가 대비 등락률)이에요. 비트코인·이더리움은 한국시간 오전 9시(야후 일봉이 하루를 시작하는 시각) 시가 대비예요. 1분마다 저절로 새로 받아요. 야후가 안 되면 이지 인베스팅(하루쯤 늦을 수 있음)을, 그것도 안 되면 마지막 값을 보여 주고 줄 옆에 표시해요. 한국시간 7시 10분 이후 처음 만든 화면은 "7:10 초안"으로 따로 볼 수 있어요. 선물·환율·금·비트코인은 24시간 움직이는 값이라 "지금" 기준이에요. 투자 추천이 아니에요.</div>
 <script>
 const GROUPS=[['us','미국 증시'],['bigtech','미국 주요 종목'],['fut','미국 선물 (지금)'],['kr','한국 증시'],['ind','지표 (금리·환율·원자재·코인)']];
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -62,9 +62,10 @@ function row(q){
   const cls=q.pct>0?'up':q.pct<0?'dn':'';
   const chg=q.bp!=null?(q.bp>0?'+':q.bp<0?'−':'')+Math.abs(q.bp).toFixed(1)+'bp':(q.pct>0?'+':q.pct<0?'−':'')+Math.abs(q.pct).toFixed(2)+'%';
   const src=q.src==='backup'?' · 예비 통로':q.src==='stale'?' · 이전 값':'';
-  const tag=(q.h24&&!src)?'':` <small>${q.h24?'':md(q.date)}${q.live?' 장중':''}${src}</small>`;
+  const tag=(q.h24&&!src&&q.base!=='open')?'':` <small>${q.h24?'':md(q.date)}${q.base==='open'?'오늘 9시~':''}${q.live?' 장중':''}${src}</small>`;
   return `<div class="row"><span class="nm">${esc(q.name)}${tag}</span><span class="r"><span class="px">${q.unit==='$'?'$':''}${num(q.price,q.dig)}${q.unit&&q.unit!=='$'?q.unit:''}</span><span class="pc ${cls}">${chg}</span></span></div>`;
 }
+function hms(ms){const d=new Date(ms+9*3600e3);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0')+':'+String(d.getUTCSeconds()).padStart(2,'0');}
 function hm(ms){const d=new Date(ms+9*3600e3);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}
 const TOPA=[['kospi','indices'],['kosdaq','indices'],['spx','indices'],['ndx','indices'],['dji','indices'],['nik','indices'],['hsi','indices'],['vix','indices']];
 const TOPB=[['us10y','rates'],['dxy','fx'],['usdkrw','fx'],['gold','commodities'],['silver','commodities'],['btc','coin'],['eth','coin'],['wti','commodities']];
@@ -76,7 +77,7 @@ function card(q,tab){
   const chg=q.bp!=null?(q.bp>0?'+':q.bp<0?'−':'')+Math.abs(q.bp).toFixed(1)+'bp':(q.pct>0?'+':q.pct<0?'−':'')+Math.abs(q.pct).toFixed(2)+'%';
   const d=q.key==='gold'||q.key==='btc'||q.key==='wti'?(q.key==='btc'?0:1):q.dig;
   const px=(q.unit==='$'?'$':'')+num(q.price,q.key==='usdkrw'?0:d)+(q.key==='us10y'?'%':'');
-  const tg=q.src==='backup'?'예비 '+md(q.date):q.src==='stale'?'이전 값 '+md(q.date):q.h24?'지금':q.live?'장중':md(q.date)+' 종가';
+  const tg=q.src==='backup'?'예비 '+md(q.date):q.src==='stale'?'이전 값 '+md(q.date):q.base==='open'?'오늘 9시~':q.h24?'지금':q.live?'장중':md(q.date)+' 종가';
   return `<button class="cd" data-t="${tab}"><div class="n">${esc(nm)}</div><div class="v">${px}</div><div class="c ${cls}">${chg}</div><div class="t${q.live||(q.h24&&!q.src)?' lv':''}">${tg}</div></button>`;
 }
 function topHtml(j){
@@ -89,23 +90,27 @@ function topHtml(j){
 document.getElementById('top').addEventListener('click',e=>{const b=e.target.closest('.cd');if(b&&parent!==window)parent.postMessage({go:b.dataset.t},location.origin);});
 const OPEN=new Set(); // 펼쳐 둔 묶음(1분마다 화면을 다시 그려도 유지)
 document.getElementById('list').addEventListener('click',e=>{const b=e.target.closest('h2 button');if(!b)return;const g=b.dataset.g,o=!OPEN.has(g);o?OPEN.add(g):OPEN.delete(g);b.setAttribute('aria-expanded',o);b.querySelector('.ar').classList.toggle('o',o);b.parentElement.nextElementSibling.hidden=!o;});
-let showDraft=false;
-async function load(){
-  const b=document.getElementById('re');b.disabled=true;
+let showDraft=false;let LASTSIG='';
+async function load(manual){
+  const b=document.getElementById('re');b.disabled=true;if(manual)b.textContent='받는 중…';
+  const sum=document.getElementById('sum');
   try{
-    const r=await fetch('/api/morning'+(showDraft?'?draft=1':''));const j=await r.json();
+    const r=await fetch('/api/morning'+(showDraft?'?draft=1':manual?'?fresh=1':''));const j=await r.json();
     if(!r.ok||j.error)throw new Error(j.error||'HTTP '+r.status);
-    if(j.mode==='nodraft'){showDraft=false;return load();}
+    if(j.mode==='nodraft'){showDraft=false;return load(manual);}
     document.getElementById('dr').hidden=!j.draftAt;
     document.getElementById('dr').textContent=showDraft?'지금 값으로 돌아가기':'7:10 초안 보기';
     document.getElementById('top').innerHTML=topHtml(j);
-    document.getElementById('sum').innerHTML=(j.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'정리할 자료가 없어요';
+    sum.hidden=true;sum.textContent='';
     document.getElementById('list').innerHTML=GROUPS.map(([g,t])=>{const rows=j.items.filter(x=>x.group===g);const o=OPEN.has(g);return rows.length?`<h2><button type="button" data-g="${g}" aria-expanded="${o}"><span class="ar${o?' o':''}">▶</span>${t}<span class="ct">${rows.length}개</span></button></h2><div class="gl"${o?'':' hidden'}>`+rows.map(row).join('')+'</div>':'';}).join('');
-    document.getElementById('stamp').textContent=(j.mode==='draft'?'7:10 초안 · ':'지금 값 (1분마다 자동 갱신) · ')+hm(j.builtAt)+' 기준'+(j.mode==='draft'?' (한국시간 7시 10분 이후 처음 만든 화면)':'');
-  }catch(e){document.getElementById('sum').textContent='시황을 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.';}
-  b.disabled=false;
+    const sig=j.items.map(x=>x.key+':'+x.price).join('|');const changed=sig!==LASTSIG;LASTSIG=sig;
+    let t=(j.mode==='draft'?'7:10 초안 · ':'지금 값 (1분마다 자동 갱신) · ')+hm(j.builtAt)+' 기준'+(j.mode==='draft'?' (한국시간 7시 10분 이후 처음 만든 화면)':'');
+    if(manual)t='방금 확인했어요 '+hms(Date.now())+(changed?'':' · 바뀐 값이 없어요(주말·휴장이거나 아직 새 값이 없어요)')+' · '+t;
+    document.getElementById('stamp').textContent=t;
+  }catch(e){sum.hidden=false;sum.textContent='시황을 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.';}
+  b.disabled=false;b.textContent='새로고침';
 }
-document.getElementById('re').onclick=()=>load();
+document.getElementById('re').onclick=()=>load(true);
 document.getElementById('dr').onclick=()=>{showDraft=!showDraft;load();};
 load();
 setInterval(()=>{if(!showDraft&&!document.hidden)load();},60000);

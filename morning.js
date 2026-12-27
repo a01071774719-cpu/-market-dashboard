@@ -30,8 +30,8 @@ const ITEMS = [
   { key: 'wti', sym: 'CL=F', name: 'WTI 원유', group: 'ind', dig: 2, unit: '$', h24: true },
   { key: 'gold', sym: 'GC=F', name: '금', group: 'ind', dig: 2, unit: '$', h24: true },
   { key: 'silver', sym: 'SI=F', name: '은', group: 'ind', dig: 2, unit: '$', h24: true },
-  { key: 'btc', sym: 'BTC-USD', name: '비트코인', group: 'ind', dig: 0, unit: '$', h24: true },
-  { key: 'eth', sym: 'ETH-USD', name: '이더리움', group: 'ind', dig: 0, unit: '$', h24: true },
+  { key: 'btc', sym: 'BTC-USD', name: '비트코인', group: 'ind', dig: 0, unit: '$', h24: true, dayOpen: true },
+  { key: 'eth', sym: 'ETH-USD', name: '이더리움', group: 'ind', dig: 0, unit: '$', h24: true, dayOpen: true },
 ];
 
 function dateIn(tz, epochSec) {
@@ -49,10 +49,16 @@ function quoteFrom(it, chart, nowSec) {
   const days = [...byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   if (days.length < 2) return { ...meta(it), error: '자료 부족' };
   const [d1, c1] = days[days.length - 1];
-  const [, c0] = days[days.length - 2];
+  let [, c0] = days[days.length - 2];
+  // 코인은 '오늘(한국 9시, UTC 0시) 시가' 기준. 야후가 어제 봉을 빈칸으로 줄 때 이틀 전 종가와 비교하는 일을 막는다.
+  let base = '';
+  if (it.dayOpen && chart.series && chart.series.length) {
+    const lb = chart.series[chart.series.length - 1];
+    if (dateIn(tz, lb.time) === d1 && d1 === dateIn(tz, nowSec) && lb.open > 0) { c0 = lb.open; base = 'open'; }
+  }
   const live = !it.h24 && chart.tradingStart && chart.tradingEnd && nowSec >= chart.tradingStart && nowSec < chart.tradingEnd;
   const chg = c1 - c0;
-  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo' };
+  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo', base };
 }
 function meta(it) { return { key: it.key, name: it.name, group: it.group, dig: it.dig, unit: it.unit || '', h24: !!it.h24 }; }
 

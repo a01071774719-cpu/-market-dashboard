@@ -2957,7 +2957,7 @@ app.get('/api/morning', async (req, res) => {
       return res.json({ mode: 'nodraft' });
     }
     const age = morningLive ? Date.now() - morningLive.builtAt : Infinity;
-    if (age > 45 * 1000) morningLive = await morningBuild(); // 기본은 지금 값(45초 안에 또 부르면 같은 값)
+    if (age > (req.query.fresh === '1' ? 8 * 1000 : 45 * 1000)) morningLive = await morningBuild(); // 기본은 지금 값(45초 안에 또 부르면 같은 값)
     if (!draft && kn.min >= 7 * 60 + 10 && morningLive.items.some((x) => !x.error)) draft = morningDraft = { kstDate: kn.date, at: morningLive.builtAt, data: morningLive };
     res.json({ mode: 'live', ...morningLive, draftAt: draft ? draft.at : null });
   } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }

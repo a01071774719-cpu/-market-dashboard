@@ -261,7 +261,7 @@ const REFRESH_MS = 20000; // 20초 폴링
 const LIVE_THRESHOLD_S = 90; // 데이터가 90초 이내면 "실시간"으로 간주
 
 // mode: 'auto'(지연 시 선물 자동전환) | 'spot'(지수 고정) | 'fut'(선물 고정)
-const state = { mode: 'auto', tab: 'indices', view: 'cards' }; // 기본 탭: 지수, 기본 모드: 자동, 기본 뷰: 시세
+const state = { mode: 'auto', tab: 'morning', view: 'cards' }; // 기본 탭: 시황, 기본 모드: 자동, 기본 뷰: 시세
 const cards = {}; // key -> { item, el, chart, series, refs, trend? }
 // 원자재 탭의 금(GC=F) 카드가 마지막으로 받은 값. "게으른 전략" 탭의 금 항목이 이 값을 그대로 쓴다.
 // (null = 아직 못 받음, {error} = 받기 실패)

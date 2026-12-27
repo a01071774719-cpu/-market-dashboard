@@ -22,6 +22,8 @@ h2{font-size:14px;margin:14px 0 6px}
 .cell .m{font-size:12px;font-weight:700}
 .cell .a{font-size:17px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums}
 .cell .w{font-size:11px;color:var(--mut)}
+.cell .md{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.cell .wn{font-size:9.5px;line-height:1.3;color:#c2410c;margin-top:2px}
 .yrs{max-height:260px;overflow:auto;border-radius:8px;background:var(--card);padding:6px 8px}
 .yr{display:flex;align-items:center;gap:6px;font-size:12px;padding:2px 0;font-variant-numeric:tabular-nums}
 .yr .y{width:34px;color:var(--mut)}
@@ -57,23 +59,24 @@ function med(a){a=a.slice().sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)
 function tint(v,cap){const k=Math.min(Math.abs(v)/cap,1);return 'rgba('+(v>=0?'var(--up)':'var(--dn)')+','+(0.10+0.55*k).toFixed(2)+')'}
 // 월별 등락: 달 끝 종가끼리 비교. 아직 안 끝난 달은 뺀다.
 function stats(a,today){
-  let rows=a.rows.slice();
-  if(a.last&&rows.length&&rows[rows.length-1][0]===a.last.slice(0,7)&&a.last.slice(0,7)===today.slice(0,7))rows.pop();
+  let rows=a.rows.slice(),part=null;
+  if(a.last&&rows.length&&rows[rows.length-1][0]===a.last.slice(0,7)&&a.last.slice(0,7)===today.slice(0,7)){part=+today.slice(5,7);rows.pop()}
   const by=Array.from({length:12},()=>[]);
   for(let i=1;i<rows.length;i++){
     const [ym,c]=rows[i],p=rows[i-1][1];
     if(!(c>0&&p>0))continue;
     by[+ym.slice(5,7)-1].push({y:+ym.slice(0,4),r:c/p-1});
   }
-  const m=by.map(l=>({n:l.length,avg:l.reduce((s,x)=>s+x.r,0)/(l.length||1),med:l.length?med(l.map(x=>x.r)):0,up:l.filter(x=>x.r>0).length,list:l}));
-  return {m,from:by[0][0]?by[0][0].y:rows[0][0].slice(0,4)};
+  const endY=+today.slice(0,4)-1; // 마지막으로 끝난 해부터 5개 연도
+  const m=by.map(l=>{const l5=l.filter(x=>x.y>=endY-4&&x.y<=endY);return {n:l.length,n5:l5.length,avg5:l5.length?l5.reduce((s,x)=>s+x.r,0)/l5.length:0,up5:l5.filter(x=>x.r>0).length,avg:l.reduce((s,x)=>s+x.r,0)/(l.length||1),med:l.length?med(l.map(x=>x.r)):0,up:l.filter(x=>x.r>0).length,list:l}});
+  return {m,part,y5:(endY-4)+'~'+endY,from:by[0][0]?by[0][0].y:rows[0][0].slice(0,4)};
 }
 function render(){
   const S={};for(const k of ORDER){const a=DATA.assets.find(x=>x.key===k);if(a)S[k]=stats(a,DATA.today)}
   const s=S[cur];
   document.getElementById('bar').innerHTML=ORDER.map(k=>'<button data-k="'+k+'" class="'+(k===cur?'on':'')+'">'+NAMES[k]+'</button>').join('');
   const minY=Math.min(...s.m.map(x=>x.list.length?x.list[0].y:9999)),maxY=Math.max(...s.m.map(x=>x.list.length?x.list[x.list.length-1].y:0));
-  document.getElementById('sub').textContent='자료: '+minY+'~'+maxY+'년 ('+s.m[0].n+'년치 이상)';
+  document.getElementById('sub').textContent='자료: '+minY+'~'+maxY+'년 ('+s.m[0].n+'년치 이상)'+(s.part?' · 올해 '+s.part+'월은 진행 중이라 제외':'');
   const idx=s.m.map((x,i)=>i);
   const strong=idx.slice().sort((a,b)=>s.m[b].avg-s.m[a].avg).slice(0,3).sort((a,b)=>a-b);
   const weak=idx.slice().sort((a,b)=>s.m[a].avg-s.m[b].avg).slice(0,3).sort((a,b)=>a-b);
@@ -81,11 +84,13 @@ function render(){
   let h='<div class="say"><b>'+NAMES[cur]+'</b>은 평균으로 보면<br><b class="u">잘 오른 달: '+mm(strong)+'</b><br><b class="d">약했던 달: '+mm(weak)+'</b></div>';
   h+='<h2>달마다 평균 등락 <span style="font-weight:400;font-size:11px;color:var(--mut)">(달을 눌러 보세요 👆 그 달의 전적이 아래에 나와요)</span></h2><div class="grid">';
   const cap=Math.max(...s.m.map(x=>Math.abs(x.avg)));
-  s.m.forEach((x,i)=>{h+='<div class="cell'+(selM===i?' sel':'')+'" data-m="'+i+'" style="background:'+tint(x.avg,cap)+'"><div class="m">'+(i+1)+'월</div><div class="a">'+pct(x.avg)+'</div><div class="w">'+x.n+'년 중 '+x.up+'번 오름</div></div>'});
+  s.m.forEach((x,i)=>{const opp=(x.avg>0)!==(x.med>0);let bg=tint(x.avg,cap);if(opp)bg=bg.replace(/,[0-9.]+\)$/,',0.10)');h+='<div class="cell'+(selM===i?' sel':'')+'" data-m="'+i+'" style="background:'+bg+'"><div class="m">'+(i+1)+'월</div><div class="a">'+pct(x.avg)+'</div><div class="md">중앙값 '+pct(x.med)+'</div><div class="w">'+x.n+'년 중 '+x.up+'번 오름</div>'+(opp?'<div class="wn">⚠ 평균은 몇 해의 큰 '+(x.avg>0?'상승':'하락')+'이 끌어올린 값</div>':'')+'</div>'});
   h+='</div>';
   if(selM!=null){
     const x=s.m[selM],cap2=Math.max(...x.list.map(z=>Math.abs(z.r)),0.01);
     h+='<h2>👇 '+(selM+1)+'월 과거 전적 <span style="font-weight:400;font-size:11px;color:var(--mut)">(위 달력에서 다른 달을 누르면 바뀌어요)</span></h2>';
+    h+='<div class="seg" style="grid-template-columns:repeat(2,1fr)"><div>전체 평균<b class="'+cls(x.avg)+'">'+pct(x.avg)+'</b>'+x.n+'년 중 '+x.up+'번 오름</div><div>최근 5년 평균 ('+s.y5+')<b class="'+cls(x.avg5)+'">'+pct(x.avg5)+'</b>'+x.n5+'년 중 '+x.up5+'번 오름</div></div>';
+    if(s.part===selM+1)h+='<div class="sub">올해 '+(selM+1)+'월은 진행 중이라 제외</div>';
     h+=acc('flow',(selM+1)+'월 안에서의 흐름','날짜별 평균');
     if(OPEN.flow)h+='<div class="accb" id="daily">계산 중…</div>';
     h+=acc('yrs','해마다 어땠나','가운데 값 '+pct(x.med));
@@ -97,7 +102,7 @@ function render(){
   if(OPEN.cmp){h+='<div class="accb"><table><tr><th></th>'+ORDER.map(k=>'<th>'+NAMES[k].replace('S&P 500','S&amp;P')+'<br>'+S[k].from+'~</th>').join('')+'</tr>';
   for(let i=0;i<12;i++){h+='<tr><td class="mm">'+(i+1)+'월</td>'+ORDER.map(k=>{const v=S[k].m[i].avg;return '<td class="'+cls(v)+'" style="background:'+tint(v,k==='btc'?0.2:0.04)+'">'+pct(v,1).replace('%','')+'</td>'}).join('')+'</tr>'}
   h+='</table></div>';}
-  h+='<div class="warn">비교표 숫자는 %예요. 자산마다 자료가 시작된 해가 달라서(비트코인은 2014년부터) 똑같이 견줄 순 없어요. 이건 과거 평균일 뿐 앞날을 알려주지 않아요. 해마다 들쭉날쭉했고, 가격 기준(배당 뺀 값)이에요.</div>';
+  h+='<div class="warn">비교표 숫자는 %예요. 자산마다 자료가 시작된 해가 달라서(비트코인은 2014년부터) 똑같이 견줄 순 없어요. 이건 과거 평균일 뿐 앞날을 알려주지 않아요. 평균은 큰 몇 해에 끌려갈 수 있어 중앙값도 함께 봐야 해요. 해마다 들쭉날쭉했고, 가격 기준(배당 뺀 값)이에요.</div>';
   document.getElementById('out').innerHTML=h;
   if(selM!=null&&OPEN.flow)loadDaily(cur,selM);
 }

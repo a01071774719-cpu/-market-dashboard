@@ -57,8 +57,12 @@ function quoteFrom(it, chart, nowSec) {
     if (dateIn(tz, lb.time) === d1 && lb.open > 0) { c0 = lb.open; base = 'open'; baseToday = d1 === dateIn(tz, nowSec); }
   }
   const live = !it.h24 && chart.tradingStart && chart.tradingEnd && nowSec >= chart.tradingStart && nowSec < chart.tradingEnd;
+  // 24시간 항목(금·은·유가·환율·선물 등)도 주말·휴일엔 멈춰 있다: 마지막 거래가 3시간보다 오래됐으면 '닫힘'
+  const mt = chart.marketTime;
+  const closed = !!(it.h24 && mt && nowSec - mt > 3 * 3600);
+  const lastTrade = closed ? dateIn('Asia/Seoul', mt) : '';
   const chg = c1 - c0;
-  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo', base, baseToday };
+  return { ...meta(it), closed, lastTrade, price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo', base, baseToday };
 }
 function meta(it) { return { key: it.key, name: it.name, group: it.group, dig: it.dig, unit: it.unit || '', h24: !!it.h24 }; }
 
@@ -93,7 +97,7 @@ function headline(q, signals) {
   if (by.gold) ind.push(`금 $${num(by.gold.price, 0)} (${sg(by.gold.pct)})`);
   if (by.btc) ind.push(`비트코인 $${num(by.btc.price, 0)} (${sg(by.btc.pct)})`);
   if (ind.length) lines.push('지표: ' + ind.join(' · ') + '.');
-  if (by.es && by.nq) lines.push(`미국 선물(지금): S&P 500 ${sg(by.es.pct)}, 나스닥 100 ${sg(by.nq.pct)}.`);
+  if (by.es && by.nq && !by.es.closed) lines.push(`미국 선물(지금): S&P 500 ${sg(by.es.pct)}, 나스닥 100 ${sg(by.nq.pct)}.`);
   // 가장 크게 움직인 것(환율·금리 제외한 가격 자산)
   const movers = q.filter((x) => !x.error && x.src !== 'backup' && x.src !== 'stale' && !['us10y', 'vix', 'es', 'nq', 'usdkrw', 'dxy'].includes(x.key)).sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
   if (movers[0] && Math.abs(movers[0].pct) >= 2) lines.push(`가장 크게 움직인 것: ${movers[0].name} ${sg(movers[0].pct)}.`);

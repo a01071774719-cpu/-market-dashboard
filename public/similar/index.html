@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>닮은 과거 찾기</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:211,51,51;--dn:34,119,204}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 18px}
+#bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+button{font:inherit;font-size:12.5px;padding:6px 11px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.sub{font-size:11.5px;color:var(--mut);margin-bottom:8px}
+.say{background:var(--card);border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.7;margin-bottom:10px}
+h2{font-size:14px;margin:14px 0 6px}
+.u{color:rgb(var(--up))}.d{color:rgb(var(--dn))}
+.m{background:var(--card);border-radius:8px;padding:9px 10px;margin-bottom:7px}
+.m .t{display:flex;justify-content:space-between;font-size:13px;font-weight:700}
+.m .t small{font-weight:400;color:var(--mut);font-size:11px}
+.m .s{font-size:11.5px;color:var(--mut);margin:2px 0 6px}
+.r{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.r div{text-align:center;font-size:10.5px;color:var(--mut)}
+.r b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:6px 0}
+.sum div{background:var(--card);border-radius:8px;padding:7px 2px;text-align:center;font-size:10.5px;color:var(--mut)}
+.sum b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+.warn{color:var(--mut);font-size:11.5px;line-height:1.6;margin-top:12px}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div class="sub" id="sub"></div>
+<div id="out">불러오는 중…</div>
+<script>
+const NAMES={sp500:'S&P 500',ixic:'나스닥',kospi:'코스피'};
+const ORDER=['sp500','ixic','kospi'];
+const HZ=[[21,'1개월'],[63,'3개월'],[126,'6개월'],[252,'1년']];
+let cur='sp500';const CACHE={};
+function pct(x,d){const v=x*100;return (v>0?'+':'')+v.toFixed(d==null?1:d)+'%'}
+function cls(x){return x>=0?'u':'d'}
+function med(a){a=a.slice().sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2}
+function load(k){
+  if(CACHE[k])return CACHE[k];
+  return CACHE[k]=fetch('/'+k+'/data.json').then(r=>r.json()).then(j=>(Array.isArray(j)?j:(j.rows||j.data||j)).filter(r=>r&&r[0]&&r[4]>0).map(r=>[r[0],r[4]]));
+}
+// 특징 3가지: 240일선보다 몇 % 위/아래 · 최근 3개월 등락 · 1년 고점 대비 얼마나 빠졌나
+function feats(rows){
+  const n=rows.length,c=rows.map(r=>r[1]),f=new Array(n).fill(null);
+  let sum=0;
+  for(let i=0;i<n;i++){
+    sum+=c[i];if(i>=240)sum-=c[i-240];
+    if(i<251)continue;
+    const ma=sum/240;let hi=0;for(let j=i-251;j<=i;j++)if(c[j]>hi)hi=c[j];
+    f[i]=[c[i]/ma-1,c[i]/c[i-63]-1,c[i]/hi-1];
+  }
+  return f;
+}
+function find(rows){
+  const f=feats(rows),n=rows.length,idx=[];
+  for(let i=0;i<n;i++)if(f[i])idx.push(i);
+  const sd=[0,1,2].map(k=>{const v=idx.map(i=>f[i][k]),m=v.reduce((a,b)=>a+b,0)/v.length;return Math.sqrt(v.reduce((a,b)=>a+(b-m)*(b-m),0)/v.length)});
+  const now=n-1,fn=f[now];
+  const cand=[];
+  for(const i of idx){
+    if(i>now-126)continue; // 최근 6개월은 '지금'과 겹치니 뺀다
+    let d=0;for(let k=0;k<3;k++){const z=(f[i][k]-fn[k])/sd[k];d+=z*z}
+    cand.push([Math.sqrt(d),i]);
+  }
+  cand.sort((a,b)=>a[0]-b[0]);
+  const pick=[];
+  for(const [d,i] of cand){
+    if(pick.every(p=>Math.abs(p[1]-i)>=126)){pick.push([d,i]);if(pick.length>=6)break}
+  }
+  return {now,fn,pick,f};
+}
+function fwd(rows,i){return HZ.map(([h])=>i+h<rows.length?rows[i+h][1]/rows[i][1]-1:null)}
+function render(rows){
+  const R=find(rows),c=rows[R.now];
+  document.getElementById('bar').innerHTML=ORDER.map(k=>'<button data-k="'+k+'" class="'+(k===cur?'on':'')+'">'+NAMES[k]+'</button>').join('');
+  document.getElementById('sub').textContent='자료: '+rows[0][0].slice(0,4)+'~'+c[0].slice(0,4)+'년 · 기준일 '+c[0];
+  const fn=R.fn;
+  let h='<div class="say"><b>'+NAMES[cur]+'</b> 지금 모습<br>• 240일선보다 <b class="'+cls(fn[0])+'">'+pct(fn[0])+'</b><br>• 최근 3개월 <b class="'+cls(fn[1])+'">'+pct(fn[1])+'</b><br>• 1년 고점보다 <b class="'+cls(fn[2])+'">'+pct(fn[2])+'</b></div>';
+  h+='<h2>가장 닮은 과거 '+R.pick.length+'번</h2>';
+  const all=[];
+  for(const [d,i] of R.pick){
+    const fi=R.f[i],fw=fwd(rows,i);all.push(fw);
+    h+='<div class="m"><div class="t"><span>'+rows[i][0]+'</span><small>닮은 순서 '+(all.length)+'등</small></div>';
+    h+='<div class="s">그때: 240일선 '+pct(fi[0],0)+' · 3개월 '+pct(fi[1],0)+' · 고점 '+pct(fi[2],0)+'</div><div class="r">';
+    HZ.forEach(([,t],k)=>{h+='<div>'+t+' 뒤<b class="'+(fw[k]==null?'':cls(fw[k]))+'">'+(fw[k]==null?'-':pct(fw[k],0))+'</b></div>'});
+    h+='</div></div>';
+  }
+  h+='<h2>6번을 모아 보면</h2><div class="sum">';
+  HZ.forEach(([,t],k)=>{const v=all.map(a=>a[k]).filter(x=>x!=null);
+    h+='<div>'+t+' 뒤<b class="'+(v.length?cls(med(v)):'')+'">'+(v.length?pct(med(v),0):'-')+'</b>'+(v.length?v.length+'번 중 '+v.filter(x=>x>0).length+'번 오름':'')+'</div>'});
+  h+='</div><div class="warn">큰 숫자(가운데 값)는 6번 중 가운데 값이에요. 과거에 닮았다고 앞날이 같다는 뜻은 아니에요. 오른 횟수와 폭이 매번 들쭉날쭉하다는 걸 보는 용도예요.<br>닮은 순서는 240일선과의 거리·3개월 등락·1년 고점 대비 하락폭 세 가지만 비교해 가까운 순서로 매긴 거예요.</div>';
+  document.getElementById('out').innerHTML=h;
+}
+function go(k){cur=k;document.getElementById('out').textContent='불러오는 중…';load(k).then(render).catch(e=>{document.getElementById('out').textContent='자료를 못 불러왔어요'})}
+document.getElementById('bar').addEventListener('click',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k)go(k)});
+go('sp500');
+</script>
+</body>
+</html>

@@ -2614,13 +2614,14 @@ function stockDayOpen(ticker, date) { // 그 종목의 오늘 봉이 아직 장�
   return date >= today && hm < (kr ? 16 * 60 : 16 * 60 + 30);
 }
 async function stockCandles(ticker) {
+  const one = async (t) => { try { return await yahooStockCandles(t); } catch (e) { return dynCandles(t); } }; // 야후 먼저, 안 되면 이지 인베스팅
   if (/^\d{6}$/.test(ticker)) { // 한국 코드만 온 경우: 코스피(.KS)·코스닥(.KQ) 둘 다 받아 더 최근까지 있는 쪽을 쓴다
-    const got = await Promise.all(['.KS', '.KQ'].map((x) => dynCandles(ticker + x).then((c) => ({ x, c })).catch(() => null)));
+    const got = await Promise.all(['.KS', '.KQ'].map((x) => one(ticker + x).then((c) => ({ x, c })).catch(() => null)));
     const best = got.filter(Boolean).filter((g) => g.c.length > 100).sort((a, b) => (a.c[a.c.length - 1].date < b.c[b.c.length - 1].date ? 1 : a.c[a.c.length - 1].date > b.c[b.c.length - 1].date ? -1 : b.c.length - a.c.length))[0];
     if (!best) throw new Error('종목을 찾지 못했어요');
     return { ticker: ticker + best.x, c: best.c };
   }
-  return { ticker, c: await dynCandles(ticker) };
+  return { ticker, c: await one(ticker) };
 }
 app.get('/stock/data.json', async (req, res) => {
   const t = String(req.query.ticker || '').trim().toUpperCase();
@@ -3038,6 +3039,15 @@ const STOCK_CFG = {
   hynix: { ticker: '000660.KS', from: '2003-04-14', key: 100 },
   samsung: { ticker: '005930.KS', from: '1995-05-02', key: 200 },
 };
+async function yahooLiveCandles(t) { // 최근 며칠 일봉(오늘 진행 중 봉 포함). 화면에서 오늘 봉을 덮어 그릴 때만 쓴다.
+  const j = await fetchYahooChart(t, '5d', '1d');
+  const r = j.chart.result[0], q = r.indicators.quote[0], tz = (r.meta && r.meta.exchangeTimezoneName) || 'Asia/Seoul';
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const out = [];
+  for (let i = 0; i < r.timestamp.length; i++) { const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i]; if ([o, h, l, c].every((x) => x != null && isFinite(x))) out.push({ date: fmt.format(new Date(r.timestamp[i] * 1000)), open: o, high: h, low: l, close: c }); }
+  if (!out.length) throw new Error('야후 자료 없음');
+  return out;
+}
 function krNow() { // 한국 날짜·요일·시각(분)
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
   return { date: p.year + '-' + p.month + '-' + p.day, wd: p.weekday, min: (+p.hour % 24) * 60 + +p.minute };
@@ -3064,11 +3074,29 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
     if (cache && Date.now() - cache.at < 30 * 60 * 1000) return cache;
     if (!pending) pending = (async () => {
       try {
-        const rows = stockBuild(cfg, await dynCandles(cfg.ticker));
+        let cands, src;
+        try { // 1순위: 야후. 야후가 주는 날 이전의 옛날 부분은 저장해 둔 자료를 쓰고, 이어지는 날 값으로 크기를 맞춘다(계단이 안 생기게).
+          const yc = await yahooStockCandles(cfg.ticker);
+          cands = yc; src = 'yahoo';
+          if (base && base.length) {
+            const firstY = yc[0].date, yMap = new Map(yc.map((c) => [c.date, c.close]));
+            const bOld = base.filter((r) => r[0] < firstY);
+            const join = base.find((r) => r[0] >= firstY && yMap.has(r[0]));
+            if (bOld.length && join) {
+              const ratio = yMap.get(join[0]) / join[4];
+              cands = bOld.map((r) => ({ date: r[0], open: r[1] * ratio, high: r[2] * ratio, low: r[3] * ratio, close: r[4] * ratio })).concat(yc);
+              src = 'yahoo+saved';
+            }
+          }
+        } catch (e2) { // 2순위: 이지 인베스팅
+          console.error('[' + name + '] 야후 실패, 이지 인베스팅 사용:', String((e2 && e2.message) || e2));
+          cands = await dynCandles(cfg.ticker); src = 'easyinvesting';
+        }
+        const rows = stockBuild(cfg, cands);
         if (rows.length < 3000) throw new Error('too short');
-        cache = { at: Date.now(), rows, source: 'easyinvesting' };
+        cache = { at: Date.now(), rows, source: src };
       } catch (e) {
-        console.error('[' + name + '] 이지 인베스팅 실패, 저장 자료 사용:', String((e && e.message) || e));
+        console.error('[' + name + '] 야후·이지 인베스팅 모두 실패, 저장 자료 사용:', String((e && e.message) || e));
         if (!base) throw e;
         cache = { at: Date.now() - 25 * 60 * 1000, rows: base, source: 'saved' }; // 5분 뒤 다시 시도
       }
@@ -3079,7 +3107,7 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
   let liveC = null;
   app.get('/api/stock-live/' + name, async (_req, res) => { // 오늘(진행 중) 봉: 화면에만 덮어 그리고 저장하지 않는다
     try {
-      if (!liveC || Date.now() - liveC.at > 60 * 1000) liveC = { at: Date.now(), candles: await dynCandles(cfg.ticker) };
+      if (!liveC || Date.now() - liveC.at > 60 * 1000) liveC = { at: Date.now(), candles: await yahooLiveCandles(cfg.ticker) };
       const kn = krNow(), last = liveC.candles[liveC.candles.length - 1];
       const openNow = !['Sat', 'Sun'].includes(kn.wd) && kn.min >= 9 * 60 && kn.min < 16 * 60;
       res.set('Cache-Control', 'no-store');
@@ -3104,6 +3132,26 @@ let DYN_BASE = null;
 try { DYN_BASE = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'dyn-base.json'), 'utf8')); } catch (_) {}
 // 직접 계산: 이지 인베스팅 ETF 일봉(배당 포함 종가)에서 월말 값을 뽑아 두 전략의 신호를 계산한다.
 const DYN_TICKERS = ['SPY', 'QQQ', 'EFA', 'VEA', 'IEMG', 'BND', 'BNDX', 'SHY', 'IEF', 'TLT', 'TIP', 'LQD', 'HYG', 'EMB', 'PDBC', 'BIL'];
+// ---- 개별주 일봉: 야후 먼저 ------------------------------------------------------------------------------------
+// 한국 종목(.KS/.KQ)은 배당 조정 없는 값, 미국 종목은 이지 인베스팅처럼 배당을 반영한 값(야후 adjclose 비율로 시가·고가·저가·종가를 같이 조정).
+async function yahooStockCandles(t) {
+  const j = await fetchYahooChart(t, { period1: 0, period2: Math.floor(Date.now() / 1000) + 86400 }, '1d');
+  const r = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!r || !r.timestamp) throw new Error(t + ' 야후 자료 없음');
+  const q = (r.indicators.quote && r.indicators.quote[0]) || {};
+  const adj = (r.indicators.adjclose && r.indicators.adjclose[0] && r.indicators.adjclose[0].adjclose) || null;
+  const kr = /\.(KS|KQ)$/.test(t), tz = (r.meta && r.meta.exchangeTimezoneName) || 'UTC';
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const out = [];
+  for (let i = 0; i < r.timestamp.length; i++) {
+    const o = q.open && q.open[i], h = q.high && q.high[i], l = q.low && q.low[i], c = q.close && q.close[i];
+    if (![o, h, l, c].every((x) => x != null && isFinite(x)) || c <= 0) continue;
+    const f = !kr && adj && adj[i] != null && isFinite(adj[i]) ? adj[i] / c : 1;
+    out.push({ date: fmt.format(new Date(r.timestamp[i] * 1000)), open: o * f, high: h * f, low: l * f, close: c * f, volume: (q.volume && q.volume[i]) || 0 });
+  }
+  if (out.length < 5) throw new Error(t + ' 야후 자료 부족');
+  return out;
+}
 async function dynCandles(t) {
   const r = await fetch('https://easyinvesting.app/api/stock/chart?ticker=' + t, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(t + ' http ' + r.status);

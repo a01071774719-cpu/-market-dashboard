@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>아침 시황</title>
+<title>시황</title>
 <style>
 :root{--bg:#fff;--fg:#111;--mut:#667;--grid:#8884;--card:#f5f6f8}
 @media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
@@ -13,7 +13,12 @@ button{font:inherit;font-size:12.5px;padding:5px 12px;border:1px solid var(--mut
 #stamp{font-size:12px;color:var(--mut)}
 #sum{background:var(--card);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px;line-height:1.7}
 #sum p{margin:0 0 6px}#sum p:last-child{margin:0}
-h2{font-size:13px;color:var(--mut);margin:14px 0 4px;letter-spacing:.02em}
+h2{font-size:13px;color:var(--mut);margin:10px 0 0;letter-spacing:.02em;border-top:1px solid var(--grid)}
+h2 button{all:unset;display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;padding:10px 2px;cursor:pointer;color:var(--fg);font-size:14px;font-weight:700}
+h2 .ar{display:inline-block;transition:transform .15s;color:var(--mut);font-size:12px}
+h2 .ar.o{transform:rotate(90deg)}
+h2 .ct{margin-left:auto;font-weight:400;font-size:12px;color:var(--mut)}
+.gl{padding-bottom:4px}
 .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--grid)}
 .nm{font-size:14.5px;font-weight:600}
 .nm small{font-weight:400;color:var(--mut);font-size:11px;margin-left:4px}
@@ -22,11 +27,28 @@ h2{font-size:13px;color:var(--mut);margin:14px 0 4px;letter-spacing:.02em}
 .pc{font-size:14px;font-weight:700;margin-left:8px;display:inline-block;min-width:62px}
 .up{color:#e0242f}.dn{color:#1f6fe0}
 .err{font-size:12px;color:#e8590c}
+#top{margin-bottom:12px}
+#top h3{font-size:12px;color:var(--mut);margin:0 0 6px;font-weight:600}
+.gr{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.gr.g3{grid-template-columns:repeat(3,1fr)}
+.cd{background:var(--card);border-radius:8px;padding:7px 8px;text-align:left;border:0;color:var(--fg);font:inherit;cursor:pointer;min-width:0}
+.cd .n{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd .t{font-size:10px;color:var(--mut);margin-top:1px;white-space:nowrap}
+.cd .t.lv{color:#e8590c;font-weight:700}
+.cd .v{font-size:13.5px;font-weight:700;white-space:nowrap;margin-top:1px}
+.cd .c{font-size:12px;font-weight:700;margin-top:1px}
+.sg{background:var(--card);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.7;margin-bottom:8px}
+.sg b{font-weight:700}
+.sr{display:flex;align-items:center;gap:8px;padding:3px 0;flex-wrap:wrap}
+.bd{display:inline-block;min-width:54px;text-align:center;font-weight:700;font-size:12.5px;padding:2px 8px;border-radius:999px;color:#fff}
+.bd.up{background:#2ebd85}.bd.cu{background:#f0b429;color:#222}.bd.dn{background:#f6465c}
+.sr .d{font-size:12px;color:var(--mut)}
 #foot{font-size:11px;color:var(--mut);margin-top:12px;line-height:1.55}
 </style>
 </head>
 <body>
 <div id="bar"><button id="re">새로고침</button><button id="dr" hidden>7:10 초안 보기</button><span id="stamp"></span></div>
+<div id="top"></div>
 <div id="sum">불러오는 중…</div>
 <div id="list"></div>
 <div id="foot">시세는 야후 파이낸스 일봉(전날 종가 대비 등락률)이에요. 1분마다 저절로 새로 받아요. 야후가 안 되면 이지 인베스팅(하루쯤 늦을 수 있음)을, 그것도 안 되면 마지막 값을 보여 주고 줄 옆에 표시해요. 한국시간 7시 10분 이후 처음 만든 화면은 "7:10 초안"으로 따로 볼 수 있어요. 선물·환율·금·비트코인은 24시간 움직이는 값이라 "지금" 기준이에요. 투자 추천이 아니에요.</div>
@@ -44,6 +66,29 @@ function row(q){
   return `<div class="row"><span class="nm">${esc(q.name)}${tag}</span><span class="r"><span class="px">${q.unit==='$'?'$':''}${num(q.price,q.dig)}${q.unit&&q.unit!=='$'?q.unit:''}</span><span class="pc ${cls}">${chg}</span></span></div>`;
 }
 function hm(ms){const d=new Date(ms+9*3600e3);return String(d.getUTCHours()).padStart(2,'0')+':'+String(d.getUTCMinutes()).padStart(2,'0');}
+const TOPA=[['kospi','indices'],['kosdaq','indices'],['spx','indices'],['ndx','indices'],['dji','indices'],['nik','indices'],['hsi','indices'],['vix','indices']];
+const TOPB=[['us10y','rates'],['dxy','fx'],['usdkrw','fx'],['gold','commodities'],['silver','commodities'],['btc','coin'],['eth','coin'],['wti','commodities']];
+const SHORT={ndx:'나스닥',vix:'VIX 공포지수',us10y:'미국 10년 금리',usdkrw:'원/달러',dxy:'달러 인덱스',wti:'WTI 유가',spx:'S&P 500'};
+function card(q,tab){
+  const nm=SHORT[q.key]||q.name;
+  if(q.error)return `<button class="cd" data-t="${tab}"><div class="n">${esc(nm)}</div><div class="v">-</div><div class="c">못 불러옴</div></button>`;
+  const cls=q.pct>0?'up':q.pct<0?'dn':'';
+  const chg=q.bp!=null?(q.bp>0?'+':q.bp<0?'−':'')+Math.abs(q.bp).toFixed(1)+'bp':(q.pct>0?'+':q.pct<0?'−':'')+Math.abs(q.pct).toFixed(2)+'%';
+  const d=q.key==='gold'||q.key==='btc'||q.key==='wti'?(q.key==='btc'?0:1):q.dig;
+  const px=(q.unit==='$'?'$':'')+num(q.price,q.key==='usdkrw'?0:d)+(q.key==='us10y'?'%':'');
+  const tg=q.src==='backup'?'예비 '+md(q.date):q.src==='stale'?'이전 값 '+md(q.date):q.h24?'지금':q.live?'장중':md(q.date)+' 종가';
+  return `<button class="cd" data-t="${tab}"><div class="n">${esc(nm)}</div><div class="v">${px}</div><div class="c ${cls}">${chg}</div><div class="t${q.live||(q.h24&&!q.src)?' lv':''}">${tg}</div></button>`;
+}
+function topHtml(j){
+  const by=Object.fromEntries(j.items.map(x=>[x.key,x]));
+  const mk=(L)=>L.filter(([k])=>by[k]).map(([k,t])=>card(by[k],t)).join('');
+  const lab=x=>x.stage==='normal'?['상승장','up']:x.stage==='caution'?['약세장','cu']:['약세장','dn'];
+  const sg=(j.signals||[]).map(x=>{const [t,c]=lab(x);const g=x.gapPct;return `<div class="sr"><b>${esc(x.name)}</b><span class="bd ${c}">${t}</span><span class="d">${x.maN||240}일선보다 ${Math.abs(g).toFixed(1)}% ${g>=0?'위':'아래'}</span></div>`}).join('');
+  return `<h3>대표 지수 (누르면 자세히 · 맨 아래 작은 글씨는 값의 기준)</h3><div class="gr">${mk(TOPA)}</div><h3>금리 · 환율 · 원자재 · 코인</h3><div class="gr">${mk(TOPB)}</div>`+(sg?`<div class="sg">${sg}<br><small style="color:var(--mut)">평균선(코스피 120일, 나스닥·S&P 500 240일) 위면 상승장, 아래면 약세장이에요. 약세장 중 빨강은 5% 넘게 아래, 노랑은 5% 안쪽이에요(지수 탭 신호등과 같은 색). 지수 탭에서 자세히 봐요.</small></div>`:'');
+}
+document.getElementById('top').addEventListener('click',e=>{const b=e.target.closest('.cd');if(b&&parent!==window)parent.postMessage({go:b.dataset.t},location.origin);});
+const OPEN=new Set(); // 펼쳐 둔 묶음(1분마다 화면을 다시 그려도 유지)
+document.getElementById('list').addEventListener('click',e=>{const b=e.target.closest('h2 button');if(!b)return;const g=b.dataset.g,o=!OPEN.has(g);o?OPEN.add(g):OPEN.delete(g);b.setAttribute('aria-expanded',o);b.querySelector('.ar').classList.toggle('o',o);b.parentElement.nextElementSibling.hidden=!o;});
 let showDraft=false;
 async function load(){
   const b=document.getElementById('re');b.disabled=true;
@@ -53,8 +98,9 @@ async function load(){
     if(j.mode==='nodraft'){showDraft=false;return load();}
     document.getElementById('dr').hidden=!j.draftAt;
     document.getElementById('dr').textContent=showDraft?'지금 값으로 돌아가기':'7:10 초안 보기';
+    document.getElementById('top').innerHTML=topHtml(j);
     document.getElementById('sum').innerHTML=(j.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')||'정리할 자료가 없어요';
-    document.getElementById('list').innerHTML=GROUPS.map(([g,t])=>{const rows=j.items.filter(x=>x.group===g);return rows.length?`<h2>${t}</h2>`+rows.map(row).join(''):'';}).join('');
+    document.getElementById('list').innerHTML=GROUPS.map(([g,t])=>{const rows=j.items.filter(x=>x.group===g);const o=OPEN.has(g);return rows.length?`<h2><button type="button" data-g="${g}" aria-expanded="${o}"><span class="ar${o?' o':''}">▶</span>${t}<span class="ct">${rows.length}개</span></button></h2><div class="gl"${o?'':' hidden'}>`+rows.map(row).join('')+'</div>':'';}).join('');
     document.getElementById('stamp').textContent=(j.mode==='draft'?'7:10 초안 · ':'지금 값 (1분마다 자동 갱신) · ')+hm(j.builtAt)+' 기준'+(j.mode==='draft'?' (한국시간 7시 10분 이후 처음 만든 화면)':'');
   }catch(e){document.getElementById('sum').textContent='시황을 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.';}
   b.disabled=false;

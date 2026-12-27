@@ -21,13 +21,17 @@ const ITEMS = [
   { key: 'kosdaq', sym: '^KQ11', name: '코스닥', group: 'kr', dig: 2 },
   { key: 'sec', sym: '005930.KS', name: '삼성전자', group: 'kr', dig: 0, unit: '원' },
   { key: 'hynix', sym: '000660.KS', name: 'SK하이닉스', group: 'kr', dig: 0, unit: '원' },
+  { key: 'nik', sym: '^N225', name: '닛케이 225', group: 'strip', dig: 2 },
+  { key: 'hsi', sym: '^HSI', name: '항셍', group: 'strip', dig: 2 },
   { key: 'vix', sym: '^VIX', name: 'VIX (공포지수)', group: 'ind', dig: 2 },
   { key: 'us10y', sym: '^TNX', name: '미국 10년물 금리', group: 'ind', dig: 3, unit: '%', bp: true },
   { key: 'dxy', sym: 'DX-Y.NYB', name: '달러인덱스', group: 'ind', dig: 2, h24: true },
   { key: 'usdkrw', sym: 'KRW=X', name: '달러/원', group: 'ind', dig: 2, unit: '원', h24: true },
   { key: 'wti', sym: 'CL=F', name: 'WTI 원유', group: 'ind', dig: 2, unit: '$', h24: true },
   { key: 'gold', sym: 'GC=F', name: '금', group: 'ind', dig: 2, unit: '$', h24: true },
+  { key: 'silver', sym: 'SI=F', name: '은', group: 'ind', dig: 2, unit: '$', h24: true },
   { key: 'btc', sym: 'BTC-USD', name: '비트코인', group: 'ind', dig: 0, unit: '$', h24: true },
+  { key: 'eth', sym: 'ETH-USD', name: '이더리움', group: 'ind', dig: 0, unit: '$', h24: true },
 ];
 
 function dateIn(tz, epochSec) {
@@ -123,6 +127,6 @@ async function buildMorning(fetchChart, getSignals, fetchBackup) {
   await Promise.all([worker(), worker(), worker(), worker()]);
   let signals = null;
   try { signals = getSignals ? await getSignals() : null; } catch (_) {}
-  return { items: out, lines: headline(out, signals), builtAt: Date.now() };
+  return { items: out, lines: headline(out, signals), signals: (signals || []).filter((x) => !x.error).map((x) => ({ key: x.key, name: x.name, stage: x.stage, maN: x.maN, gapPct: x.gapPct, date: x.date })), builtAt: Date.now() };
 }
 module.exports = { buildMorning, ITEMS };

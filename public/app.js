@@ -11,8 +11,8 @@
 const SECTIONS = [
   {
     id: 'morning',
-    title: '아침 시황 (전날 미국·한국 시장 + 지표)',
-    tabLabel: '아침 시황',
+    title: '시황 (전날 미국·한국 시장 + 지표)',
+    tabLabel: '시황',
     custom: 'morning', // 전날 미국·한국 시장과 지표 정리 화면(/morning/)을 안에 넣는다
     items: [],
   },
@@ -406,6 +406,11 @@ function buildGroupSubbars() {
 function subOf(id) { return id === 'rbalus' ? 'rbal' : id; } // 달러 리밸런싱도 '리밸런싱' 하위 탭 소속
 
 // 활성 탭의 섹션만 보이게 한다. (폴링은 전체 카드가 계속 갱신됨)
+// 아침 시황 화면(iframe) 맨 위 카드를 누르면 해당 상세 탭으로 이동한다. 같은 사이트가 보낸 메시지만 받는다.
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || typeof e.data.go !== 'string') return;
+  if (['indices', 'commodities', 'rates', 'fx', 'coin'].includes(e.data.go)) showTab(e.data.go);
+});
 function showTab(tabId) {
   state.tab = tabId;
   (state.lastSub = state.lastSub || {})[tabGroupOf(tabId)] = tabId;
@@ -803,7 +808,7 @@ function buildSections() {
       sec.appendChild(bar);
       const fr = document.createElement('iframe');
       fr.className = 'charts-frame';
-      fr.title = '아침 시황';
+      fr.title = '시황';
       fr.src = '/morning/';
       sec.appendChild(fr);
       const box = document.createElement('div');

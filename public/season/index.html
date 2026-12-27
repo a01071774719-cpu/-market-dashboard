@@ -81,10 +81,10 @@ function render(){
   const strong=idx.slice().sort((a,b)=>s.m[b].avg-s.m[a].avg).slice(0,3).sort((a,b)=>a-b);
   const weak=idx.slice().sort((a,b)=>s.m[a].avg-s.m[b].avg).slice(0,3).sort((a,b)=>a-b);
   const mm=l=>l.map(i=>(i+1)+'월').join('·');
-  let h='<div class="say"><b>'+NAMES[cur]+'</b>은 평균으로 보면<br><b class="u">잘 오른 달: '+mm(strong)+'</b><br><b class="d">약했던 달: '+mm(weak)+'</b></div>';
+  let h='<div class="say"><b>'+NAMES[cur]+'</b>'+(cur==='kospi'?'는':'은')+' 평균으로 보면<br><b class="u">잘 오른 달: '+mm(strong)+'</b><br><b class="d">약했던 달: '+mm(weak)+'</b></div>';
   h+='<h2>달마다 평균 등락 <span style="font-weight:400;font-size:11px;color:var(--mut)">(달을 눌러 보세요 👆 그 달의 전적이 아래에 나와요)</span></h2><div class="grid">';
   const cap=Math.max(...s.m.map(x=>Math.abs(x.avg)));
-  s.m.forEach((x,i)=>{const opp=(x.avg>0)!==(x.med>0);let bg=tint(x.avg,cap);if(opp)bg=bg.replace(/,[0-9.]+\)$/,',0.10)');h+='<div class="cell'+(selM===i?' sel':'')+'" data-m="'+i+'" style="background:'+bg+'"><div class="m">'+(i+1)+'월</div><div class="a">'+pct(x.avg)+'</div><div class="md">중앙값 '+pct(x.med)+'</div><div class="w">'+x.n+'년 중 '+x.up+'번 오름</div>'+(opp?'<div class="wn">⚠ 평균은 몇 해의 큰 '+(x.avg>0?'상승':'하락')+'이 끌어올린 값</div>':'')+'</div>'});
+  s.m.forEach((x,i)=>{const opp=(x.avg>0)!==(x.med>0);let bg=tint(x.avg,cap);if(opp)bg=bg.replace(/,[0-9.]+\)$/,',0.10)');h+='<div class="cell'+(selM===i?' sel':'')+'" data-m="'+i+'" style="background:'+bg+'"><div class="m">'+(i+1)+'월</div><div class="a">'+pct(x.avg)+'</div><div class="md">중앙값 '+pct(x.med)+'</div><div class="w">'+x.n+'년 중 '+x.up+'번 오름</div>'+(opp?'<div class="wn">⚠ 평균은 몇 해의 큰 '+(x.avg>0?'상승이 끌어올린':'하락이 끌어내린')+' 값</div>':'')+'</div>'});
   h+='</div>';
   if(selM!=null){
     const x=s.m[selM],cap2=Math.max(...x.list.map(z=>Math.abs(z.r)),0.01);

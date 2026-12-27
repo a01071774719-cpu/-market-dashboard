@@ -51,14 +51,14 @@ function quoteFrom(it, chart, nowSec) {
   const [d1, c1] = days[days.length - 1];
   let [, c0] = days[days.length - 2];
   // 코인은 '오늘(한국 9시, UTC 0시) 시가' 기준. 야후가 어제 봉을 빈칸으로 줄 때 이틀 전 종가와 비교하는 일을 막는다.
-  let base = '';
+  let base = '', baseToday = false;
   if (it.dayOpen && chart.series && chart.series.length) {
     const lb = chart.series[chart.series.length - 1];
-    if (dateIn(tz, lb.time) === d1 && d1 === dateIn(tz, nowSec) && lb.open > 0) { c0 = lb.open; base = 'open'; }
+    if (dateIn(tz, lb.time) === d1 && lb.open > 0) { c0 = lb.open; base = 'open'; baseToday = d1 === dateIn(tz, nowSec); }
   }
   const live = !it.h24 && chart.tradingStart && chart.tradingEnd && nowSec >= chart.tradingStart && nowSec < chart.tradingEnd;
   const chg = c1 - c0;
-  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo', base };
+  return { ...meta(it), price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo', base, baseToday };
 }
 function meta(it) { return { key: it.key, name: it.name, group: it.group, dig: it.dig, unit: it.unit || '', h24: !!it.h24 }; }
 

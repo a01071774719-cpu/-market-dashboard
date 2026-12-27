@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>20년 강남 아파트 실거래 보고서</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--card:#f6f7f9;--ink:#191919;--ink2:#5c6068;--line:#e3e5e9;--blue:#257de0;--orange:#f47230;--aqua:#00b894;--aqua2:#9fe3d3;--violet:#6a4ce2;--red:#d33a3b}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#191919;--card:#232427;--ink:#efefef;--ink2:#a3a7ae;--line:#34363b;--blue:#338ced;--orange:#e76624;--aqua:#00a888;--aqua2:#1d6b5c;--violet:#9887ef;--red:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+main{max-width:820px;margin:0 auto;padding:28px 18px 70px}
+h1{font-size:26px;line-height:1.35;margin:0 0 6px}
+.sub{color:var(--ink2);font-size:14px;margin:0 0 20px}
+h2{font-size:19px;margin:38px 0 6px;padding-top:6px;border-top:2px solid var(--line)}
+.it{display:flex;gap:10px;margin:10px 0}
+.it .n{flex:0 0 2.1em;font-weight:700;color:var(--ink2);text-align:right}
+.it .t{flex:1}
+.it b{background:linear-gradient(transparent 62%,rgba(244,114,48,.28) 0)}
+.chart{background:var(--card);border-radius:12px;padding:10px 8px 6px;margin:14px 0;position:relative;overflow-x:auto}
+.chart .t{font-weight:700;font-size:15px;margin:4px 10px 0}
+.chart .s{font-size:12.5px;color:var(--ink2);margin:0 10px 4px}
+svg{width:100%;height:auto;display:block;min-width:600px}
+svg text{fill:var(--ink2);font-size:12px;font-family:inherit}
+svg .lab{fill:var(--ink);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:2px 10px 6px;font-size:12.5px;color:var(--ink2)}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend b.sq{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle;background:none}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:12px 0;display:block;overflow-x:auto;white-space:nowrap}
+@media(min-width:700px){table{display:table}}
+th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--ink2);font-weight:600;font-size:13px}
+tr.hl td{font-weight:700;color:var(--orange)}
+tr.hl.v td{color:var(--violet)}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.15);display:none;z-index:5;min-width:150px;white-space:nowrap}
+.tip b{display:block;margin-bottom:2px;background:none}
+.tip span.d{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.tip .r{display:flex;justify-content:space-between;gap:14px}
+.small{font-size:13px;color:var(--ink2)}
+.src{font-size:13px;color:var(--ink2);margin-top:30px;border-top:1px solid var(--line);padding-top:10px}
+</style></head><body><main><h1>20년 강남 아파트 실거래 보고서</h1>
+<p class="sub">강남·서초·송파 대표 단지 15곳 · 2006 시작과 2009 시작 · 2026-12-18까지 아실 실거래 + 월세 + GDP·금리·대출 + VNQ·자산배분 · 2026-12-27</p>
+<h2>시작</h2>
+<div class="it"><span class="n">1.</span><span class="t">강남 3구 대표 단지의 실제 거래가로 20년을 따져봄.</span></div>
+<div class="it"><span class="n">2.</span><span class="t">대상은 3구 15곳임. 강남 4곳(은마, 도곡렉슬, 도곡삼성래미안, 일원푸른마을), 서초 5곳(서초래미안, 유원서초, 잠원동아, 반포자이, 래미안퍼스티지), 송파 6곳(가락금호 85㎡, 가락쌍용1차, 올림픽선수기자촌 83㎡, 잠실엘스, 리센츠, 파크리오)임. 나머지는 전용 84㎡임.</span></div>
+<div class="it"><span class="n">3.</span><span class="t">잠실엘스·리센츠·파크리오는 2008년, 반포자이·래미안퍼스티지는 2009년 입주라 2006년 거래가 없음. 그래서 두 가지로 계산함. <b>2006 시작</b>은 2006년에 있던 10곳(2006→2026, 20년), <b>2009 시작</b>은 15곳 전부(2009→2026, 17년)임.</span></div>
+<div class="it"><span class="n">4.</span><span class="t">집값은 2026년 12월 18일까지의 거래로 계산함. 명목 GDP는 2025년까지라 GDP 비교는 2025년 기준이고, 콜금리·VNQ는 2026년 1~10월 평균임.</span></div>
+<div class="it"><span class="n">5.</span><span class="t">비교 대상은 미국 부동산 ETF인 VNQ(배당 재투자, 원화 환산), 명목 GDP, 금리, 미국 집값임. 대출과 자산배분도 따져봄.</span></div>
+<div class="it"><span class="n">6.</span><span class="t"><b>결론부터</b>: 집값만 보면 연복리는 2006 시작이 6.4%, 2009 시작이 7.7%로 6~7%대임. 살면서 월세를 안 낸 효과(연 2~3%)까지 더하면 VNQ와 비슷했음. GDP와 금리는 집값을 설명하는 힘이 약했음.</span></div>
+<h2>집값은 얼마나 올랐나</h2>
+<div class="it"><span class="n">7.</span><span class="t">연복리는 해마다 같은 비율로 불어났다고 볼 때의 연평균 수익률임. 단지별 연평균가를 시작 연도=100으로 맞춰 평균함. 거래가 2건 미만인 해는 앞뒤 해로 채웠음.</span></div>
+<div class="chart" id="c1"><div class="t">2006 시작: 2006년 = 100 (10곳 평균과 구별 평균)</div><div class="s">마우스를 올리면 연도별 값이 보임. 2026년은 12월 18일까지의 평균임.</div>
+<div class="legend"><span><i style="background:var(--blue)"></i>10곳 평균</span><span><i style="background:var(--orange)"></i>강남 4곳</span><span><i style="background:var(--aqua)"></i>서초 3곳</span><span><i style="background:var(--violet)"></i>송파 구축 3곳</span></div>
+<svg viewBox="0 0 760 340" id="s1"></svg><div class="tip" id="tip1"></div></div>
+<div class="it"><span class="n">8.</span><span class="t">2006 시작: 10곳 평균은 2026년에 343임. 3.4배, <b>연복리 6.4%</b>임. 구별로는 강남 6.0%, 서초 6.7%, 송파(구축 3곳) 6.4%임.</span></div>
+<div class="chart" id="c1b"><div class="t">2009 시작: 2009년 = 100 (15곳 평균과 구별 평균)</div><div class="s">잠실 3곳과 반포 2곳이 들어감. 서초는 5곳, 송파는 6곳임.</div>
+<div class="legend"><span><i style="background:var(--blue)"></i>15곳 평균</span><span><i style="background:var(--orange)"></i>강남 4곳</span><span><i style="background:var(--aqua)"></i>서초 5곳</span><span><i style="background:var(--violet)"></i>송파 6곳</span></div>
+<svg viewBox="0 0 760 340" id="s1b"></svg><div class="tip" id="tip1b"></div></div>
+<div class="it"><span class="n">9.</span><span class="t">2009 시작: 15곳 평균은 2026년에 355임. 3.6배, <b>연복리 7.7%</b>임. 구별로는 강남 7.2%, 서초(5곳) 8.3%, 송파(6곳) 7.6%임.</span></div>
+<table id="tbl0"></table>
+<div class="it"><span class="n">10.</span><span class="t">시작 연도에 따라 숫자가 달라짐. 2006년은 급등 직후라 가격이 높을 때 시작해서 낮게, 2009년은 금융위기 직후라 가격이 낮을 때 시작해서 높게 나옴.</span></div>
+<div class="it"><span class="n">11.</span><span class="t">신축 5곳(잠실 3곳, 반포 2곳)의 연복리는 7.3~8.8%인데, 같은 2009 시작의 구축 10곳도 7.1~9.2%여서 신축이 특별히 높다고 보기는 어려움. 반포자이(8.8%)는 2009년이 입주 직후(3월~) 가격이라 높게 나왔을 수 있음(2010 시작은 8.4%). 래미안퍼스티지는 2009년 거래가 11건뿐이지만 2010 시작도 8.1%로 같음.</span></div>
+<div class="it"><span class="n">12.</span><span class="t">3구 비교에서 뺀 단지가 있음. 신현대(108㎡, 연 8.7%)는 평수가 달라서, 수서삼익(6.6%)과 개포현대2차(6.4%)는 2026년 거래가 없거나 1건이라서 뺐음(2006→2025 숫자). 문정래미안(4.1%)도 뺐음.</span></div>
+<div class="it"><span class="n">13.</span><span class="t">같은 기간 한국부동산원 강남구 매매가격지수는 연 2.8%(2006→2025, 1.7배)였음. 지수는 단지 실거래보다 훨씬 낮게 나옴.</span></div>
+<h2>언제 갈렸나</h2>
+<div class="it"><span class="n">14.</span><span class="t">2017년을 기준으로 둘로 나눠 봄. 2006 시작 10곳은 2006→2017년 연 2.2%, 2017→2026년 연 11.7%임. 2009 시작 15곳은 2009→2017년 연 3.5%, 2017→2026년 연 11.7%임.</span></div>
+<div class="it"><span class="n">15.</span><span class="t">20년 상승의 대부분은 2017년 이후 9년에서 나왔음.</span></div>
+<h2>떨어질 때는 얼마나 떨어졌나</h2>
+<div class="it"><span class="n">16.</span><span class="t">월별 가격으로 본 최대 낙폭은 2006 시작 10곳이 <b>-26.9%</b>(2006-11→2008-12)임. 구별로는 강남 -29.8%, 서초 -27.1%, 송파 -33.3%임.</span></div>
+<div class="it"><span class="n">17.</span><span class="t">2009 시작 15곳은 <b>-22.3%</b>(2021-12→2023-01)임. 2009년부터라 2008년 폭락은 빠짐. 강남 4곳은 2009-08→2013-03에 -22.3%, 서초(5곳)는 -20.5%(2022-06→2023-01), 송파는 2022년 하락이 -27.2%(2021-10→2022-12)임.</span></div>
+<div class="it"><span class="n">18.</span><span class="t">연평균 가격으로 보면 낙폭은 10곳 -16.3%(2007→2013), 15곳 -10.7%(2011→2012)로 작아짐. 한 해 안의 급락은 연평균에서 가려지기 때문임. 은마와 도곡렉슬은 2007년 고점에서 2012~2013년까지 연평균 -28%였음.</span></div>
+<div class="it"><span class="n">19.</span><span class="t">거래가 없는 달은 앞뒤 값을 이어서 계산했고, 단지 하나씩은 흔들려서 평균으로 봄.</span></div>
+<h2>살면서 안 낸 월세</h2>
+<div class="it"><span class="n">20.</span><span class="t">그 집에 살면 같은 집을 빌렸을 때 낼 월세(전세 이자)를 안 냄. 이것도 수익으로 봄. 크기는 집값의 연 2~3%로 잡음.</span></div>
+<div class="it"><span class="n">21.</span><span class="t">근거는 강남구 7곳의 전월세 실거래(2011~2025년)임. 연 1.4~2.9%였고, 2025년만 보면 0.6~1.8%로 더 낮음. 2011년 전은 데이터가 없고 서초·송파는 재지 않았음.</span></div>
+<div class="it"><span class="n">22.</span><span class="t">집값 연복리에 2~3%를 더하면 2006 시작 10곳은 약 <b>8.4~9.4%</b>, 2009 시작 15곳은 약 <b>9.7~10.7%</b>임. 같은 기간 VNQ(원화)는 8.1%, 11.2%임.</span></div>
+<div class="it"><span class="n">23.</span><span class="t">이 효과는 그 집에 살 때만 해당함. 이미 다른 집에 살면서 투자로 사는 경우에는 집값만(6.4%, 7.7%)을 비교해야 함.</span></div>
+<h2>대출을 받았다면</h2>
+<div class="it"><span class="n">24.</span><span class="t">집값의 70%를 대출받아 이자만 내다 2026년에 갚은 경우를 계산함. 수익률은 내 돈(30%) 기준이고 집값만 본 값임.</span></div>
+<div class="it"><span class="n">25.</span><span class="t">이자 3.5%에서 2006 시작 연 8.5%, 2009 시작 11.0%임. 4.5%에서는 7.7%, 10.2%임. 5.5%에서는 7.0%, 9.4%임.</span></div>
+<div class="it"><span class="n">26.</span><span class="t">이자가 연복리(6.4%, 7.7%)보다 높으면 대출을 안 쓴 것보다 손해임. 월세 효과(2~3%)까지 더하면 이자 3.5~4.5%에서 2006 시작 <b>10.9~13.6%</b>, 2009 시작 <b>13.7~16.5%</b>임.</span></div>
+<div class="it"><span class="n">27.</span><span class="t">집값 오름이 줄거나 금리가 오르면 수익률은 더 낮아짐. 집값이 30% 내리면 내 돈이 사라지는 구조임. 이자는 해마다 같은 금액으로 가정했고 세금은 뺐음.</span></div>
+<h2>GDP와 금리</h2>
+<div class="it"><span class="n">28.</span><span class="t">집값이 얼마나 오른 건지 가늠하려고 나라 전체 소득인 명목 GDP와 비교함. 1인당이나 가구소득이 아니라 전체 명목 GDP이고, 2025년까지임. 집값도 2025년 값으로 맞췄음.</span></div>
+<div class="chart" id="c2"><div class="t">2006 시작: 2006년 = 100 (10곳 평균, 명목 GDP, 미국 집값)</div><div class="s">2006→2025년 기준임.</div>
+<div class="legend"><span><i style="background:var(--blue)"></i>10곳 평균</span><span><i style="background:var(--ink2)"></i>한국 명목 GDP</span><span><i style="background:var(--aqua)"></i>미국 집값</span></div>
+<svg viewBox="0 0 760 300" id="s2"></svg><div class="tip" id="tip2"></div></div>
+<div class="it"><span class="n">29.</span><span class="t">2006→2025년에 명목 GDP는 2.6배(연 5.1%), 10곳 평균은 3.1배(연 6.1%), 미국 집값(케이스-실러 전국)은 1.8배(연 3.1%)임.</span></div>
+<div class="chart" id="c2b"><div class="t">2009 시작: 2009년 = 100 (15곳 평균, 명목 GDP, 미국 집값)</div><div class="s">2009→2025년 기준임.</div>
+<div class="legend"><span><i style="background:var(--blue)"></i>15곳 평균</span><span><i style="background:var(--ink2)"></i>한국 명목 GDP</span><span><i style="background:var(--aqua)"></i>미국 집값</span></div>
+<svg viewBox="0 0 760 300" id="s2b"></svg><div class="tip" id="tip2b"></div></div>
+<div class="it"><span class="n">30.</span><span class="t">2009→2025년에 명목 GDP는 2.1배(연 4.8%), 15곳 평균은 3.2배(연 7.5%), 미국 집값은 2.2배(연 5.1%)임. 두 기준 모두 3구가 더 올랐음.</span></div>
+<div class="chart" id="c3"><div class="t">집값 ÷ 명목 GDP (각자 시작 연도 = 100)</div><div class="s">100보다 높으면 집값이 소득보다 더 오른 상태임. 2009 시작선은 2009년부터 보임.</div>
+<div class="legend"><span><i style="background:var(--blue)"></i>2006 시작 (10곳)</span><span><i style="background:var(--orange)"></i>2009 시작 (15곳)</span></div>
+<svg viewBox="0 0 760 260" id="s3"></svg><div class="tip" id="tip3"></div></div>
+<div class="it"><span class="n">31.</span><span class="t">집값을 GDP로 나눈 값은 2006 시작 기준 2013년에 59까지 내려갔다가 2021년에 119, 2025년에 120임. 2025년에는 집값이 오른 정도(3.1배)가 소득이 늘어난 정도(2.6배)보다 20% 큼.</span></div>
+<div class="it"><span class="n">32.</span><span class="t">2009 시작 기준으로는 2013년에 74까지 내려갔다가 2021년에 145, 2025년에 150임. 집값이 오른 정도(3.2배)가 소득이 늘어난 정도(2.1배)보다 50% 큼.</span></div>
+<div class="it"><span class="n">33.</span><span class="t">전년 대비 상관(연 단위)은 명목 GDP와 2006 시작 <b>-0.11</b>, 2009 시작 <b>-0.06</b>임. GDP가 1년 앞서 움직인다고 봐도 -0.36, -0.27이라서 같이 움직인다고 보기 어려움. 미국 집값과는 0.37, 0.21로 같은 방향이긴 하나 약해서, 관계가 있다고 단정하기는 어려움임.</span></div>
+<div class="it"><span class="n">34.</span><span class="t">금리는 콜금리(단기 시장금리) 연평균으로 봄. 2020~2021년에 0.6~0.7%까지 내려갔다가 2023년에 3.5%까지 올랐음. 콜금리 수준과의 상관은 2006 시작 <b>-0.54</b>, 2009 시작 <b>-0.58</b>이고 금리 변화와는 -0.19, -0.47임. 값이 16~19개뿐이라 참고만 해야 함.</span></div>
+<table id="tbl1"></table>
+<div class="it"><span class="n">35.</span><span class="t">2026년 콜금리는 데이터가 10월까지라 1~10월 평균임(콜금리는 6월까지 2.5%대였다가 7월부터 올라 10월에 3.0%). 한국은행 기준금리는 11월 26일에 3.25%로 올랐음. 집값은 12월 18일까지 평균임.</span></div>
+<div class="it"><span class="n">36.</span><span class="t">금리가 1%대 이하이던 2016~2021년에 10곳 평균은 109에서 254로, 15곳 평균은 112에서 257로 올랐음.</span></div>
+<div class="it"><span class="n">37.</span><span class="t">금리가 0.6%에서 3.5%로 오른 2021→2023년에는 10곳이 254에서 228로 10%, 15곳이 257에서 237로 8%만 내렸음. 금리가 낮을 때 크게 올랐지만 금리가 크게 올라도 낙폭은 작았음. 금리가 집값을 움직였다고 뚜렷하게 보이지는 않음.</span></div>
+<h2>VNQ와 비교</h2>
+<div class="chart" id="c4"><div class="t">2006 시작: 2006년 = 100 (10곳 평균과 VNQ)</div><div class="s">VNQ는 배당 재투자, 원화 환산, 연평균 기준임. 2026년은 1~10월 평균임.</div>
+<div class="legend"><span><i style="background:var(--blue)"></i>10곳 평균</span><span><i style="background:var(--violet)"></i>VNQ (원화)</span></div>
+<svg viewBox="0 0 760 300" id="s4"></svg><div class="tip" id="tip4"></div></div>
+<div class="chart" id="c4b"><div class="t">2009 시작: 2009년 = 100 (15곳 평균과 VNQ)</div><div class="s">VNQ도 2009년=100으로 다시 맞춤. VNQ는 2009년 평균이 금융위기 바닥권이라 시작이 낮음.</div>
+<div class="legend"><span><i style="background:var(--blue)"></i>15곳 평균</span><span><i style="background:var(--violet)"></i>VNQ (원화)</span></div>
+<svg viewBox="0 0 760 300" id="s4b"></svg><div class="tip" id="tip4b"></div></div>
+<div class="it"><span class="n">38.</span><span class="t">VNQ는 미국 부동산 리츠 ETF임. 2006→2026년에 VNQ는 연 8.1%, 10곳은 6.4%임. 2009→2026년에는 VNQ가 11.2%, 15곳이 7.7%임. VNQ는 2009년 평균이 바닥권(금융위기 직후)이라 높게 나옴. 아파트는 집값만 본 값임.</span></div>
+<table id="tbl2"></table>
+<div class="it"><span class="n">39.</span><span class="t">두 기준 모두 2017년까지는 VNQ가 앞섰고 2017년 이후에는 3구가 앞섰음. 월세 효과(2~3%)를 더하면 아파트는 8.4~9.4%, 9.7~10.7%로 VNQ(8.1%, 11.2%)와 비슷함.</span></div>
+<div class="it"><span class="n">40.</span><span class="t">VNQ의 원화 수익에는 환율 효과가 큼. 2006→2025년에 달러로는 연 5.7%, 원화로는 8.0%임. VNQ는 떨어질 때도 커서 연평균 기준 원화 -28%(2007→2009), 월별로는 -51%, 리먼 때인 2008년에는 -37%였음.</span></div>
+<div class="it"><span class="n">41.</span><span class="t">해마다 움직임의 상관은 전체로 2006 시작 0.08, 2009 시작 -0.16으로 거의 없음. 구간별로는 2012~2019년 -0.52(-0.54), 2020년 이후 0.40(0.44)임. 구간마다 값이 7~8개뿐이라 단정하기 어려움.</span></div>
+<h2>섞으면 어떻게 되나</h2>
+<div class="it"><span class="n">42.</span><span class="t">주식(SPY)·채권(TLT)·금(GLD)·리츠(VNQ)를 25%씩 담고 해마다 12월 말에 비율을 맞춘 백테스트임. 배당 재투자, 세전, 월말 환율, 원화 환산이고 2026년 10월까지임. 기간마다 처음부터 다시 계산했음.</span></div>
+<table id="tbl3"></table>
+<div class="it"><span class="n">43.</span><span class="t">2006-01~2026-10에 자산배분은 연 10.0%에 월별 낙폭 -15.1%, 3구 10곳은 연 6.4%에 -26.9%임. 2009-01~2026-10에는 자산배분이 연 9.4%에 -15.1%, 15곳이 연 7.7%에 -22.3%임. 자산배분의 -15.1%는 2026년 6월→10월에 생긴 하락임.</span></div>
+<div class="it"><span class="n">44.</span><span class="t">2006~2025년으로 끊으면 자산배분은 연 10.7%에 -14.3%(2021-12→2022-12, 달러 기준 8.4%)임. 2009~2025년은 연 10.3%에 -14.3%임. 개별 자산의 낙폭은 SPY -24%, GLD -39%, TLT -41%, VNQ -52%였는데 섞으니 -14%로 줄었음.</span></div>
+<div class="it"><span class="n">45.</span><span class="t">수익률은 아파트가 연평균가, 자산배분이 월말 값이라 조금 다름. 낙폭은 둘 다 월별이라 비교할 수 있음.</span></div>
+<h2>마무리</h2>
+<div class="it"><span class="n">46.</span><span class="t">강남 3구 대표 단지는 집값만 2006년부터 연 6.4%, 2009년부터 연 7.7%임. 이미 다른 집에 살면서 투자로 사는 경우에는 이 숫자가 맞고, 거기 들어가 살면 월세 효과가 더해져 8~11%임.</span></div>
+<div class="it"><span class="n">47.</span><span class="t">같은 기간 주식·채권·금·리츠를 25%씩 섞어 해마다 비율을 맞추면 연 9.4~10.0%였음. 낙폭은 아파트 -22~-27%, 자산배분 -15%였음.</span></div>
+<div class="it"><span class="n">48.</span><span class="t">투자로만 보면 수익률은 자산배분이 높았고 낙폭은 작았음. 월세 효과를 넣으면 2006 시작은 아파트(8.4~9.4%)가 자산배분(10.0%)보다 낮고, 2009 시작은 아파트(9.7~10.7%)가 자산배분(9.4%)보다 높거나 비슷했음.</span></div>
+<div class="it"><span class="n">49.</span><span class="t">정리하면 강남 아파트 상승률은 자산배분보다 월등히 높지 않았음. 집값만 보면 자산배분이 앞섰고, 월세 효과를 더해도 2006 시작은 자산배분이 높고 2009 시작은 비슷한 수준이었음. 대출을 쓰면 수익률은 올라가지만, 집값이 30% 내리면 내 돈이 사라지는 구조임. 게다가 대출은 집값 상승률이 이자보다 높아야 성립하는 전략인데, 중물가 시대에도 그 전제가 유지될지는 곰곰이 따져 봐야 함.</span></div>
+<div class="it"><span class="n">50.</span><span class="t">다만 강남 아파트는 큰돈을 안전하게 묵혀 두는 파킹 수단으로는 쓸 만하다고 봄. 그래도 종부세 같은 보유세까지 생각하면 그 장점이 얼마나 남을지는 따져봐야 함. 자산배분도 큰돈을 넣어 두기에 부담이 없는 방법이니, 한 번쯤 같이 생각해 볼 만함.</span></div>
+<div class="src"><b>참고</b><br>투자 조언이 아님. 집값은 취소·직거래·특이거래를 뺀 단지별 연평균가이고, 월세 효과는 강남구 단지 기준 가정값임. 세금·거래비용은 뺐음. 거래가 2건 미만인 해는 앞뒤 해로 채웠음(도곡렉슬 2021년, 도곡삼성래미안·유원서초·가락쌍용1차 2022년). 평균은 단지별 지수의 평균이고 연복리는 그 평균 지수로 계산했음. 2026년 집값은 12월 18일까지임.</div>
+<div class="src"><b>자료</b><br>집값·전월세: 아실(asil.kr) 실거래 2026-12-27 수집(드라이브 단지별 CSV), 국토부 원자료와 대조는 안 했음. 지수: 한국부동산원 아파트 매매가격지수(강남구) 연평균. VNQ: YF_VNQ_adjclose_monthly × FRED_USDKRW_monthly. GDP·금리·미국 집값: 드라이브 KOR_GDP_nominal_quarterly, KOR_call_rate_monthly, CaseShiller_US_national_monthly. 자산배분: 백테스트(드라이브 백테스트_SPY_TLT_GLD_VNQ_월별순자산.csv).</div>
+</main>
+<script>
+const D={"y6": [2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], "y9": [2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], "y25": [2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025], "y925": [2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025], "a_all": [100.0, 106.1, 99.8, 97.9, 99.5, 100.0, 89.3, 88.8, 94.2, 101.5, 108.9, 126.8, 163.4, 183.2, 217.6, 253.6, 247.7, 228.0, 252.4, 306.7, 343.4], "a_gn": [100.0, 109.2, 100.5, 98.1, 99.9, 100.0, 87.9, 86.8, 92.0, 99.3, 107.7, 125.0, 163.7, 185.8, 209.5, 241.2, 239.2, 220.2, 249.8, 313.8, 322.3], "a_sc": [100.0, 102.4, 99.5, 97.2, 100.5, 101.1, 93.7, 93.3, 99.0, 107.9, 116.8, 137.5, 177.5, 196.3, 230.2, 265.4, 285.5, 250.9, 275.8, 324.2, 368.1], "a_sp": [100.0, 105.6, 99.2, 98.4, 97.9, 98.8, 86.8, 87.2, 92.3, 98.1, 102.5, 118.6, 149.0, 166.6, 215.6, 258.3, 221.4, 215.4, 232.4, 279.8, 346.9], "b_all": [100.0, 102.5, 103.3, 92.3, 92.5, 97.9, 104.8, 112.4, 131.4, 168.8, 188.5, 220.4, 256.9, 253.3, 236.7, 262.9, 319.2, 355.4], "b_gn": [100.0, 101.8, 102.0, 89.4, 88.3, 93.6, 101.1, 109.7, 127.2, 166.5, 189.4, 213.4, 245.3, 243.7, 224.5, 254.6, 319.9, 328.3], "b_sc": [100.0, 107.2, 108.3, 98.5, 98.5, 103.9, 112.5, 121.6, 141.9, 182.5, 202.6, 232.5, 266.2, 294.4, 261.5, 290.1, 342.7, 387.2], "b_sp": [100.0, 99.2, 100.1, 88.9, 90.4, 95.8, 100.8, 106.6, 125.5, 159.1, 176.1, 214.9, 256.9, 225.4, 224.1, 245.8, 299.3, 346.9], "gdp": [100.0, 108.50148226068663, 115.04255522616431, 120.04398967199008, 131.92120110930477, 138.52921487998472, 143.894042268337, 150.23429281820793, 156.68929903413982, 166.47221956584107, 175.28927990819548, 184.97657071817923, 191.9288514870422, 195.14201013675054, 196.84421918332222, 212.65181218322655, 222.64511810270636, 230.2285550349049, 245.21373242803867, 255.96251314908676], "us": [100.0, 98.07412790697673, 89.42132994186046, 80.96838662790697, 78.84720203488372, 75.89480377906978, 76.85319767441861, 84.2296511627907, 89.75290697674419, 93.82721656976743, 98.59647529069765, 104.296875, 110.33339389534882, 114.13063226744184, 121.04378633720931, 141.6969476744186, 162.60446947674419, 166.6378997093023, 175.1408066860465, 179.04705668604652], "ratio": [100.0, 97.8, 86.8, 81.6, 75.4, 72.2, 62.1, 59.1, 60.1, 61.0, 62.1, 68.6, 85.1, 93.9, 110.5, 119.2, 111.3, 99.0, 102.9, 119.8], "call": [4.189166666666667, 4.769166666666667, 4.7825, 1.9825, 2.158333333333333, 3.09, 3.0749999999999997, 2.585, 2.335, 1.6449999999999998, 1.3425, 1.2608333333333333, 1.5216666666666667, 1.5916666666666668, 0.6983333333333333, 0.6124999999999999, 2.0225, 3.51, 3.4441666666666664, 2.658333333333333], "gdp9": [100.0, 109.9, 115.4, 119.9, 125.1, 130.5, 138.7, 146.0, 154.1, 159.9, 162.6, 164.0, 177.1, 185.5, 191.8, 204.3, 213.2], "us9": [100.0, 97.4, 93.7, 94.9, 104.0, 110.8, 115.9, 121.8, 128.8, 136.3, 141.0, 149.5, 175.0, 200.8, 205.8, 216.3, 221.1], "ratio9": [null, null, null, 100.0, 93.3, 89.5, 77.0, 74.0, 75.0, 75.6, 77.0, 85.3, 105.6, 115.9, 134.4, 145.0, 136.6, 123.4, 128.7, 149.7], "vnq": [100, 107.0, 97.9, 77.1, 107.0, 124.0, 144.1, 154.7, 169.1, 200.9, 226.3, 229.6, 221.7, 276.7, 262.9, 332.4, 359.1, 332.3, 389.5, 428.4, 471.9], "vnq9": [100.0, 138.8, 160.8, 186.9, 200.6, 219.3, 260.6, 293.5, 297.8, 287.5, 358.9, 341.0, 431.1, 465.8, 431.0, 505.2, 555.6, 612.1]};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const f1=v=>v.toFixed(1);
+const ns="http://www.w3.org/2000/svg";
+function el(tag,attrs,parent,text){const e=document.createElementNS(ns,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;parent&&parent.appendChild(e);return e}
+function showTip(tip,box,html,ev){tip.innerHTML=html;tip.style.display='block';const b=box.getBoundingClientRect();let x=ev.clientX-b.left+box.scrollLeft+14,y=ev.clientY-b.top+12;if(x+tip.offsetWidth>box.scrollWidth-4)x=ev.clientX-b.left+box.scrollLeft-tip.offsetWidth-14;if(y+tip.offsetHeight>b.height-4)y=Math.max(4,b.height-tip.offsetHeight-4);tip.style.left=Math.max(4,x)+'px';tip.style.top=y+'px'}
+function lineChart(svgId,boxId,tipId,o){
+const svg=document.getElementById(svgId),box=document.getElementById(boxId),tip=document.getElementById(tipId);
+const W=760,H=o.H,L=44,R=o.R,T=14,B=30,yrs=o.years,n=yrs.length;
+const X=i=>L+(W-L-R)*i/(n-1),Y=v=>T+(H-T-B)*(1-(v-o.ymin)/(o.ymax-o.ymin));
+for(let v=o.ymin;v<=o.ymax+1e-9;v+=o.step){el('line',{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:css('--line'),'stroke-width':(o.base!=null&&v===o.base)?1.6:1},svg);el('text',{x:L-6,y:Y(v)+4,'text-anchor':'end'},svg,o.fmt?o.fmt(v):v)}
+yrs.forEach((y,i)=>{if(o.xshow(y))el('text',{x:X(i),y:H-8,'text-anchor':'middle'},svg,y)});
+o.series.forEach(s=>{const pts=[];s.vals.forEach((v,i)=>{if(v!=null)pts.push([X(i),Y(v)])});
+const p=el('polyline',{points:pts.map(q=>q.join(',')).join(' '),fill:'none',stroke:s.color,'stroke-width':s.w,'stroke-linejoin':'round','stroke-linecap':'round',opacity:s.op||1},svg);if(s.dash)p.setAttribute('stroke-dasharray',s.dash)});
+(o.labels||[]).forEach(l=>el('text',{x:W-R+8,y:Y(l.v)+4,class:'lab',style:l.color?('fill:'+l.color):''},svg,l.t));
+const cur=el('line',{y1:T,y2:H-B,stroke:css('--ink2'),'stroke-width':1,opacity:0,'stroke-dasharray':'3 3'},svg);
+const hit=el('rect',{x:L,y:T,width:W-L-R,height:H-T-B,fill:'transparent'},svg);
+function move(ev){const b=svg.getBoundingClientRect();const px=(ev.clientX-b.left)/b.width*W;let i=Math.round((px-L)/(W-L-R)*(n-1));i=Math.max(0,Math.min(n-1,i));
+cur.setAttribute('x1',X(i));cur.setAttribute('x2',X(i));cur.setAttribute('opacity',1);
+const items=o.series.map(s=>({n:s.name,v:s.vals[i],c:s.color})).filter(q=>q.v!=null).sort((a,b)=>b.v-a.v);
+showTip(tip,box,'<b>'+yrs[i]+'년</b>'+items.map(q=>'<div class="r"><span><span class="d" style="background:'+q.c+'"></span>'+q.n+'</span><span>'+(o.tipfmt?o.tipfmt(q.v):Math.round(q.v))+'</span></div>').join(''),ev)}
+hit.addEventListener('pointermove',move);hit.addEventListener('pointerdown',move);
+hit.addEventListener('pointerleave',()=>{tip.style.display='none';cur.setAttribute('opacity',0)});
+}
+const xs=y=>y%2===0,xs25=y=>(y%2===0&&y<2024)||y===2025,f1b=v=>(Math.round(v*10)/10).toFixed(1),L=a=>a[a.length-1];
+lineChart('s1','c1','tip1',{years:D.y6,H:340,R:80,ymin:0,ymax:400,step:100,base:100,xshow:xs,
+series:[{name:'강남 4곳',vals:D.a_gn,color:css('--orange'),w:2.2},{name:'서초 3곳',vals:D.a_sc,color:css('--aqua'),w:2.2},{name:'송파 구축 3곳',vals:D.a_sp,color:css('--violet'),w:2.2},{name:'10곳 평균',vals:D.a_all,color:css('--blue'),w:3.4}],
+labels:[{v:388,t:'서초 '+Math.round(L(D.a_sc))},{v:358,t:'송파 '+Math.round(L(D.a_sp))},{v:328,t:'10곳 '+Math.round(L(D.a_all)),color:css('--blue')},{v:298,t:'강남 '+Math.round(L(D.a_gn))}]});
+lineChart('s1b','c1b','tip1b',{years:D.y9,H:340,R:80,ymin:0,ymax:400,step:100,base:100,xshow:xs,
+series:[{name:'강남 4곳',vals:D.b_gn,color:css('--orange'),w:2.2},{name:'서초 5곳',vals:D.b_sc,color:css('--aqua'),w:2.2},{name:'송파 6곳',vals:D.b_sp,color:css('--violet'),w:2.2},{name:'15곳 평균',vals:D.b_all,color:css('--blue'),w:3.4}],
+labels:[{v:388,t:'서초 '+Math.round(L(D.b_sc))},{v:358,t:'15곳 '+Math.round(L(D.b_all)),color:css('--blue')},{v:328,t:'송파 '+Math.round(L(D.b_sp))},{v:298,t:'강남 '+Math.round(L(D.b_gn))}]});
+lineChart('s2','c2','tip2',{years:D.y25,H:300,R:110,ymin:0,ymax:400,step:100,base:100,xshow:xs25,
+series:[{name:'10곳 평균',vals:D.a_all.slice(0,20),color:css('--blue'),w:3},{name:'한국 명목 GDP',vals:D.gdp,color:css('--ink2'),w:2.6},{name:'미국 집값',vals:D.us,color:css('--aqua'),w:2.6}],
+labels:[{v:D.a_all[19],t:'10곳 '+Math.round(D.a_all[19])},{v:D.gdp[19],t:'GDP '+Math.round(D.gdp[19])},{v:D.us[19],t:'미국 '+Math.round(D.us[19])}]});
+lineChart('s2b','c2b','tip2b',{years:D.y925,H:300,R:110,ymin:0,ymax:400,step:100,base:100,xshow:xs25,
+series:[{name:'15곳 평균',vals:D.b_all.slice(0,17),color:css('--blue'),w:3},{name:'한국 명목 GDP',vals:D.gdp9,color:css('--ink2'),w:2.6},{name:'미국 집값',vals:D.us9,color:css('--aqua'),w:2.6}],
+labels:[{v:D.b_all[16],t:'15곳 '+Math.round(D.b_all[16])},{v:D.us9[16]+14,t:'미국 '+Math.round(D.us9[16])},{v:D.gdp9[16]-14,t:'GDP '+Math.round(D.gdp9[16])}]});
+lineChart('s3','c3','tip3',{years:D.y25,H:260,R:60,ymin:0,ymax:200,step:50,base:100,xshow:xs25,
+series:[{name:'2006 시작 (10곳)',vals:D.ratio,color:css('--blue'),w:3},{name:'2009 시작 (15곳)',vals:D.ratio9,color:css('--orange'),w:3}],labels:[]});
+lineChart('s4','c4','tip4',{years:D.y6,H:300,R:110,ymin:0,ymax:500,step:100,base:100,xshow:xs,
+series:[{name:'10곳 평균',vals:D.a_all,color:css('--blue'),w:3},{name:'VNQ (원화)',vals:D.vnq,color:css('--violet'),w:2.6}],
+labels:[{v:L(D.vnq),t:'VNQ '+Math.round(L(D.vnq))},{v:L(D.a_all),t:'10곳 '+Math.round(L(D.a_all))}]});
+lineChart('s4b','c4b','tip4b',{years:D.y9,H:300,R:110,ymin:0,ymax:700,step:100,base:100,xshow:xs,
+series:[{name:'15곳 평균',vals:D.b_all,color:css('--blue'),w:3},{name:'VNQ (원화)',vals:D.vnq9,color:css('--violet'),w:2.6}],
+labels:[{v:L(D.vnq9),t:'VNQ '+Math.round(L(D.vnq9))},{v:L(D.b_all),t:'15곳 '+Math.round(L(D.b_all))}]});
+document.getElementById('tbl0').innerHTML='<tr><th>해마다 평균 (집값만)</th><th>2006→2026</th><th>2009→2026</th></tr>'+[['강남 · 은마','5.9','7.2'],['강남 · 도곡렉슬','5.6','7.1'],['강남 · 도곡삼성래미안','6.3','7.3'],['강남 · 일원푸른마을','6.3','7.4'],['서초 · 서초래미안','5.8','7.1'],['서초 · 유원서초','6.7','8.0'],['서초 · 잠원동아','7.6','9.2'],['서초 · 반포자이 (2009 입주)','','8.8'],['서초 · 래미안퍼스티지 (2009 입주)','','8.1'],['송파 · 가락금호 (85㎡)','6.5','7.6'],['송파 · 가락쌍용1차','6.5','7.7'],['송파 · 올림픽선수기자촌 (83㎡)','6.3','7.8'],['송파 · 잠실엘스 (2008 입주)','','7.5'],['송파 · 리센츠 (2008 입주)','','7.6'],['송파 · 파크리오 (2008 입주)','','7.3']].map(r=>'<tr><td>'+r[0]+'</td><td>'+(r[1]?r[1]+'%':'-')+'</td><td>'+r[2]+'%</td></tr>').join('')+[['강남 4곳 평균','6.0','7.2'],['서초 평균 (2006: 3곳 / 2009: 5곳)','6.7','8.3'],['송파 평균 (2006: 구축 3곳 / 2009: 6곳)','6.4','7.6'],['전체 평균 (2006: 10곳 / 2009: 15곳)','6.4','7.7']].map(r=>'<tr class="hl"><td>'+r[0]+'</td><td>'+r[1]+'%</td><td>'+r[2]+'%</td></tr>').join('');
+const ry=[2006,2009,2013,2016,2017,2020,2021,2023,2025];
+document.getElementById('tbl1').innerHTML='<tr><th>연도</th><th>콜금리 (연평균)</th><th>10곳 (2006=100)</th><th>15곳 (2009=100)</th></tr>'+ry.map(y=>'<tr><td>'+y+'</td><td>'+f1b(D.call[y-2006])+'%</td><td>'+Math.round(D.a_all[y-2006])+'</td><td>'+(y>=2009?Math.round(D.b_all[y-2009]):'-')+'</td></tr>').join('')+'<tr><td>2026 (콜금리 1~10월 평균)</td><td>2.7%</td><td>'+Math.round(L(D.a_all))+'</td><td>'+Math.round(L(D.b_all))+'</td></tr>';
+document.getElementById('tbl2').innerHTML='<tr><th>기간 (연복리)</th><th>VNQ (원화)</th><th>3구 아파트 (집값만)</th></tr><tr><td>2006→2026 (20년, 10곳)</td><td><b>8.1%</b></td><td>6.4%</td></tr><tr><td>2006→2017 (11년)</td><td><b>7.8%</b></td><td>2.2%</td></tr><tr><td>2017→2026 (9년)</td><td>8.3%</td><td><b>11.7%</b></td></tr><tr class="hl v"><td>2009→2026 (17년, 15곳)</td><td><b>11.2%</b></td><td>7.7%</td></tr><tr><td>2009→2017 (8년)</td><td><b>14.6%</b></td><td>3.5%</td></tr><tr><td>2017→2026 (9년)</td><td>8.3%</td><td><b>11.7%</b></td></tr>';
+document.getElementById('tbl3').innerHTML='<tr><th></th><th>2006-01~2026-10 연복리</th><th>월별 낙폭</th><th>2009-01~2026-10 연복리</th><th>월별 낙폭</th></tr><tr class="hl"><td>자산배분 (원화)</td><td>10.0%</td><td>-15.1%</td><td>9.4%</td><td>-15.1%</td></tr><tr><td>3구 아파트 (집값만)</td><td>6.4% (10곳)</td><td>-26.9%</td><td>7.7% (15곳)</td><td>-22.3%</td></tr>';
+</script></body></html>

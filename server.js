@@ -609,6 +609,15 @@ app.get('/api/index', async (req, res) => {
 // ---- 김치프리미엄: 업비트(KRW) vs 바이낸스(USD) BTC 가격차 ------------------
 // 프리미엄(%) = ((업비트원화 / 환율) / 바이낸스달러 - 1) * 100
 let kimchiLast = null; // 마지막으로 성공한 응답 { at, body }
+// 프리미엄 추이: 서버가 1분마다 값을 모아 둔다(최대 24시간, 서버를 다시 켜면 비워짐)
+const PREM_HIST = { kimchi: [], goldkimchi: [] };
+function pushPremHist(key, premium) {
+  if (!(typeof premium === 'number' && isFinite(premium))) return;
+  const a = PREM_HIST[key], t = Math.floor(Date.now() / 1000);
+  if (a.length && t - a[a.length - 1].time < 55) return;
+  a.push({ time: t, value: Number(premium.toFixed(4)) });
+  if (a.length > 1440) a.shift();
+}
 async function binanceBtcPrice() {
   try {
     return { data: await binanceGet('/api/v3/ticker/24hr?symbol=BTCUSDT&type=MINI'), source: 'binance' };
@@ -658,6 +667,8 @@ app.get('/api/kimchi', async (_req, res) => {
       binanceSource: binanceRes.source, // 'binance' | 'yahoo'(바이낸스가 막혀 야후 BTC-USD 로 대신)
       fetchedAt: Math.floor(Date.now() / 1000),
     };
+    pushPremHist('kimchi', premium);
+    body.history = PREM_HIST.kimchi;
     kimchiLast = { at: Date.now(), body };
     res.json(body);
   } catch (e) {
@@ -735,8 +746,10 @@ app.get('/api/goldkimchi', async (_req, res) => {
     const premium =
       domesticPerGram != null ? (domesticPerGram / intlPerGram - 1) * 100 : null;
 
+    pushPremHist('goldkimchi', premium);
     res.set('Cache-Control', 'no-store');
     res.json({
+      history: PREM_HIST.goldkimchi,
       available: domesticPerGram != null,
       premium,
       domesticPerGram, // 국내 금 g당 원화 (네이버/신한 고시)
@@ -2850,6 +2863,13 @@ app.use(
     },
   })
 );
+
+// 프리미엄 추이를 채우기 위해 1분마다 서버가 스스로 한 번씩 값을 받아 둔다
+setInterval(() => {
+  for (const u of ['/api/kimchi', '/api/goldkimchi']) {
+    fetch('http://127.0.0.1:' + PORT + u).then((r) => r.arrayBuffer()).catch(() => {});
+  }
+}, 60000).unref();
 
 app.listen(PORT, () => {
   console.log('──────────────────────────────────────────');

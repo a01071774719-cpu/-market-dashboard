@@ -474,6 +474,107 @@ function applyViewMode() {
   });
 }
 
+
+// ---- 첫 화면 '오늘 할 일' 카드: 이미 있는 판정(날짜 규칙·시장 신호등·코인 전략)을 모아서 보여 주기만 한다. 새 계산 없음. ----
+function buildTodoCard() {
+  const el = document.createElement('section');
+  el.className = 'td-card';
+  el.innerHTML = '<button type="button" class="td-head" aria-expanded="false"><span class="td-title">오늘 할 일</span><span class="td-pill" hidden></span></button><div class="td-sub"></div><div class="td-body" hidden></div>';
+  const head = el.querySelector('.td-head'), pill = el.querySelector('.td-pill'), sub = el.querySelector('.td-sub'), body = el.querySelector('.td-body');
+  let open = false;
+  const setOpen = (v) => { open = v; body.hidden = !v; sub.hidden = v || !sub.textContent; head.setAttribute('aria-expanded', String(v)); };
+  head.addEventListener('click', () => setOpen(!open));
+
+  // 오늘 날짜(한국시간). 시험할 때만 주소에 ?todo_today=2026-12-20 처럼 날짜를 바꿀 수 있다.
+  const q = new URLSearchParams(location.search).get('todo_today');
+  const k = q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? new Date(q + 'T00:00:00Z') : new Date(Date.now() + 9 * 3600e3);
+  const today = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()), Y = k.getUTCFullYear();
+  const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m: 1~12, 그 달의 마지막 날
+  const evs = [];
+  for (const y of [Y, Y + 1]) {
+    evs.push({ kind: 'static', icon: '📅', date: Date.UTC(y, 0, 2), when: '1월 2일', short: '1월 2일 정적 배분', text: '정적 자산배분 리밸런싱 하는 날' });
+    evs.push({ kind: 'season', icon: '🌤', date: Date.UTC(y, 3, lastDay(y, 4)), when: '4월 말', short: '4월 말 계절성', text: '계절성 갈아타는 날 (11~4월 구성 → 5~10월 구성)' });
+    evs.push({ kind: 'season', icon: '🌤', date: Date.UTC(y, 9, lastDay(y, 10)), when: '10월 말', short: '10월 말 계절성', text: '계절성 갈아타는 날 (5~10월 구성 → 11~4월 구성)' });
+  }
+  const dd = (e) => Math.round((e.date - today) / 86400e3);
+  const upcoming = evs.filter((e) => dd(e) >= 0).sort((a, b) => a.date - b.date);
+  const hot = upcoming.filter((e) => dd(e) <= 5);
+  const nextOf = (kind) => upcoming.find((e) => e.kind === kind && dd(e) > 5);
+  const md = (e) => { const d = new Date(e.date); return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일'; };
+
+  const rows = []; // { icon, html, urgent: 'todo'|'red'|null }
+  let count = 0, danger = false;
+  // (1) 리밸런싱 날짜
+  const nextStatic = nextOf('static'), nextSeason = nextOf('season');
+  for (const e of hot) {
+    count++;
+    const n = dd(e);
+    const when = (e.kind === 'static' ? '1월 2일' : md(e)) + (n === 0 ? ' (오늘)' : ' (' + n + '일 뒤)');
+    rows.push({ icon: e.icon, cls: 'warn', html: '<b>' + when + '</b><span>' + e.text + '</span><div class="td-btns"><button type="button" class="td-go" data-go="rbal">리밸런싱 탭 열기</button><button type="button" class="td-go gray" data-go="staticalloc">정적 배분 탭 열기</button></div>' });
+  }
+  const nextBits = [];
+  if (!hot.some((e) => e.kind === 'static') && nextStatic) nextBits.push(nextStatic.short.replace(' 정적 배분', '') + ' 정적 배분');
+  if (!hot.some((e) => e.kind === 'season') && nextSeason) nextBits.push(nextSeason.when + ' 계절성');
+  if (nextBits.length) rows.push({ icon: '📅', cls: '', html: '<span class="td-small">다음: ' + nextBits.join(' · ') + '</span>' });
+  el._nextText = nextBits.join(' · ');
+
+  const slot = { sig: null, coin: null };
+  const render = () => {
+    const list = rows.slice();
+    if (slot.sig) list.push(...slot.sig.rows);
+    if (slot.coin) list.push(slot.coin.row);
+    const n = count + (slot.sig ? slot.sig.count : 0) + (slot.coin ? slot.coin.count : 0);
+    const red = danger || (slot.sig && slot.sig.danger) || (slot.coin && slot.coin.danger);
+    pill.hidden = false;
+    pill.className = 'td-pill ' + (n ? (red ? 'red' : 'yel') : 'grn');
+    pill.textContent = n ? n + '건' : '없음 ✓';
+    body.innerHTML = list.map((r) => '<div class="td-row' + (r.cls ? ' ' + r.cls : '') + '"><span class="td-ic">' + r.icon + '</span><div class="td-tx">' + r.html + '</div></div>').join('');
+    body.querySelectorAll('.td-go').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
+    sub.textContent = n ? '' : '다음: ' + (el._nextText || '');
+    if (!el._init) { el._init = true; setOpen(n > 0); } else { sub.hidden = open || !sub.textContent; if (n > 0 && !open) setOpen(true); }
+  };
+  render();
+
+  // (2) 시장 신호등
+  fetch('/api/signal').then((r) => r.json()).then((j) => {
+    const by = Object.fromEntries((j.items || []).map((it) => [it.key, it]));
+    const defs = [['kospi', '코스피', '120일선'], ['sp500', 'S&P 500', '240일선'], ['ixic', '나스닥', '240일선']];
+    let saved = null, store = {};
+    try { saved = JSON.parse(localStorage.getItem('todo-signal-v1') || 'null'); } catch (_) {}
+    const lines = [], flashes = [];
+    let c = 0, dg = false;
+    for (const [key, name, ma] of defs) {
+      const it = by[key];
+      if (!it || it.error) { lines.push('<div class="td-sig"><i class="dot off"></i><span class="td-small">' + name + ': 못 불러왔어요</span></div>'); continue; }
+      const bear = it.stage === 'caution' || it.stage === 'bear';
+      store[key] = bear ? 'bear' : 'normal';
+      lines.push('<div class="td-sig"><i class="dot ' + (bear ? 'red' : 'grn') + '"></i><span class="' + (bear ? 'tred' : 'tgrn') + '">' + name + ' ' + (bear ? '하락장' : '정상') + (key === 'kospi' && bear ? ' (120일선 아래)' : '') + '</span></div>');
+      if (saved && saved[key] && saved[key] !== store[key]) {
+        c++;
+        if (store[key] === 'bear') { dg = true; flashes.push('<div class="td-flash red"><b>' + name + ' 하락장 신호</b><span>' + ma + ' 아래로 내려갔어요</span></div>'); }
+        else flashes.push('<div class="td-flash grn"><b>' + name + ' 정상으로 돌아왔어요</b><span>' + ma + ' 위로 올라왔어요</span></div>');
+      }
+    }
+    try { if (Object.keys(store).length) localStorage.setItem('todo-signal-v1', JSON.stringify({ ...(saved || {}), ...store })); } catch (_) {}
+    slot.sig = { count: c, danger: dg, rows: [{ icon: '🚦', cls: '', html: '<div class="td-small">시장 신호등</div>' + lines.join('') + flashes.join('') }] };
+    render();
+  }).catch(() => {});
+
+  // (3) 코인 전략 (코인 탭과 같은 판정)
+  fetch('/api/coin/signal').then((r) => r.json()).then((j) => {
+    if (!j || !j.available) throw new Error('x');
+    const changed = coinChangedToday(j);
+    let row, c = 0, dg = false;
+    if (changed && j.above) { c = 1; row = { icon: '🪙', cls: 'solid grn', html: '<b>오늘 사세요</b><span>현금 → BTC·ETH</span>' }; }
+    else if (changed) { c = 1; dg = true; row = { icon: '🪙', cls: 'solid red', html: '<b>오늘 파세요</b><span>BTC·ETH → 현금</span>' }; }
+    else if (j.above) row = { icon: '🪙', cls: '', html: '<span class="tgrn"><b>코인: 코인 보유 유지</b></span><span class="td-small">120일선 위 ' + j.streakDays + '일째' + (j.streakCapped ? ' 이상' : '') + '</span>' };
+    else row = { icon: '🪙', cls: '', html: '<span class="tred"><b>코인: 현금 보유 유지</b></span><span class="td-small">120일선 아래 ' + j.streakDays + '일째' + (j.streakCapped ? ' 이상' : '') + ' · 지금은 살 때가 아니에요</span>' };
+    slot.coin = { count: c, danger: dg, row };
+    render();
+  }).catch(() => { slot.coin = { count: 0, danger: false, row: { icon: '🪙', cls: '', html: '<span class="td-small">코인 상태를 못 불러왔어요</span>' } }; render(); });
+  return el;
+}
+
 // 시장 신호등: 이동평균선 기준 상승장/하락장(하락장은 5% 안·밖 색 구분) + 60/240 크로스. /api/signal 은 저장된 확정 일봉으로 계산한다.
 const SIGNAL_STAGE = {
   normal: { label: '상승장', cls: 'normal', say: '240일선 위예요' },
@@ -802,6 +903,8 @@ function buildSections() {
     }
     if (section.custom === 'morning') {
       // 위쪽에 '오늘 시황 / 보고서(초안·정리본)' 하위 탭. 보고서는 구글 드라이브의 최근 2일치 PDF 를 서버가 받아 보여 준다.
+      const todoCard = buildTodoCard();
+      sec.appendChild(todoCard);
       const bar = document.createElement('div');
       bar.className = 'charts-subbar';
       bar.innerHTML = '<button type="button" class="active" data-m="today">오늘 시황</button><button type="button" data-m="draft">초안</button><button type="button" data-m="final">정리본</button><button type="button" data-m="cards">카드뉴스</button>';
@@ -921,6 +1024,7 @@ function buildSections() {
         bar.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
         const m = b.dataset.m;
         fr.hidden = m !== 'today';
+        todoCard.hidden = m !== 'today';
         box.hidden = m === 'today' || m === 'cards';
         cbox.hidden = m !== 'cards';
         if (m === 'cards') { if (!mcDone) mcShow(); return; }
@@ -2490,12 +2594,15 @@ function lazyRenderHistory() {
   r.moreBtn.textContent = lazy.showAll ? '접기' : `더 보기 (${lazy.hist.length - 5}개)`;
 }
 
+// 오늘 코인을 사고팔아야 하는 날인지(가장 최근 마감 일봉에서 방금 바뀐 경우). 코인 탭과 '오늘 할 일' 카드가 같이 쓴다.
+const coinChangedToday = (j) => j.streakDays === 1;
+
 function lazyRenderSignal(j) {
   const r = lazy.refs;
   const up = j.above;
   r.todayCard.classList.toggle('hold', up);
   r.todayCard.classList.toggle('cash', !up);
-  const changed = j.streakDays === 1; // 가장 최근 마감 일봉에서 방금 바뀐 경우
+  const changed = coinChangedToday(j); // 가장 최근 마감 일봉에서 방금 바뀐 경우
   if (up) {
     r.todayMain.textContent = '코인 보유 중';
     r.todayTodo.textContent = changed

@@ -3162,7 +3162,7 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
   let base = null, cache = null, pending = null;
   try { base = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', name + '-base.json'), 'utf8')); } catch (_) {}
   const get = async () => {
-    if (cache && Date.now() - cache.at < 30 * 60 * 1000) return cache;
+    if (cache && Date.now() - cache.at < 30 * 60 * 1000 && cache.kd === krNow().date && cache.cl === (krNow().min >= 16 * 60)) return cache; // 한국 날짜가 바뀌거나 16시가 지나면 다시 만든다(오늘 봉 포함 여부가 달라지므로)
     if (!pending) pending = (async () => {
       try {
         let cands, src;
@@ -3185,7 +3185,7 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
         }
         const rows = stockBuild(cfg, cands);
         if (rows.length < 3000) throw new Error('too short');
-        cache = { at: Date.now(), rows, source: src };
+        cache = { at: Date.now(), rows, source: src, kd: krNow().date, cl: krNow().min >= 16 * 60, yLast: cands[cands.length - 1].date };
       } catch (e) {
         console.error('[' + name + '] 야후·이지 인베스팅 모두 실패, 저장 자료 사용:', String((e && e.message) || e));
         if (!base) throw e;
@@ -3211,6 +3211,7 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
       const c = await get();
       res.set('Cache-Control', 'public, max-age=300');
       res.set('X-STOCK-Source', c.source);
+      if (c.yLast) res.set('X-STOCK-Yahoo-Last', c.yLast);
       res.json(c.rows);
     } catch (e) { res.status(500).json({ error: String((e && e.message) || e) }); }
   });

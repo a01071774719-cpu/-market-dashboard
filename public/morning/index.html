@@ -85,8 +85,7 @@ function topHtml(j){
   const by=Object.fromEntries(j.items.map(x=>[x.key,x]));
   const mk=(L)=>L.filter(([k])=>by[k]).map(([k,t])=>card(by[k],t)).join('');
   const lab=x=>x.stage==='normal'?['상승장','up']:x.stage==='caution'?['약세장','cu']:['약세장','dn'];
-  const sg=(j.signals||[]).map(x=>{const [t,c]=lab(x);const g=x.gapPct;return `<div class="sr"><b>${esc(x.name)}</b><span class="bd ${c}">${t}</span><span class="d">${x.maN||240}일선보다 ${Math.abs(g).toFixed(1)}% ${g>=0?'위':'아래'}</span></div>`}).join('');
-  return `<h3>대표 지수 (누르면 자세히 · 맨 아래 작은 글씨는 값의 기준)</h3><div class="gr">${mk(TOPA)}</div><h3>금리 · 환율 · 원자재 · 코인</h3><div class="gr">${mk(TOPB)}</div>`+(sg?`<div class="sg">${sg}<br><small style="color:var(--mut)">평균선(코스피 120일, 나스닥·S&P 500 240일) 위면 상승장, 아래면 약세장이에요. 약세장 중 빨강은 5% 넘게 아래, 노랑은 5% 안쪽이에요(지수 탭 신호등과 같은 색). 지수 탭에서 자세히 봐요.</small></div>`:'');
+  return `<h3>대표 지수 (누르면 자세히 · 맨 아래 작은 글씨는 값의 기준)</h3><div class="gr">${mk(TOPA)}</div><h3>금리 · 환율 · 원자재 · 코인</h3><div class="gr">${mk(TOPB)}</div>`;
 }
 document.getElementById('top').addEventListener('click',e=>{const b=e.target.closest('.cd');if(b&&parent!==window)parent.postMessage({go:b.dataset.t},location.origin);});
 const OPEN=new Set(); // 펼쳐 둔 묶음(1분마다 화면을 다시 그려도 유지)

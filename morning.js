@@ -47,7 +47,7 @@ function quoteFrom(it, chart, nowSec) {
   if (chart.days) for (const [d, c] of chart.days) byDate.set(d, c); // 예비 통로는 날짜별 종가를 바로 준다
   else for (const b of chart.series || []) if (Number.isFinite(b.close)) byDate.set(dateIn(tz, b.time), b.close);
   // 야후가 오늘(또는 어제) 일봉을 빈칸(null)으로 줄 때가 있다(코스피·코스닥·항셍·닛케이 등). 그래도 야후가 준 현재가(regularMarketPrice)의 시각 날짜가 마지막 봉보다 늦으면 그 값을 그날 종가로 쓴다.
-  if (!it.h24 && !chart.days && Number.isFinite(chart.price) && chart.price > 0 && chart.marketTime) {
+  if (!process.env.MORNING_TEST_NOFILL && !it.h24 && !chart.days && Number.isFinite(chart.price) && chart.price > 0 && chart.marketTime) {
     const dm = dateIn(tz, chart.marketTime);
     const last = [...byDate.keys()].sort().pop();
     if (last && dm > last) byDate.set(dm, chart.price);
@@ -115,7 +115,7 @@ function headline(q, signals) {
 }
 
 const LAST_GOOD = new Map(); // 심볼 → 마지막으로 받은 값(둘 다 실패하면 이걸 "이전 값"으로 보여 준다)
-async function buildMorning(fetchChart, getSignals, fetchBackup) {
+async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday) {
   const nowSec = Math.floor(Date.now() / 1000);
   const out = [];
   let i = 0;
@@ -141,6 +141,28 @@ async function buildMorning(fetchChart, getSignals, fetchBackup) {
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  // 플랜 B: 같은 시장(한국 / 미국) 항목끼리 기준일이 서로 다르면, 뒤처진 항목만 예비 통로로 다시 받아 같은 날짜 값으로 맞춘다. 그래도 못 맞추면 lag 표시를 남긴다(점검이 알린다).
+  if (fetchBackup) {
+    const mk = (x) => (x.group === 'kr' ? 'kr' : x.group === 'us' || x.group === 'bigtech' ? 'us' : null);
+    const maxD = {};
+    for (const x of out) { const m = mk(x); if (m && !x.error && x.date && (!maxD[m] || x.date > maxD[m])) maxD[m] = x.date; }
+    for (let k = 0; k < out.length; k++) {
+      const x = out[k], m = mk(x);
+      if (!m || x.error || !x.date || x.date >= maxD[m]) continue;
+      const it = ITEMS[k];
+      // 플랜 B-1: 야후 5분봉의 그날 마지막 값(장이 끝난 뒤라면 종가와 같다). 플랜 B-2: 예비 통로(이 값은 장중 값일 수 있어 '예비'로 표시).
+      for (const [f, tag] of [[fetchIntraday, 'yahoo'], [fetchBackup, 'backup']]) {
+        if (!f) continue;
+        try {
+          const c = await f(it.sym); c.src = tag;
+          const y = quoteFrom(it, c, nowSec);
+          if (!y.error && y.date >= maxD[m]) { out[k] = y; LAST_GOOD.set(it.sym, y); break; }
+        } catch (_) {}
+      }
+      if (out[k] !== x) continue;
+      out[k] = Object.assign({}, x, { lag: maxD[m] });
+    }
+  }
   let signals = null;
   try { signals = getSignals ? await getSignals() : null; } catch (_) {}
   return { items: out, lines: headline(out, signals), signals: (signals || []).filter((x) => !x.error).map((x) => ({ key: x.key, name: x.name, stage: x.stage, maN: x.maN, gapPct: x.gapPct, date: x.date })), builtAt: Date.now() };

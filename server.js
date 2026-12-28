@@ -3024,10 +3024,19 @@ async function morningBackup(sym) {
   if (c.length < 2) throw new Error('예비 통로 자료 없음');
   return { days: c.slice(-10).filter((x) => x.close > 0).map((x) => [x.date, x.close]) };
 }
+// 플랜 B-1: 야후 5분봉으로 날짜별 마지막 값을 만든다(일봉이 빈칸인 날을 메움). 거래소 시간대 기준 날짜.
+async function morningIntraday(sym) {
+  const r = (await fetchYahooChart(sym, '5d', '5m')).chart.result[0];
+  const tz = (r.meta && r.meta.exchangeTimezoneName) || 'UTC', q = r.indicators.quote[0];
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const by = new Map();
+  for (let i = 0; i < r.timestamp.length; i++) { const c = q.close[i]; if (c != null && isFinite(c) && c > 0) by.set(fmt.format(new Date(r.timestamp[i] * 1000)), c); }
+  return { days: [...by.entries()] };
+}
 let morningLive = null, morningDraft = null, morningBusy = null;
 async function morningBuild() {
   if (morningBusy) return morningBusy;
-  morningBusy = buildMorning(morningFetch, signalItems, morningBackup).finally(() => { morningBusy = null; });
+  morningBusy = buildMorning(morningFetch, signalItems, morningBackup, morningIntraday).finally(() => { morningBusy = null; });
   return morningBusy;
 }
 function morningTick() {

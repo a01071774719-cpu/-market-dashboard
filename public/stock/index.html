@@ -292,6 +292,11 @@ async function liveTick(){return; // 검색 종목은 장중 봉 없이 확정 �
    applyLive(l);next=60000;finalWait=l.date;finalTries=0;
    const delay=Math.max(1,Math.round(l.delaySec/60));
    setLive('on','장중 · 약 '+delay+'분 지연 · 미국 동부 '+etClock(l.marketTime)+' 기준 · 점선 윤곽 봉은 확정 전');
+  }else if(l.state==='closed'&&l.date>lastConfirmed){
+   // 장은 끝났는데 확정 봉이 저장 자료에 들어오기 전: 마감 값을 점선 봉으로 먼저 보여 주고 1분마다 확정 봉을 받아 본다
+   applyLive(l);next=60000;finalWait=l.date;
+   setLive('on','장 마감 · 확정 반영 대기 · 점선 윤곽 봉은 확정 전');
+   if(finalTries<40){finalTries++;await refetchConfirmed();}
   }else{
    if(liveIdx>=0)clearLive();
    setLive('','');

@@ -1953,7 +1953,7 @@ async function goldLiveAdjust(body, lastRow, nowMs) {
 // 점검 결과: 야후가 빈 칸으로 준 날 중 끝내 못 채운 날
 function missingAfterFill(empty, tail, patchBase) {
   const have = new Set(tail.map((r) => r[0]));
-  return (empty || []).filter((d) => !have.has(d));
+  return (empty || []).filter((d) => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return !have.has(d) && w !== 0 && w !== 6; }); // 토·일은 휴장이라 빈 칸이 정상
 }
 function setHealthHeaders(res, KEY, c) {
   if (c.missing && c.missing.length) res.set(`X-${KEY}-Missing`, c.missing.join(','));

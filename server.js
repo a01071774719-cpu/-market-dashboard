@@ -3162,7 +3162,8 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
   let base = null, cache = null, pending = null;
   try { base = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', name + '-base.json'), 'utf8')); } catch (_) {}
   const get = async () => {
-    if (cache && Date.now() - cache.at < 30 * 60 * 1000 && cache.kd === krNow().date && cache.cl === (krNow().min >= 16 * 60)) return cache; // 한국 날짜가 바뀌거나 16시가 지나면 다시 만든다(오늘 봉 포함 여부가 달라지므로)
+    const kn0 = krNow(), behind = cache && !['Sat', 'Sun'].includes(kn0.wd) && kn0.min >= 16 * 60 && cache.rows[cache.rows.length - 1][0] < kn0.date; // 평일 장 마감 후인데 오늘 봉이 없으면 5분마다 자동 재시도(휴장일이면 헛수고지만 해롭지 않음)
+    if (cache && Date.now() - cache.at < (behind ? 5 : 30) * 60 * 1000 && cache.kd === krNow().date && cache.cl === (krNow().min >= 16 * 60)) return cache; // 한국 날짜가 바뀌거나 16시가 지나면 다시 만든다(오늘 봉 포함 여부가 달라지므로)
     if (!pending) pending = (async () => {
       try {
         let cands, src;

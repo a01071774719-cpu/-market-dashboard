@@ -46,6 +46,12 @@ function quoteFrom(it, chart, nowSec) {
   const byDate = new Map();
   if (chart.days) for (const [d, c] of chart.days) byDate.set(d, c); // 예비 통로는 날짜별 종가를 바로 준다
   else for (const b of chart.series || []) if (Number.isFinite(b.close)) byDate.set(dateIn(tz, b.time), b.close);
+  // 야후가 오늘(또는 어제) 일봉을 빈칸(null)으로 줄 때가 있다(코스피·코스닥·항셍·닛케이 등). 그래도 야후가 준 현재가(regularMarketPrice)의 시각 날짜가 마지막 봉보다 늦으면 그 값을 그날 종가로 쓴다.
+  if (!it.h24 && !chart.days && Number.isFinite(chart.price) && chart.price > 0 && chart.marketTime) {
+    const dm = dateIn(tz, chart.marketTime);
+    const last = [...byDate.keys()].sort().pop();
+    if (last && dm > last) byDate.set(dm, chart.price);
+  }
   const days = [...byDate.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   if (days.length < 2) return { ...meta(it), error: '자료 부족' };
   const [d1, c1] = days[days.length - 1];

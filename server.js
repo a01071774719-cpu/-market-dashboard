@@ -2198,10 +2198,10 @@ function btcParseCsv(text, afterDate, nowMs) {
 
 // 코인베이스 BTC-USD 일봉(UTC) → 확정 행. 야후가 비운 날을 채우는 용도. 응답: [시각(초), 저가, 고가, 시가, 종가, 거래량]
 const BTC_COINBASE_URL = process.env.BTC_COINBASE_URL || 'https://api.exchange.coinbase.com/products/BTC-USD/candles';
-async function btcCoinbaseRows(fromDate, toDate, nowMs) {
+async function btcCoinbaseRows(fromDate, toDate, nowMs, url = BTC_COINBASE_URL) {
   const start = new Date(Date.parse(fromDate + 'T00:00:00Z')).toISOString();
   const end = new Date(Date.parse(toDate + 'T00:00:00Z') + 86400000).toISOString();
-  const res = await fetch(`${BTC_COINBASE_URL}?granularity=86400&start=${start}&end=${end}`, {
+  const res = await fetch(`${url}?granularity=86400&start=${start}&end=${end}`, {
     headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' },
     signal: AbortSignal.timeout(8000),
   });
@@ -2407,7 +2407,7 @@ app.get('/api/btc-live', async (_req, res) => {
 // 과거 자료 data/<key>-base.json, 그 뒤는 야후에서 이어받는다(메모리 캐시). 확정은 UTC일이 끝나고 24시간 10분 뒤(= 한국시간 9시 10분).
 //   eth: 이지 인베스팅 일봉 2017-11-09~ + 야후 ETH-USD / usdkrw: 드라이브 USDKRW_daily.csv(1990~, 주말 칸 뺌) + 야후 KRW=X
 // ---------------------------------------------------------------------------
-function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSymbol = null }) {
+function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSymbol = null, coinbaseUrl = null }) {
   const file = path.join(__dirname, 'data', baseFile), KEY = key.toUpperCase();
   let base = null, cache = null, pending = null;
   async function refresh() {
@@ -2435,6 +2435,19 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSym
         }
         if (add.length) { tail = tail.concat(add).sort((a, b) => (a[0] < b[0] ? -1 : 1)); console.log(`[${key}] 야후 빈 날 ${add.map((r) => r[0]).join(',')} 을 바이낸스로 메움`); }
       } catch (e) { console.error(`[${key}] 바이낸스 빈 날 메우기 실패:`, String((e && e.message) || e)); }
+    }
+    // 바이낸스가 막혔을 때(렌더 서버) 코인베이스로 한 번 더 메운다(2026-12-28 ETH 12-27 구멍 수정)
+    if (coinbaseUrl && !tailError) {
+      try {
+        const have = new Set(tail.map((r) => r[0]));
+        const expectedLast = utcDay(nowMs - BTC_CONFIRM_DELAY_MS);
+        const miss = [];
+        for (let t = Date.parse(baseLast + 'T00:00:00Z') + 86400000; utcDay(t) <= expectedLast; t += 86400000) if (!have.has(utcDay(t))) miss.push(utcDay(t));
+        if (miss.length) {
+          const got = (await btcCoinbaseRows(miss[0], miss[miss.length - 1], nowMs, coinbaseUrl)).filter((r) => miss.includes(r[0]));
+          if (got.length) { tail = tail.concat(got).sort((a, b) => (a[0] < b[0] ? -1 : 1)); console.log(`[${key}] 빈 날 ${got.map((r) => r[0]).join(',')} 을 코인베이스로 메움`); }
+        }
+      } catch (e) { console.error(`[${key}] 코인베이스 빈 날 메우기 실패:`, String((e && e.message) || e)); }
     }
     if (tailError && !tail.length && cache) tail = cache.tail;
     const rows = sp500WithMa(base.concat(tail), 0);
@@ -2479,7 +2492,7 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSym
     res.status(c.status).json(c.body);
   });
 }
-utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json', binanceSymbol: 'ETHUSDT' });
+utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json', binanceSymbol: 'ETHUSDT', coinbaseUrl: 'https://api.exchange.coinbase.com/products/ETH-USD/candles' });
 utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
 
 // ---------------------------------------------------------------------------

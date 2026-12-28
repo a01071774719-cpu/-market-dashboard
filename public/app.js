@@ -1773,7 +1773,7 @@ async function updateCandle(key) {
 
     // --- 신선도 ---
     setFresh(card, data.marketTime ? nowSec() - data.marketTime : null);
-    card.refs.updated.textContent = `갱신 ${new Date().toLocaleTimeString('ko-KR')}`;
+    card.refs.updated.textContent = (data.marketTime ? `시세 ${new Date(data.marketTime * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })} · ` : '') + `갱신 ${new Date().toLocaleTimeString('ko-KR')}`;
   } catch (err) {
     if (key === 'gold') { goldShared.v = { error: String(err.message || err) }; lazyRenderGold(); }
     card.refs.fresh.className = 'freshness error';

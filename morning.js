@@ -62,7 +62,7 @@ function quoteFrom(it, chart, nowSec) {
   const closed = !!(it.h24 && mt && nowSec - mt > 3 * 3600);
   const lastTrade = closed ? dateIn('Asia/Seoul', mt) : '';
   const chg = c1 - c0;
-  return { ...meta(it), closed, lastTrade, price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo', base, baseToday };
+  return { ...meta(it), closed, lastTrade, mt: mt || 0, price: c1, prev: c0, chg, pct: c0 ? (chg / c0) * 100 : 0, bp: it.bp ? chg * 100 : null, date: d1, live: !!live, src: chart.src || 'yahoo', base, baseToday };
 }
 function meta(it) { return { key: it.key, name: it.name, group: it.group, dig: it.dig, unit: it.unit || '', h24: !!it.h24 }; }
 

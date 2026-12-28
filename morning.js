@@ -163,9 +163,10 @@ async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, 
       if (out[k] === x && fetchNaver && m === 'kr') {
         try {
           const n = await fetchNaver(it.sym); // { date, close } 또는 null
-          if (n && n.date >= maxD[m] && n.date > x.date && n.close > 0 && Math.abs(n.close / x.price - 1) < 0.2) {
+          const nd = n && (n.date || maxD[m]);
+          if (n && nd >= maxD[m] && nd > x.date && n.close > 0 && Math.abs(n.close / x.price - 1) < 0.2) {
             const chg = n.close - x.price;
-            out[k] = Object.assign({}, x, { price: n.close, prev: x.price, chg, pct: x.price ? (chg / x.price) * 100 : 0, date: n.date, src: 'naver', live: false });
+            out[k] = Object.assign({}, x, { price: n.close, prev: x.price, chg, pct: x.price ? (chg / x.price) * 100 : 0, date: nd, src: 'naver', live: false });
             LAST_GOOD.set(it.sym, out[k]);
           }
         } catch (_) {}

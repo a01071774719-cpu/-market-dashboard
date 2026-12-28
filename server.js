@@ -3041,10 +3041,12 @@ async function naverRaw(sym) {
   if (!r.ok) throw new Error('네이버 HTTP ' + r.status);
   return r.json();
 }
-function naverParse(j) {
-  if (!j || String(j.marketStatus || '').toUpperCase() !== 'CLOSE') return null;
-  const close = Number(String(j.closePrice || '').replace(/,/g, '')), date = String(j.localTradedAt || '').slice(0, 10);
-  return close > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date, close } : null;
+function naverParse(j) { // 장 마감(CLOSE)이면 거래일 날짜를 쓰고, 개장 전(PREOPEN)이면 마지막 종가라 날짜는 비워 둔다(호출하는 쪽이 같은 시장 다른 항목의 날짜로 채움). 장중(OPEN)은 쓰지 않는다.
+  const st = String((j && j.marketStatus) || '').toUpperCase();
+  if (st !== 'CLOSE' && st !== 'PREOPEN') return null;
+  const close = Number(String(j.closePrice || '').replace(/,/g, '')), d = String(j.localTradedAt || '').slice(0, 10);
+  if (!(close > 0)) return null;
+  return { date: st === 'CLOSE' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null, close };
 }
 const morningNaver = async (sym) => naverParse(await naverRaw(sym));
 app.get('/api/naver-check', async (_req, res) => { // 점검용(읽기 전용): 네이버가 예상한 모양으로 오는지 확인

@@ -548,7 +548,8 @@ function buildTodoCard() {
       if (!it || it.error) { lines.push('<div class="td-sig"><i class="dot off"></i><span class="td-small">' + name + ': 못 불러왔어요</span></div>'); continue; }
       const bear = it.stage === 'caution' || it.stage === 'bear';
       store[key] = bear ? 'bear' : 'normal';
-      lines.push('<div class="td-sig"><i class="dot ' + (bear ? 'red' : 'grn') + '"></i><span class="' + (bear ? 'tred' : 'tgrn') + '">' + name + ' ' + (bear ? '하락장' : '정상') + (key === 'kospi' && bear ? ' (120일선 아래)' : '') + '</span></div>');
+      const g = it.gapPct;
+      lines.push('<div class="td-sig"><b>' + name + '</b><span class="td-bd ' + (it.stage === 'normal' ? 'up' : it.stage === 'caution' ? 'cu' : 'dn') + '">' + (bear ? '약세장' : '상승장') + '</span>' + (typeof g === 'number' ? '<span class="td-small">' + (it.maN || ma.replace('일선', '')) + '일선보다 ' + Math.abs(g).toFixed(1) + '% ' + (g >= 0 ? '위' : '아래') + '</span>' : '') + '</div>');
       if (saved && saved[key] && saved[key] !== store[key]) {
         c++;
         if (store[key] === 'bear') { dg = true; flashes.push('<div class="td-flash red"><b>' + name + ' 하락장 신호</b><span>' + ma + ' 아래로 내려갔어요</span></div>'); }
@@ -556,7 +557,7 @@ function buildTodoCard() {
       }
     }
     try { if (Object.keys(store).length) localStorage.setItem('todo-signal-v1', JSON.stringify({ ...(saved || {}), ...store })); } catch (_) {}
-    slot.sig = { count: c, danger: dg, rows: [{ icon: '🚦', cls: '', html: '<div class="td-small">시장 신호등</div>' + lines.join('') + flashes.join('') }] };
+    slot.sig = { count: c, danger: dg, rows: [{ icon: '🚦', cls: '', html: '<div class="td-small">시장 신호등</div>' + lines.join('') + flashes.join('') + '<div class="td-note">평균선(코스피 120일, 나스닥·S&amp;P 500 240일) 위면 상승장, 아래면 약세장이에요. 약세장 중 빨강은 5% 넘게 아래, 노랑은 5% 안쪽이에요.</div>' }] };
     render();
   }).catch(() => {});
 

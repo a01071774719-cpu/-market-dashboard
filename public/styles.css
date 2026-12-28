@@ -1390,3 +1390,8 @@ ul.stocks-note{padding-left:18px}
 .td-flash{margin:4px 0;padding:7px 9px;border-radius:9px;display:flex;flex-direction:column;font-size:14px}
 .td-flash.red{background:#f6465c26;border:1px solid #f6465c}.td-flash.grn{background:#2ebd8526;border:1px solid #2ebd85}
 .td-body[hidden],.td-sub[hidden],.td-pill[hidden]{display:none}
+
+.td-sig{flex-wrap:wrap;gap:8px;padding:3px 0}
+.td-bd{display:inline-block;min-width:58px;text-align:center;font-weight:700;font-size:13px;padding:2px 9px;border-radius:999px;color:#fff}
+.td-bd.up{background:#2ebd85}.td-bd.cu{background:#f0b429;color:#222}.td-bd.dn{background:#f6465c}
+.td-note{font-size:12.5px;line-height:1.5;color:#8ba396;margin-top:4px}

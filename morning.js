@@ -72,7 +72,7 @@ function quoteFrom(it, chart, nowSec) {
 }
 function meta(it) { return { key: it.key, name: it.name, group: it.group, dig: it.dig, unit: it.unit || '', h24: !!it.h24 }; }
 
-const tg = (x) => (x.src === 'backup' || x.src === 'stale' ? `[${x.src === 'stale' ? '이전 값' : '예비'} ${md(x.date)} 기준]` : '');
+const tg = (x) => (x.src === 'backup' || x.src === 'naver' || x.src === 'stale' ? `[${x.src === 'stale' ? '이전 값' : x.src === 'naver' ? '네이버' : '예비'} ${md(x.date)} 기준]` : '');
 const sg = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
 const md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
 const num = (v, d) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -115,7 +115,7 @@ function headline(q, signals) {
 }
 
 const LAST_GOOD = new Map(); // 심볼 → 마지막으로 받은 값(둘 다 실패하면 이걸 "이전 값"으로 보여 준다)
-async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday) {
+async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, fetchNaver) {
   const nowSec = Math.floor(Date.now() / 1000);
   const out = [];
   let i = 0;
@@ -151,12 +151,30 @@ async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday) 
       if (!m || x.error || !x.date || x.date >= maxD[m]) continue;
       const it = ITEMS[k];
       // 플랜 B-1: 야후 5분봉의 그날 마지막 값(장이 끝난 뒤라면 종가와 같다). 플랜 B-2: 예비 통로(이 값은 장중 값일 수 있어 '예비'로 표시).
-      for (const [f, tag] of [[fetchIntraday, 'yahoo'], [fetchBackup, 'backup']]) {
+      for (const [f, tag] of [[fetchIntraday, 'yahoo']]) {
         if (!f) continue;
         try {
           const c = await f(it.sym); c.src = tag;
           const y = quoteFrom(it, c, nowSec);
           if (!y.error && y.date >= maxD[m]) { out[k] = y; LAST_GOOD.set(it.sym, y); break; }
+        } catch (_) {}
+      }
+      // (순서: 야후 5분봉 → 네이버(한국만, 장 마감 값만) → 이지 인베스팅)
+      if (out[k] === x && fetchNaver && m === 'kr') {
+        try {
+          const n = await fetchNaver(it.sym); // { date, close } 또는 null
+          if (n && n.date >= maxD[m] && n.date > x.date && n.close > 0 && Math.abs(n.close / x.price - 1) < 0.2) {
+            const chg = n.close - x.price;
+            out[k] = Object.assign({}, x, { price: n.close, prev: x.price, chg, pct: x.price ? (chg / x.price) * 100 : 0, date: n.date, src: 'naver', live: false });
+            LAST_GOOD.set(it.sym, out[k]);
+          }
+        } catch (_) {}
+      }
+      if (out[k] === x && fetchBackup) {
+        try {
+          const c = await fetchBackup(it.sym); c.src = 'backup';
+          const y = quoteFrom(it, c, nowSec);
+          if (!y.error && y.date >= maxD[m]) { out[k] = y; LAST_GOOD.set(it.sym, y); }
         } catch (_) {}
       }
       if (out[k] !== x) continue;

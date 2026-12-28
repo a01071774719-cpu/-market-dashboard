@@ -3033,10 +3033,29 @@ async function morningIntraday(sym) {
   for (let i = 0; i < r.timestamp.length; i++) { const c = q.close[i]; if (c != null && isFinite(c) && c > 0) by.set(fmt.format(new Date(r.timestamp[i] * 1000)), c); }
   return { days: [...by.entries()] };
 }
+// 플랜 B-2: 네이버(한국 지수·삼성·하이닉스). 장이 끝난 값(marketStatus CLOSE)만 쓴다. 형식이 예상과 다르면 null.
+const NAVER_KR = { '^KS11': ['index', 'KOSPI'], '^KQ11': ['index', 'KOSDAQ'], '005930.KS': ['stock', '005930'], '000660.KS': ['stock', '000660'] };
+async function naverRaw(sym) {
+  const t = NAVER_KR[sym]; if (!t) return null;
+  const r = await fetch(`https://m.stock.naver.com/api/${t[0]}/${t[1]}/basic`, { headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://m.stock.naver.com/' }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error('네이버 HTTP ' + r.status);
+  return r.json();
+}
+function naverParse(j) {
+  if (!j || String(j.marketStatus || '').toUpperCase() !== 'CLOSE') return null;
+  const close = Number(String(j.closePrice || '').replace(/,/g, '')), date = String(j.localTradedAt || '').slice(0, 10);
+  return close > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date, close } : null;
+}
+const morningNaver = async (sym) => naverParse(await naverRaw(sym));
+app.get('/api/naver-check', async (_req, res) => { // 점검용(읽기 전용): 네이버가 예상한 모양으로 오는지 확인
+  const out = {};
+  for (const s of Object.keys(NAVER_KR)) { try { const j = await naverRaw(s); out[s] = { parsed: naverParse(j), status: j && j.marketStatus, close: j && j.closePrice, at: j && j.localTradedAt }; } catch (e) { out[s] = { error: String((e && e.message) || e) }; } }
+  res.set('Cache-Control', 'no-store'); res.json(out);
+});
 let morningLive = null, morningDraft = null, morningBusy = null;
 async function morningBuild() {
   if (morningBusy) return morningBusy;
-  morningBusy = buildMorning(morningFetch, signalItems, morningBackup, morningIntraday).finally(() => { morningBusy = null; });
+  morningBusy = buildMorning(morningFetch, signalItems, morningBackup, morningIntraday, morningNaver).finally(() => { morningBusy = null; });
   return morningBusy;
 }
 function morningTick() {

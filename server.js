@@ -2601,6 +2601,61 @@ app.get('/api/morning-reports/file', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// 아침 시황 카드뉴스: 드라이브 '아침 시황 카드뉴스' 폴더(아침시황 대시보드용 폴더 안)의 가장 최근 날짜 하위폴더(예: 20261228) 그림만 보여 준다.
+//   - 같은 서버 계정(읽기 전용)·같은 비밀번호 쿠키를 쓴다. 그림은 메모리에만 잠깐 두고 저장하지 않는다. 최신 날짜 폴더 하나만 내준다.
+// ---------------------------------------------------------------------------
+const MC_FOLDER = '1E0zNj14TV3grbm6A9A8czfoT-GPdJzK0';
+let mcList = null;
+const mcFiles = new Map(); // id -> { buf, type }
+async function mcLoadList() {
+  if (mcList && Date.now() - mcList.at < 5 * 60e3) return mcList;
+  const tok = await mrAccessToken(mrKey());
+  const get = async (q, fields) => {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&pageSize=100&fields=files(${fields})&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error('드라이브 목록 실패 ' + r.status);
+    return (await r.json()).files || [];
+  };
+  const dirs = (await get(`'${MC_FOLDER}' in parents and trashed=false and mimeType='application/vnd.google-apps.folder'`, 'id,name')).filter((d) => /^\d{8}$/.test(d.name)).sort((a, b) => (a.name < b.name ? 1 : -1));
+  let out = { at: Date.now(), date: '', items: [] };
+  if (dirs.length) {
+    const d = dirs[0];
+    const imgs = (await get(`'${d.id}' in parents and trashed=false and mimeType contains 'image/'`, 'id,name,mimeType,size')).sort((a, b) => (a.name < b.name ? -1 : 1));
+    out = { at: Date.now(), date: `${d.name.slice(0, 4)}-${d.name.slice(4, 6)}-${d.name.slice(6)}`, items: imgs.map((x) => ({ id: x.id, name: x.name.replace(/\.[a-z]+$/i, ''), type: x.mimeType })) };
+  }
+  mcList = out;
+  return out;
+}
+app.get('/api/morning-cards', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!mrKey()) return res.json({ configured: false, items: [] });
+  if (!mrAuthed(req)) return res.status(401).json({ configured: true, locked: true, items: [] });
+  try { const l = await mcLoadList(); res.json({ configured: true, date: l.date, items: l.items.map(({ id, name }) => ({ id, name })) }); }
+  catch (e) { res.status(502).json({ configured: true, error: String((e && e.message) || e), items: [] }); }
+});
+app.get('/api/morning-cards/file', async (req, res) => {
+  try {
+    if (!mrKey()) return res.status(404).end();
+    if (!mrAuthed(req)) return res.status(401).end();
+    if (req.query.dl || req.get('sec-fetch-dest') === 'document') return res.status(403).type('text').send('카드뉴스는 화면에서만 볼 수 있어요.');
+    const id = String(req.query.id || '');
+    const it = (await mcLoadList()).items.find((x) => x.id === id); // 최신 날짜 폴더의 그림만
+    if (!it) return res.status(404).end();
+    let hit = mcFiles.get(id);
+    if (!hit) {
+      const tok = await mrAccessToken(mrKey());
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(60000) });
+      if (!r.ok) return res.status(502).end();
+      hit = { buf: Buffer.from(await r.arrayBuffer()) };
+      mcFiles.set(id, hit);
+      while (mcFiles.size > 14) mcFiles.delete(mcFiles.keys().next().value);
+    }
+    res.set('Content-Type', /^image\/(png|jpeg)$/.test(it.type) ? it.type : 'image/png');
+    res.set('Cache-Control', 'private, max-age=600');
+    res.send(hit.buf);
+  } catch (e) { res.status(502).end(); }
+});
+
+// ---------------------------------------------------------------------------
 // 개별주 검색: 자주 보는 종목은 버튼으로 따로 두고, 나머지는 검색할 때만 이지 인베스팅에서 일봉을 받아 보여 준다.
 //   /api/stock-search?q=  : 한글·영어 이름·코드. 한글은 data/kr-names.json(이름표)에서, 영어는 이지 인베스팅 검색에서 찾는다.
 //   /stock/data.json?ticker= : 그 종목 일봉(확정 봉만) + 이평선. 서버 메모리에만 잠깐 두고(최대 40종목·30분) 오래되면 버린다. 파일로 저장하지 않는다.

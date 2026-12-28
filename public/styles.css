@@ -1361,3 +1361,6 @@ ul.stocks-note{padding-left:18px}
 
 .fg-featured-grid{grid-template-columns:1fr 1fr !important}.fg-featured-grid .fg-gauge-card{max-width:none;margin:0}
 @media (max-width:560px){.fg-gauge-card .card-foot{flex-direction:column;gap:2px;align-items:flex-start}.fg-featured-value{font-size:30px}}
+
+.mc-list{display:flex;flex-direction:column;gap:10px;padding:6px 8px 20px}
+.mc-img{width:100%;height:auto;display:block;border-radius:8px;-webkit-user-drag:none;user-select:none}

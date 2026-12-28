@@ -804,7 +804,7 @@ function buildSections() {
       // 위쪽에 '오늘 시황 / 보고서(초안·정리본)' 하위 탭. 보고서는 구글 드라이브의 최근 2일치 PDF 를 서버가 받아 보여 준다.
       const bar = document.createElement('div');
       bar.className = 'charts-subbar';
-      bar.innerHTML = '<button type="button" class="active" data-m="today">오늘 시황</button><button type="button" data-m="draft">초안</button><button type="button" data-m="final">정리본</button>';
+      bar.innerHTML = '<button type="button" class="active" data-m="today">오늘 시황</button><button type="button" data-m="draft">초안</button><button type="button" data-m="final">정리본</button><button type="button" data-m="cards">카드뉴스</button>';
       sec.appendChild(bar);
       const fr = document.createElement('iframe');
       fr.className = 'charts-frame';
@@ -816,6 +816,38 @@ function buildSections() {
       box.hidden = true;
       box.innerHTML = '<div class="mr-days"></div><div class="mr-note"></div><div class="mr-frame mr-pages" hidden></div>';
       sec.appendChild(box);
+      const cbox = document.createElement('div');
+      cbox.className = 'mr-box mc-box';
+      cbox.hidden = true;
+      sec.appendChild(cbox);
+      let mcDone = false;
+      const mcShow = async () => {
+        cbox.innerHTML = '<div class="mr-note">불러오는 중…</div>';
+        let j;
+        try { const r = await fetch('/api/morning-cards', { credentials: 'same-origin' }); j = await r.json(); } catch (_) { cbox.innerHTML = '<div class="mr-note">연결이 안 됐어요. 다시 눌러 보세요.</div>'; return; }
+        if (j.locked) {
+          cbox.innerHTML = '<div class="mr-note"><div class="mr-lock">🔒 질문: <b>엄마 생일은?</b><br><input type="password" class="mr-pin" inputmode="text" autocomplete="current-password" placeholder="답(비밀번호)"><button type="button" class="mr-go">확인</button><div class="mr-err"></div></div></div>';
+          const go = async () => {
+            const pin = cbox.querySelector('.mr-pin').value, err = cbox.querySelector('.mr-err');
+            if (!pin) return;
+            err.textContent = '확인 중…';
+            try {
+              const r = await fetch('/api/morning-reports/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+              if (r.ok) { mcShow(); return; }
+              err.textContent = r.status === 429 ? '너무 많이 틀렸어요. 10분 뒤에 다시 해 보세요.' : '비밀번호가 달라요.';
+            } catch (_) { err.textContent = '연결이 안 됐어요. 다시 해 보세요.'; }
+          };
+          cbox.querySelector('.mr-go').addEventListener('click', go);
+          cbox.querySelector('.mr-pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+          return;
+        }
+        if (!j.configured) { cbox.innerHTML = '<div class="mr-note">연결이 아직 안 됐어요. (서버에 구글 열쇠가 필요해요)</div>'; return; }
+        if (j.error) { cbox.innerHTML = '<div class="mr-note">카드뉴스를 못 불러왔어요. 잠시 뒤 다시 해 보세요.</div>'; return; }
+        if (!j.items.length) { cbox.innerHTML = '<div class="mr-note">올라온 카드뉴스가 아직 없어요.</div>'; return; }
+        cbox.innerHTML = '<div class="mr-note">' + Number(j.date.slice(5, 7)) + '월 ' + Number(j.date.slice(8, 10)) + '일 카드뉴스 (최신 하루치만 보여 줘요)</div><div class="mc-list">' + j.items.map((x) => '<img class="mc-img" loading="lazy" alt="' + x.name.replace(/[<>"&]/g, '') + '" src="/api/morning-cards/file?id=' + encodeURIComponent(x.id) + '">').join('') + '</div>';
+        cbox.oncontextmenu = (e) => e.preventDefault(); cbox.ondragstart = (e) => e.preventDefault();
+        mcDone = true;
+      };
       let mrData = null, mrKind = 'draft', mrDay = null;
       // PDF를 그림(canvas)으로 그려 보여 준다: 폰에서도 모든 쪽이 보이고, 저장·인쇄 버튼이 없다.
       let mrLib = null, mrTok = 0;
@@ -889,7 +921,9 @@ function buildSections() {
         bar.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
         const m = b.dataset.m;
         fr.hidden = m !== 'today';
-        box.hidden = m === 'today';
+        box.hidden = m === 'today' || m === 'cards';
+        cbox.hidden = m !== 'cards';
+        if (m === 'cards') { if (!mcDone) mcShow(); return; }
         if (m === 'today') return;
         mrKind = m; mrShow();
         if (!mrData) fetch('/api/morning-reports').then((r) => r.json()).then((j) => { mrData = j; mrShow(); }).catch(() => { mrData = { configured: true, error: 'x', items: [] }; mrShow(); });

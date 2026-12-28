@@ -467,6 +467,9 @@ app.get('/api/macro', async (req, res) => {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
+// 자동 점검(읽기 전용)이 들어올 수 있도록 허용
+app.get('/robots.txt', (_req, res) => res.type('text/plain').send('User-agent: *\nAllow: /\n'));
+
 // ---- 공통 JSON fetch 헬퍼 --------------------------------------------------
 async function fetchJson(url, opts = {}) {
   const timeoutMs = opts.timeoutMs || 8000;

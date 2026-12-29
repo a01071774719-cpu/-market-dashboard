@@ -115,7 +115,7 @@ function headline(q, signals) {
 }
 
 const LAST_GOOD = new Map(); // 심볼 → 마지막으로 받은 값(둘 다 실패하면 이걸 "이전 값"으로 보여 준다)
-async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, fetchNaver) {
+async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, fetchNaver, fetchNaverLive) {
   const nowSec = Math.floor(Date.now() / 1000);
   const out = [];
   let i = 0;
@@ -180,6 +180,17 @@ async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, 
       }
       if (out[k] !== x) continue;
       out[k] = Object.assign({}, x, { lag: maxD[m] });
+    }
+  }
+  // 한국 장중: 야후는 15~20분 늦다. 네이버의 장중 현재가가 오늘 기준 ±3% 안이면 그 값으로 바꾼다(전일 종가 prev는 그대로).
+  if (fetchNaverLive) {
+    for (let k = 0; k < out.length; k++) {
+      const x = out[k];
+      if (!x || x.error || x.group !== 'kr' || !x.live || !(x.prev > 0)) continue;
+      try {
+        const n = await fetchNaverLive(ITEMS[k].sym);
+        if (n && n.price > 0 && Math.abs(n.price / x.price - 1) < 0.03) { const chg = n.price - x.prev; out[k] = Object.assign({}, x, { price: n.price, chg, pct: (chg / x.prev) * 100, rt: 'naver' }); }
+      } catch (_) {}
     }
   }
   let signals = null;

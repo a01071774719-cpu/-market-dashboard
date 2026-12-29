@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>닮은 과거 찾기</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:211,51,51;--dn:34,119,204}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 18px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+button{font:inherit;font-size:12.5px;padding:6px 11px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.lab{font-size:11.5px;color:var(--mut);margin:6px 0 3px}
+.say{background:var(--card);border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.7;margin:8px 0 10px}
+.u{color:rgb(var(--up))}.d{color:rgb(var(--dn))}
+svg{width:100%;height:auto;display:block}
+table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+th{color:var(--mut);font-weight:600;font-size:10.5px;padding:3px 2px;text-align:right;line-height:1.3}
+td{padding:6px 2px;text-align:right;border-top:1px solid #8884}
+th:first-child,td:first-child{text-align:left}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+.warn{font-size:11.5px;color:var(--mut);line-height:1.6;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="lab">무엇을 볼까요</div>
+<div class="bar" id="asset"></div>
+<div class="lab">최근 며칠 흐름과 견줄까요 (거래일 기준)</div>
+<div class="bar" id="win"></div>
+<div id="out">불러오는 중…</div>
+<script>
+const ASSETS=[['sp500','S&P 500'],['ixic','나스닥'],['kospi','코스피'],['gold','금'],['btc','비트코인']];
+const WINS=[30,60,120],FWD=60,COLORS=['#f59e0b','#10b981','#8b5cf6','#ec4899','#06b6d4'];
+let asset='sp500',W=60;const CACHE={};
+const $=id=>document.getElementById(id);
+function pct(x){return (x>=0?'+':'')+x.toFixed(1)+'%'}
+function cls(x){return x>=0?'u':'d'}
+function btns(){
+  $('asset').innerHTML=ASSETS.map(a=>`<button data-a="${a[0]}" class="${a[0]===asset?'on':''}">${a[1]}</button>`).join('');
+  $('win').innerHTML=WINS.map(w=>`<button data-w="${w}" class="${w===W?'on':''}">${w}일</button>`).join('');
+}
+$('asset').onclick=e=>{const b=e.target.closest('button');if(b){asset=b.dataset.a;run()}};
+$('win').onclick=e=>{const b=e.target.closest('button');if(b){W=+b.dataset.w;run()}};
+function load(k){return CACHE[k]||(CACHE[k]=fetch('/'+k+'/data.json').then(r=>r.json()).then(j=>(Array.isArray(j)?j:(j.rows||j.data||j)).filter(r=>r&&r[0]&&r[4]>0).map(r=>[r[0],r[4]])))}
+function zs(a){let m=0;for(const v of a)m+=v;m/=a.length;let s=0;for(const v of a)s+=(v-m)*(v-m);s=Math.sqrt(s/a.length)||1e-9;return a.map(v=>(v-m)/s)}
+function find(rows){
+  const n=rows.length,c=rows.map(r=>r[1]);
+  const cur=zs(c.slice(n-W).map(v=>Math.log(v)));
+  const last=n-1-Math.max(FWD,W),res=[];
+  for(let e=W-1;e<=last;e++){
+    const seg=zs(c.slice(e-W+1,e+1).map(v=>Math.log(v)));
+    let s=0;for(let i=0;i<W;i++)s+=seg[i]*cur[i];
+    res.push([s/W,e]);
+  }
+  res.sort((a,b)=>b[0]-a[0]);
+  const pick=[];
+  for(const r of res){if(pick.length>=5)break;if(pick.every(p=>Math.abs(p[1]-r[1])>=120))pick.push(r)}
+  return pick.map(([s,e])=>({sim:s,e,end:rows[e][0],start:rows[e-W+1][0],
+    past:(c[e]/c[e-W+1]-1)*100,f20:(c[e+20]/c[e]-1)*100,f60:(c[e+FWD]/c[e]-1)*100,
+    path:c.slice(e-W+1,e+FWD+1).map(v=>v/c[e]*100)}));
+}
+function chart(cur,m){
+  const w=640,h=250,L=34,R=8,T=8,B=20,all=[...cur];m.forEach(x=>all.push(...x.path));
+  let lo=Math.min(...all),hi=Math.max(...all);const pd=(hi-lo)*.06;lo-=pd;hi+=pd;
+  const X=i=>L+(i+W-1)/(W-1+FWD)*(w-L-R),Y=v=>T+(hi-v)/(hi-lo)*(h-T-B);
+  const line=(a,col,sw,op)=>`<polyline fill="none" stroke="${col}" stroke-width="${sw}" opacity="${op}" points="${a.map((v,i)=>X(i-W+1).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/>`;
+  let s=`<svg viewBox="0 0 ${w} ${h}">`;
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4;s+=`<line x1="${L}" x2="${w-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#8884"/><text x="${L-4}" y="${Y(v)+4}" font-size="10" fill="#889" text-anchor="end">${v.toFixed(0)}</text>`}
+  s+=`<line x1="${X(0)}" x2="${X(0)}" y1="${T}" y2="${h-B}" stroke="#889" stroke-dasharray="4 3"/><text x="${X(0)}" y="${h-5}" font-size="10" fill="#889" text-anchor="middle">지금 자리 → 이후 ${FWD}일</text>`;
+  m.forEach((x,i)=>s+=line(x.path,COLORS[i],1.6,.85));
+  s+=line(cur,'currentColor',2.8,1);
+  return s+'</svg>';
+}
+async function run(){
+  btns();$('out').textContent='찾는 중…';
+  let rows;try{rows=await load(asset)}catch(e){$('out').textContent='자료를 못 불러왔어요';return}
+  if(rows.length<W*3+FWD){$('out').textContent='자료가 짧아서 찾기 어려워요';return}
+  const m=find(rows),n=rows.length,c=rows.map(r=>r[1]);
+  const curP=c.slice(n-W).map(v=>v/c[n-1]*100);
+  const nowChg=(c[n-1]/c[n-W]-1)*100;
+  const up=m.filter(x=>x.f60>0).length,med=[...m].map(x=>x.f60).sort((a,b)=>a-b)[Math.floor(m.length/2)];
+  let h=`<div class="say">지금(${rows[n-W][0]} ~ ${rows[n-1][0]}) 최근 ${W}일 흐름은 <b class="${cls(nowChg)}">${pct(nowChg)}</b>예요. 모양이 가장 닮은 과거 ${m.length}곳 중 <b>${up}곳</b>은 그 뒤 ${FWD}일 동안 올랐고, 가운데 값은 <b class="${cls(med)}">${pct(med)}</b>이었어요.</div>`;
+  h+=chart(curP,m);
+  h+=`<table><tr><th>닮은 때</th><th>닮은 정도</th><th>그때 ${W}일</th><th>뒤 20일</th><th>뒤 ${FWD}일</th></tr>`;
+  m.forEach((x,i)=>h+=`<tr><td><span class="dot" style="background:${COLORS[i]}"></span>${x.end.slice(0,7)}</td><td>${(x.sim*100).toFixed(0)}%</td><td class="${cls(x.past)}">${pct(x.past)}</td><td class="${cls(x.f20)}">${pct(x.f20)}</td><td class="${cls(x.f60)}">${pct(x.f60)}</td></tr>`);
+  h+=`</table><div class="warn">굵은 선이 지금, 색깔 선이 닮은 과거예요(끝 지점을 100으로 맞춤). '닮은 정도'는 모양만 견준 값이고 오른 폭·내린 폭은 달라요. 닮은 과거 5곳은 서로 120거래일 이상 떨어진 곳만 골랐어요. 5곳뿐이라 우연일 수 있고, 이건 과거 참고용일 뿐 앞날을 알려주지 않아요. 가격 기준(배당 뺀 값)이에요.</div>`;
+  $('out').innerHTML=h;
+}
+run();
+</script>
+</body>
+</html>

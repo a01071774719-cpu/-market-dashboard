@@ -116,7 +116,7 @@ function headline(q, signals) {
 }
 
 const LAST_GOOD = new Map(); // 심볼 → 마지막으로 받은 값(둘 다 실패하면 이걸 "이전 값"으로 보여 준다)
-async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, fetchNaver, fetchNaverLive) {
+async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, fetchNaver, fetchNaverLive, fetchChartTab) {
   const nowSec = Math.floor(Date.now() / 1000);
   const out = [];
   let i = 0;
@@ -191,6 +191,20 @@ async function buildMorning(fetchChart, getSignals, fetchBackup, fetchIntraday, 
       try {
         const n = await fetchNaverLive(ITEMS[k].sym);
         if (n && n.price > 0 && Math.abs(n.price / x.price - 1) < 0.03) { const chg = n.price - x.prev; out[k] = Object.assign({}, x, { price: n.price, chg, pct: (chg / x.prev) * 100, rt: 'naver' }); }
+      } catch (_) {}
+    }
+  }
+  // 차트 탭과 겹치는 항목(금·S&P·나스닥·코스피·앤트로픽)은 차트 탭의 자료로 맞춘다. 3% 넘게 다르면 이상한 값이니 쓰지 않는다.
+  if (fetchChartTab) {
+    for (let k = 0; k < out.length; k++) {
+      const x = out[k];
+      if (!x || x.error) continue;
+      try {
+        const n = await fetchChartTab(ITEMS[k].key);
+        if (n && n.price > 0 && n.prev > 0 && x.price > 0 && Math.abs(n.price / x.price - 1) < 0.03) {
+          const chg = n.price - n.prev;
+          out[k] = Object.assign({}, x, { price: n.price, prev: n.prev, chg, pct: (chg / n.prev) * 100, date: n.date, live: n.live, rt: 'chart' });
+        }
       } catch (_) {}
     }
   }

@@ -2038,6 +2038,7 @@ async function sp500Refresh() {
   return sp500Cache;
 }
 
+const LIVE_SRC = {}; // 차트 탭별 실시간 현재가를 돌려주는 함수(아침 시황이 같은 값을 쓰려고)
 const SIGNAL_SRC = {}; // /api/signal 이 읽을 지수별 저장 자료 (키 → 자료를 돌려주는 함수)
 async function sp500Get() {
   if (sp500Cache && Date.now() - sp500Cache.at < SP500_TTL_MS) return sp500Cache;
@@ -2131,6 +2132,14 @@ async function spxLiveRefresh() {
   return spxLiveCache;
 }
 
+LIVE_SRC.sp500 = async () => {
+  let c = spxLiveCache;
+  if (!c || Date.now() - c.at >= c.ttl) {
+    if (!spxLivePending) spxLivePending = spxLiveRefresh().finally(() => { spxLivePending = null; });
+    c = await spxLivePending;
+  }
+  return c;
+};
 app.get('/api/spx-live', async (_req, res) => {
   let c = spxLiveCache;
   if (!c || Date.now() - c.at >= c.ttl) {
@@ -2882,6 +2891,14 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
     }
     return liveCache;
   }
+  LIVE_SRC[key] = async () => { // 아침 시황이 차트 탭과 같은 현재가를 쓰도록 내어 준다
+    let c = liveCache;
+    if (!c || Date.now() - c.at >= c.ttl) {
+      if (!livePending) livePending = liveRefresh().finally(() => { livePending = null; });
+      c = await livePending;
+    }
+    return c;
+  };
   app.get(`/api/${key}-live`, async (_req, res) => {
     let c = liveCache;
     if (!c || Date.now() - c.at >= c.ttl) {
@@ -3084,6 +3101,19 @@ function naverParse(j) { // 장 마감(CLOSE)이면 거래일 날짜를 쓰고, 
   return { date: st === 'CLOSE' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null, close };
 }
 const morningNaver = async (sym) => naverParse(await naverRaw(sym));
+// 아침 시황 값을 차트 탭과 같은 자료로 맞춘다(차트 탭은 확정 봉 + 실시간 현재가를 이미 잘 맞추고 있다). 금은 차트 탭이 현물 기준이라 현물 값으로 나온다.
+const CHART_TAB = { spx: 'sp500', ndx: 'ixic', gold: 'gold' }; // 코스피는 네이버 값을, 앤트로픽은 야후 값을 그대로 쓴다(차트 탭 값과 달라 어느 쪽이 맞는지 아직 확인 못 함)
+async function morningChartTab(key) {
+  const tab = CHART_TAB[key];
+  if (!tab || !SIGNAL_SRC[tab] || !LIVE_SRC[tab]) return null;
+  const rows = JSON.parse((await SIGNAL_SRC[tab]()).json).filter((r) => Number.isFinite(r[4]));
+  const lr = rows[rows.length - 1], pr = rows[rows.length - 2];
+  if (!lr || !pr) return null;
+  let b = null;
+  try { const c = await LIVE_SRC[tab](); b = c && c.status === 200 ? c.body : null; } catch (_) {}
+  if (b && b.price > 0 && b.date > lr[0]) return { price: b.price, prev: lr[4], date: b.date, live: b.state === 'open' };
+  return { price: lr[4], prev: pr[4], date: lr[0], live: false };
+}
 app.get('/api/naver-check', async (_req, res) => { // 점검용(읽기 전용): 네이버가 예상한 모양으로 오는지 확인
   const out = {};
   for (const s of Object.keys(NAVER_KR)) { try { const j = await naverRaw(s); out[s] = { parsed: naverParse(j), status: j && j.marketStatus, close: j && j.closePrice, at: j && j.localTradedAt }; } catch (e) { out[s] = { error: String((e && e.message) || e) }; } }
@@ -3092,7 +3122,7 @@ app.get('/api/naver-check', async (_req, res) => { // 점검용(읽기 전용): 
 let morningLive = null, morningDraft = null, morningBusy = null;
 async function morningBuild() {
   if (morningBusy) return morningBusy;
-  morningBusy = buildMorning(morningFetch, signalItems, morningBackup, morningIntraday, morningNaver, morningNaverLive).finally(() => { morningBusy = null; });
+  morningBusy = buildMorning(morningFetch, signalItems, morningBackup, morningIntraday, morningNaver, morningNaverLive, morningChartTab).finally(() => { morningBusy = null; });
   return morningBusy;
 }
 function morningTick() {

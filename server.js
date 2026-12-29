@@ -2786,6 +2786,16 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
     const dr = await driveOhlcFill(tail, key, baseLast, nowMs, confirmAt, filled);
     if (key !== 'gold') dr.tail = await intradayRebuild(symbol, dr.tail, empty, tz, filled); // 금(선물)은 5분봉이 현물과 달라 제외
     tail = applyBarPatch(dr.tail, key, baseLast);
+    if (key === 'kospi' && tail.length) { // 야후 코스피 일봉 종가가 공식 종가와 몇 포인트 다른 날이 있어(12/28: 5136.52 ↔ 공식 5139.09) 마지막 봉만 네이버 공식 종가로 맞춘다
+      try {
+        const nv = naverParse(await naverRaw('^KS11'));
+        const last = tail[tail.length - 1];
+        const today = kstDateFmt.format(new Date(nowMs));
+        if (nv && last[0] < today && (nv.date ? nv.date === last[0] : true) && Math.abs(nv.close / last[4] - 1) < 0.005) {
+          tail = tail.slice(0, -1).concat([[last[0], last[1], Math.max(last[2], nv.close), Math.min(last[3], nv.close), nv.close].concat(last.slice(5))]);
+        }
+      } catch (e) { console.error('[kospi] 네이버 종가 맞춤 실패:', String((e && e.message) || e)); }
+    }
     const missing = missingAfterFill(empty, tail);
     const rows = sp500WithMa(b.concat(tail), 0);
     const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';

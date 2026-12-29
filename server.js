@@ -2797,7 +2797,11 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
     tail = applyBarPatch(dr.tail, key, baseLast);
     if (key === 'kospi' && tail.length) { // 야후 코스피 일봉 종가가 공식 종가와 몇 포인트 다른 날이 있어(12/28: 5136.52 ↔ 공식 5139.09) 마지막 봉만 네이버 공식 종가로 맞춘다
       try {
-        const nv = naverParse(await naverRaw('^KS11'));
+        let nv = naverParse(await naverRaw('^KS11'));
+        if (!nv) { // 장중에는 네이버가 '어제 종가'를 따로 주지 않으니 야후의 공식 전일 종가(chartPreviousClose)를 쓴다
+          const pc = (await fetchYahooChart('^KS11', '1d', '5m')).chart.result[0].meta.chartPreviousClose;
+          if (pc > 0) nv = { date: null, close: pc };
+        }
         const last = tail[tail.length - 1];
         const today = kstDateFmt.format(new Date(nowMs));
         if (nv && last[0] < today && (nv.date ? nv.date === last[0] : true) && Math.abs(nv.close / last[4] - 1) < 0.005) {

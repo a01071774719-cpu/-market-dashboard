@@ -3283,6 +3283,12 @@ for (const [name, cfg] of Object.entries(STOCK_CFG)) {
           console.error('[' + name + '] 야후 실패, 이지 인베스팅 사용:', String((e2 && e2.message) || e2));
           cands = await dynCandles(cfg.ticker); src = 'easyinvesting';
         }
+        try { // 야후가 오늘 확정 봉을 아직 못 줄 때(야후 지연) 네이버 마감 값으로 빠진 마지막 날을 채운다. 장 마감(CLOSE)·시가/고가/저가/종가가 다 있을 때만.
+          const nj = await naverRaw(cfg.ticker), last = cands[cands.length - 1].date;
+          const nd = String((nj && nj.localTradedAt) || '').slice(0, 10), num = (v) => Number(String(v == null ? '' : v).replace(/,/g, ''));
+          const o = num(nj && nj.openPrice), h = num(nj && nj.highPrice), l = num(nj && nj.lowPrice), c = num(nj && nj.closePrice);
+          if (nj && String(nj.marketStatus).toUpperCase() === 'CLOSE' && /^\d{4}-\d{2}-\d{2}$/.test(nd) && nd > last && nd <= krNow().date && [o, h, l, c].every((x) => x > 0 && isFinite(x)) && h >= Math.max(o, c) && l <= Math.min(o, c)) cands = cands.concat([{ date: nd, open: o, high: h, low: l, close: c }]);
+        } catch (e3) { console.error('[' + name + '] 네이버 보충 실패(무시):', String((e3 && e3.message) || e3)); }
         const rows = stockBuild(cfg, cands);
         if (rows.length < 3000) throw new Error('too short');
         cache = { at: Date.now(), rows, source: src, kd: krNow().date, cl: krNow().min >= 16 * 60, yLast: cands[cands.length - 1].date };

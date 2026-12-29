@@ -62,6 +62,7 @@ function quoteFrom(it, chart, nowSec) {
     const lb = chart.series[chart.series.length - 1];
     if (dateIn(tz, lb.time) === d1 && lb.open > 0) { c0 = lb.open; base = 'open'; baseToday = d1 === dateIn(tz, nowSec); }
   }
+  if (chart.prevOverride > 0 && !it.dayOpen) c0 = chart.prevOverride; // 서버가 알아낸 공식 전일 종가(바로 직전 평일 봉이 빈칸일 때)
   const live = !it.h24 && chart.tradingStart && chart.tradingEnd && nowSec >= chart.tradingStart && nowSec < chart.tradingEnd;
   // 24시간 항목(금·은·유가·환율·선물 등)도 주말·휴일엔 멈춰 있다: 마지막 거래가 3시간보다 오래됐으면 '닫힘'
   const mt = chart.marketTime;

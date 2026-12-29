@@ -3014,26 +3014,21 @@ app.get('/api/signal', async (_req, res) => {
 // /api/morning : 아침 시황 탭. 전날 미국·한국 시장 + 주요 지표 정리.
 // 한국시간 매일 07:10 이후 처음 만들어진 것을 "7:10 초안"으로 그날 하루 보관하고, ?fresh=1 이면 지금 값으로 새로 만든다.
 const { buildMorning } = require('./morning');
-// 야후 일봉에 빈칸(null)인 날(이미 끝난 날)이 끼어 있으면, 그날 야후 5분봉의 마지막 값으로 메운다. 안 메우면 "전일 대비"가 이틀 전 종가 기준으로 계산돼 부호가 틀린다(12/29 코스피 −1.13% 사고).
+// 야후 일봉에서 "바로 직전 평일 봉"이 빈칸(null)이고 맨 마지막 봉(지금 진행 중)만 값이 있으면, 전일 대비의 기준(전일 종가)을 야후가 range=1d 응답에 주는 공식 전일 종가(chartPreviousClose)로 쓴다.
+// 안 그러면 이틀 전 종가와 비교돼 부호가 틀린다(12/29 코스피 −1.13%, 금 −0.85% 사고). 주말 빈칸(예: 달러인덱스 일요일 봉)은 해당 없음.
 const morningFetch = async (sym) => {
   const j = await fetchYahooChart(sym, '10d', '1d');
   const c = parseChart(j);
   try {
-    const r = j.chart.result[0], q = r.indicators.quote[0], tz = (r.meta && r.meta.exchangeTimezoneName) || 'UTC';
-    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
-    const today = fmt.format(new Date());
-    const have = new Set(c.series.map((b) => fmt.format(new Date(b.time * 1000))));
-    const miss = [];
-    for (let i = 0; i < r.timestamp.length; i++) { const d = fmt.format(new Date(r.timestamp[i] * 1000)); if (d < today && !have.has(d) && (q.close[i] == null || !isFinite(q.close[i]))) miss.push([d, r.timestamp[i]]); }
-    if (miss.length) {
-      const r5 = (await fetchYahooChart(sym, '5d', '5m')).chart.result[0], q5 = r5.indicators.quote[0], last = new Map();
-      for (let i = 0; i < r5.timestamp.length; i++) { const v = q5.close[i]; if (v != null && isFinite(v) && v > 0) last.set(fmt.format(new Date(r5.timestamp[i] * 1000)), v); }
-      // 바로 어제(가장 최근에 끝난 날)의 공식 종가는 야후가 '오늘 5분봉' 응답에 전일 종가로 준다. 5분봉 마지막 값은 동시호가가 빠져 조금 다를 수 있어 이것을 우선한다.
-      let pc = null;
-      try { const m1 = (await fetchYahooChart(sym, '1d', '5m')).chart.result[0].meta; if (m1 && m1.chartPreviousClose > 0 && fmt.format(new Date(m1.regularMarketTime * 1000)) === today) pc = m1.chartPreviousClose; } catch (_) {}
-      const latestMiss = miss.length ? miss[miss.length - 1][0] : null;
-      for (const [d, t] of miss) { const v = d === latestMiss && pc ? pc : last.get(d); if (v > 0) c.series.push({ time: t, open: v, high: v, low: v, close: v }); }
-      c.series.sort((a, b) => a.time - b.time);
+    const r = j.chart.result[0], q = r.indicators.quote[0], n = r.timestamp.length, tz = (r.meta && r.meta.exchangeTimezoneName) || 'UTC';
+    const ok = (v) => v != null && isFinite(v) && v > 0;
+    if (n >= 3 && !ok(q.close[n - 2]) && ok(q.close[n - 1])) {
+      const wd = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(new Date(r.timestamp[n - 2] * 1000));
+      if (wd !== 'Sat' && wd !== 'Sun') {
+        const m1 = (await fetchYahooChart(sym, '1d', '5m')).chart.result[0].meta;
+        const pc = m1 && m1.chartPreviousClose;
+        if (pc > 0 && Math.abs(pc / q.close[n - 1] - 1) < 0.2) c.prevOverride = pc;
+      }
     }
   } catch (_) {}
   return c;

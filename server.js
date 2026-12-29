@@ -3645,6 +3645,32 @@ function monthEnds(rows) {
   for (const r of rows) if (Number.isFinite(r[4])) m.set(r[0].slice(0, 7), [r[0], r[4]]);
   return [...m.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, v[1], v[0]]);
 }
+// ---- 섹터 ETF 강도: 미국 11개 업종 ETF의 기간별 등락(야후 일봉) ----
+const SECTOR_LIST = [
+  ['XLK', '기술'], ['XLC', '통신'], ['XLY', '경기소비재'], ['XLP', '필수소비재'], ['XLV', '헬스케어'], ['XLF', '금융'],
+  ['XLI', '산업재'], ['XLE', '에너지'], ['XLB', '소재'], ['XLU', '유틸리티'], ['XLRE', '부동산'],
+];
+let sectorCache = null;
+app.get('/api/sector', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (sectorCache && Date.now() - sectorCache.at < 10 * 60 * 1000) return res.json(sectorCache.data);
+  const errors = [];
+  const rows = [];
+  for (const [sym, name] of [['SPY', 'S&P 500'], ...SECTOR_LIST]) {
+    try {
+      const pc = parseChart(await fetchYahooChart(sym, '2y', '1d'));
+      const cl = pc.series.map((x) => [new Date(x.time * 1000).toISOString().slice(0, 10), x.open, x.high, x.low, x.close]);
+      if (cl.length < 130) throw new Error('자료 부족');
+      const last = cl[cl.length - 1];
+      const back = (n) => (last[4] / cl[cl.length - 1 - n][4] - 1) * 100;
+      const ytdBase = cl.filter((x) => String(x[0]).slice(0, 4) < String(last[0]).slice(0, 4)).pop();
+      rows.push({ sym, name, date: last[0], w1: back(5), m1: back(21), m3: back(63), m6: back(126), ytd: ytdBase ? (last[4] / ytdBase[4] - 1) * 100 : null });
+    } catch (e) { errors.push(sym + ': ' + String((e && e.message) || e)); }
+  }
+  const data = { rows, errors };
+  if (rows.length > 6) sectorCache = { at: Date.now(), data };
+  res.json(data);
+});
 app.get('/api/corr', async (_req, res) => {
   const errors = [];
   const rowsOf = {};

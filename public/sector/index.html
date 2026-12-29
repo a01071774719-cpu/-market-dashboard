@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>섹터 강도</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:211,51,51;--dn:34,119,204}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 18px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+button{font:inherit;font-size:12.5px;padding:6px 11px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.say{background:var(--card);border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.7;margin-bottom:10px}
+.u{color:rgb(var(--up))}.d{color:rgb(var(--dn))}
+.row{display:grid;grid-template-columns:78px 1fr 58px;align-items:center;gap:6px;padding:5px 0;font-size:12.5px;border-top:1px solid #8883}
+.row .n{font-weight:600;line-height:1.25}.row .n small{display:block;font-weight:400;font-size:10.5px;color:var(--mut)}
+.track{position:relative;height:16px}
+.track i{position:absolute;top:2px;height:12px;border-radius:2px}
+.track b{position:absolute;top:0;bottom:0;left:50%;width:1px;background:#8886}
+.row .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.spy{opacity:.75}
+.warn{font-size:11.5px;color:var(--mut);line-height:1.6;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="bar" id="per"></div>
+<div id="out">불러오는 중…</div>
+<script>
+const PER=[['w1','1주'],['m1','1개월'],['m3','3개월'],['m6','6개월'],['ytd','올해']];
+const KR={SPY:'S&P 500',XLK:'기술',XLC:'통신',XLY:'경기소비재',XLP:'필수소비재',XLV:'헬스케어',XLF:'금융',XLI:'산업재',XLE:'에너지',XLB:'소재',XLU:'유틸리티',XLRE:'부동산'};
+let per='m1',D=null;const $=id=>document.getElementById(id);
+const pct=x=>(x>=0?'+':'')+x.toFixed(1)+'%',cls=x=>x>=0?'u':'d';
+function draw(){
+  $('per').innerHTML=PER.map(p=>`<button data-p="${p[0]}" class="${p[0]===per?'on':''}">${p[1]}</button>`).join('');
+  const all=D.rows.filter(r=>r[per]!=null),spy=all.find(r=>r.sym==='SPY');
+  const sec=all.filter(r=>r.sym!=='SPY').sort((a,b)=>b[per]-a[per]);
+  if(!sec.length){$('out').textContent='자료가 아직 없어요. 잠시 뒤 다시 열어 주세요';return}
+  const mx=Math.max(...all.map(r=>Math.abs(r[per])),1),lab=PER.find(p=>p[0]===per)[1];
+  let h=`<div class="say">${lab} 동안 가장 센 업종은 <b class="${cls(sec[0][per])}">${KR[sec[0].sym]} ${pct(sec[0][per])}</b>, 가장 약한 업종은 <b class="${cls(sec.at(-1)[per])}">${KR[sec.at(-1).sym]} ${pct(sec.at(-1)[per])}</b>예요.${spy?` 시장(S&P 500)은 ${pct(spy[per])}.`:''}</div>`;
+  const row=(r,c)=>{const v=r[per],w=Math.abs(v)/mx*50;return `<div class="row ${c||''}"><div class="n">${KR[r.sym]}<small>${r.sym}</small></div><div class="track"><b></b><i class="${v>=0?'':'x'}" style="background:rgb(var(--${v>=0?'up':'dn'}));${v>=0?'left:50%':'right:50%'};width:${w}%"></i></div><div class="v ${cls(v)}">${pct(v)}</div></div>`};
+  sec.forEach((r,i)=>{h+=row(r)});
+  if(spy)h+=row(spy,'spy');
+  h+=`<div class="warn">미국 업종별 ETF(SPDR 11개) 가격 등락이에요. 위쪽일수록 그 기간에 강했어요. 기준일 ${(spy||sec[0]).date}. 거래일 기준(1주=5일, 1개월=21일, 3개월=63일, 6개월=126일). 과거 흐름일 뿐 앞날을 알려주지 않아요. 배당 뺀 가격 기준이에요.</div>`;
+  $('out').innerHTML=h;
+}
+$('per').onclick=e=>{const b=e.target.closest('button');if(b){per=b.dataset.p;draw()}};
+fetch('/api/sector').then(r=>r.json()).then(j=>{D=j;draw()}).catch(()=>{$('out').textContent='자료를 못 불러왔어요'});
+</script>
+</body>
+</html>

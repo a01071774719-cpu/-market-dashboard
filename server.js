@@ -2662,6 +2662,65 @@ async function mcLoadList() {
   mcList = out;
   return out;
 }
+// ---------------------------------------------------------------------------
+// 보고서 탭 자동 목록: 드라이브 '조사 보고서' 폴더의 HTML 파일을 읽어 보고서 탭에 붙인다(비밀번호 없는 공개 탭이므로 HTML만 내준다).
+//   파일 이름이 '카드뉴스_이름.html' 이면 같은 '이름' 의 보고서에 카드뉴스로 짝을 짓는다. 이미 대시보드에 올라간 것은 건너뛴다.
+// ---------------------------------------------------------------------------
+const RD_FOLDER = '1CFAIpF_y4KhyPV1Pju1uyfV7sIvnLxlO';
+const RD_SKIP = new Set(['동적자산배분_백테스트_보고서_20261226.html', '데드골든크로스_예측_보고서_20261225.html', '20년 강남 아파트 실거래 보고서.html']);
+let rdList = null;
+const rdFiles = new Map();
+async function rdLoad() {
+  if (rdList && Date.now() - rdList.at < 3 * 60e3) return rdList.items;
+  const tok = await mrAccessToken(mrKey());
+  const q = encodeURIComponent(`'${RD_FOLDER}' in parents and trashed=false and mimeType='text/html'`);
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime%20desc&pageSize=100&fields=files(id,name,createdTime,size)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('드라이브 목록 실패 ' + r.status);
+  const map = new Map();
+  for (const x of (await r.json()).files || []) {
+    if (RD_SKIP.has(x.name) || !/\.html?$/i.test(x.name) || Number(x.size) > 8e6) continue;
+    const isCard = /^카드뉴스[_ ]/.test(x.name);
+    let base = x.name.replace(/\.html?$/i, '').replace(/^카드뉴스[_ ]/, '');
+    const dm = /(\d{4})(\d{2})(\d{2})/.exec(base);
+    const date = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : new Date(new Date(x.createdTime).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+    const key = base.replace(/[_\s]*\d{8}$/, '').replace(/[_\s]+/g, ' ').trim();
+    const e = map.get(key) || { title: key, date };
+    if (isCard) e.card = x.id; else e.src = x.id;
+    if (date > e.date) e.date = date;
+    map.set(key, e);
+  }
+  const items = [...map.values()].filter((e) => e.src || e.card);
+  rdList = { at: Date.now(), items };
+  return items;
+}
+app.get('/api/reports-drive', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!mrKey()) return res.json({ items: [] });
+  try {
+    const f = (id) => (id ? '/api/reports-drive/file?id=' + id : undefined);
+    res.json({ items: (await rdLoad()).map((e) => ({ date: e.date, title: e.title, src: f(e.src), card: f(e.card) })) });
+  } catch (e) { res.json({ items: [], error: String((e && e.message) || e) }); }
+});
+app.get('/api/reports-drive/file', async (req, res) => {
+  try {
+    if (!mrKey()) return res.status(404).end();
+    const id = String(req.query.id || '');
+    if (!(await rdLoad()).some((e) => e.src === id || e.card === id)) return res.status(404).end(); // 목록에 있는 HTML만
+    let hit = rdFiles.get(id);
+    if (!hit || Date.now() - hit.at > 3 * 60e3) {
+      const tok = await mrAccessToken(mrKey());
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) return res.status(502).end();
+      hit = { at: Date.now(), buf: Buffer.from(await r.arrayBuffer()) };
+      rdFiles.set(id, hit);
+      while (rdFiles.size > 20) rdFiles.delete(rdFiles.keys().next().value);
+    }
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Content-Security-Policy', 'sandbox allow-scripts allow-popups');
+    res.set('Cache-Control', 'private, max-age=120');
+    res.send(hit.buf);
+  } catch (e) { res.status(502).end(); }
+});
 app.get('/api/morning-cards', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!mrKey()) return res.json({ configured: false, items: [] });

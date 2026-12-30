@@ -1045,19 +1045,35 @@ function buildSections() {
     if (section.custom === 'reports') {
       const box = document.createElement('div');
       box.className = 'rep-box';
-      box.innerHTML = '<div class="rep-list">불러오는 중…</div><iframe class="charts-frame rep-frame" title="보고서" hidden></iframe>';
+      box.innerHTML = '<div class="rep-list">불러오는 중…</div><div class="rep-tg" hidden><button type="button" data-v="card">카드뉴스</button><button type="button" data-v="orig">원본 보고서</button></div><iframe class="charts-frame rep-frame" title="보고서" hidden></iframe>';
       sec.appendChild(box);
-      fetch('/reports/index.json', { cache: 'no-store' }).then((r) => r.json()).then((list) => {
-        const L = box.querySelector('.rep-list'), fr = box.querySelector('.rep-frame');
+      // 정적 목록(/reports/index.json) + 드라이브 '조사 보고서' 폴더 자동 목록을 합친다. 드라이브가 안 되면 정적 목록만 보인다.
+      Promise.all([
+        fetch('/reports/index.json', { cache: 'no-store' }).then((r) => r.json()),
+        fetch('/api/reports-drive', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.items || []).catch(() => []),
+      ]).then(([stat, drv]) => {
+        const list = stat.concat(drv);
+        const L = box.querySelector('.rep-list'), fr = box.querySelector('.rep-frame'), tg = box.querySelector('.rep-tg');
         list.sort((x, y) => (x.date < y.date ? 1 : -1));
-        L.innerHTML = list.length ? list.map((x, i) => `<button type="button" class="rep-item" data-i="${i}"><small>${x.date}</small><b>${x.title.replace(/</g, '&lt;')}</b></button>`).join('') : '아직 보고서가 없어요.';
-        // 탭을 열면 제목 목록만 보이고, 제목을 눌러야 그 보고서가 열린다(열린 제목을 다시 누르면 닫힘).
+        L.innerHTML = list.length ? list.map((x, i) => `<button type="button" class="rep-item" data-i="${i}">${x.card ? '<span class="rep-badge">카드뉴스</span>' : ''}<small>${x.date}</small><b>${x.title.replace(/</g, '&lt;')}</b></button>`).join('') : '아직 보고서가 없어요.';
+        // 탭을 열면 제목 목록만 보이고, 제목을 눌러야 그 보고서가 열린다(열린 제목을 다시 누르면 닫힘). 카드뉴스가 있으면 카드뉴스 먼저, 버튼으로 원본 전환.
         let cur = -1;
-        const open = (i) => {
-          if (i === cur) { cur = -1; fr.hidden = true; fr.removeAttribute('src'); } else { cur = i; fr.hidden = false; fr.src = list[i].src; }
-          L.querySelectorAll('.rep-item').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === cur));
-          if (cur >= 0) fr.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        const show = (v) => {
+          const x = list[cur];
+          fr.src = v === 'card' ? x.card : (x.src || x.card);
+          tg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
         };
+        const open = (i) => {
+          if (i === cur) { cur = -1; fr.hidden = true; tg.hidden = true; fr.removeAttribute('src'); } else {
+            cur = i; fr.hidden = false;
+            const x = list[i];
+            tg.hidden = !(x.card && x.src);
+            show(x.card ? 'card' : 'orig');
+          }
+          L.querySelectorAll('.rep-item').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === cur));
+          if (cur >= 0) (tg.hidden ? fr : tg).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        };
+        tg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { if (cur >= 0) show(b.dataset.v); }));
         L.querySelectorAll('.rep-item').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
       }).catch(() => { box.querySelector('.rep-list').textContent = '보고서 목록을 못 불러왔어요.'; });
       continue;

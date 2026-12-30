@@ -3904,6 +3904,7 @@ const CHART_SUBS = [
   { id: 'eth', label: '이더리움', title: '이더리움 차트 (2017~)', src: '/eth/index.html' }, // 자료는 /eth/data.json (야후 ETH-USD, UTC 일봉)
   { id: 'usdkrw', label: '달러/원', title: '달러/원 환율 차트 (1990~)', src: '/usdkrw/index.html' }, // 자료는 /usdkrw/data.json (드라이브 USDKRW + 야후 KRW=X, 주말 제외)
   { id: 'usdjpy', label: '엔/달러', title: '엔/달러 환율 차트 (1971~, 1996년 11월 이전은 종가 선)', src: '/usdjpy/index.html' }, // 자료는 /usdjpy/data.json (FRED DEXJPUS + 야후 JPY=X, 주말 제외)
+  { id: 'jpykrw', label: '엔/원', title: '엔/원 환율 차트 (100엔당 원, 1990~, 1997년 10월 이전은 종가 선)', src: '/jpykrw/index.html' }, // 자료는 /jpykrw/data.json (드라이브 JPYKRW_daily ×100 + 야후 JPYKRW=X)
 ];
 const chartsUi = { sub: CHART_SUBS[0].id, bar: null, frames: {} };
 function buildChartsPanel(sec) {

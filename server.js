@@ -2443,7 +2443,16 @@ app.get('/api/btc-live', async (_req, res) => {
 //   usdjpy: FRED DEXJPUS 종가(1971~1996-11, 선) + 야후 JPY=X 일봉(1996-12~, 옛 구간은 일요일 칸을 금요일로 옮기고 이상값 1건 제외)
 //   eth: 이지 인베스팅 일봉 2017-11-09~ + 야후 ETH-USD / usdkrw: 드라이브 USDKRW_daily.csv(1990~, 주말 칸 뺌) + 야후 KRW=X
 // ---------------------------------------------------------------------------
-function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSymbol = null, coinbaseUrl = null }) {
+// 야후 원본 응답의 값에 배수를 곱한다(엔/원 1엔당 → 100엔당). 소수 둘째 자리 반올림 전에 곱해야 정밀도가 유지된다.
+function scaleYahooJson(json, k) {
+  if (!k || k === 1) return json;
+  const r = json.chart.result[0];
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  for (const f of ['open', 'high', 'low', 'close']) if (Array.isArray(q[f])) q[f] = q[f].map((v) => (typeof v === 'number' ? v * k : v));
+  if (r.meta && typeof r.meta.regularMarketPrice === 'number') r.meta.regularMarketPrice *= k;
+  return json;
+}
+function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSymbol = null, coinbaseUrl = null, scale = 1 }) {
   const file = path.join(__dirname, 'data', baseFile), KEY = key.toUpperCase();
   let base = null, cache = null, pending = null;
   async function refresh() {
@@ -2452,7 +2461,7 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSym
     let tail = [], tailError = null;
     try {
       const p1 = Math.floor(Date.parse(baseLast + 'T00:00:00Z') / 1000) - 2 * 86400;
-      tail = btcParseYahoo(await fetchYahooChart(symbol, { period1: p1, period2: Math.floor(nowMs / 1000) + 86400 }, '1d'), baseLast, nowMs);
+      tail = btcParseYahoo(scaleYahooJson(await fetchYahooChart(symbol, { period1: p1, period2: Math.floor(nowMs / 1000) + 86400 }, '1d'), scale), baseLast, nowMs);
       if (weekdaysOnly) tail = tail.filter((r) => { const w = new Date(r[0] + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6; });
     } catch (e) { tailError = String((e && e.message) || e); console.error(`[${key}] 야후 이어받기 실패:`, tailError); }
     // 야후가 빈 날(null)로 주는 날은 바이낸스 확정 일봉으로 메운다(2026-12-25 ETH 12-24 구멍 수정)
@@ -2514,7 +2523,7 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSym
   async function liveRefresh() {
     const nowMs = Date.now();
     try {
-      liveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body: btcLiveParse(await fetchYahooChart(symbol, '1d', '5m'), nowMs) };
+      liveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body: btcLiveParse(scaleYahooJson(await fetchYahooChart(symbol, '1d', '5m'), scale), nowMs) };
     } catch (e) {
       const msg = String((e && e.message) || e), m = /Yahoo HTTP (\d+)/.exec(msg), us = m ? Number(m[1]) : null;
       if (weekdaysOnly && e && e.reason === 'no-bar') { liveCache = { at: nowMs, ttl: BTC_LIVE_TTL_MS, status: 200, body: { state: 'closed' } }; return liveCache; } // 주말·휴장
@@ -2533,6 +2542,7 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSym
 utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json', binanceSymbol: 'ETHUSDT', coinbaseUrl: 'https://api.exchange.coinbase.com/products/ETH-USD/candles' });
 utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
 utcDailyChart({ key: 'usdjpy', symbol: 'JPY=X', baseFile: 'usdjpy-base.json', weekdaysOnly: true }); // 엔/달러: FRED DEXJPUS 종가(1971~1996-11) + 야후 JPY=X 일봉(1996-12~)
+utcDailyChart({ key: 'jpykrw', symbol: 'JPYKRW=X', baseFile: 'jpykrw-base.json', weekdaysOnly: true, scale: 100 }); // 엔/원(100엔당 원): 드라이브 JPYKRW_daily.csv ×100(1990~, 1997-10 이전은 종가만) + 야후 JPYKRW=X ×100
 
 // ---------------------------------------------------------------------------
 // 아침 시황 보고서(PDF) 보기: 구글 드라이브 폴더 2곳(초안·정리본)의 최근 2일치를 서버가 드라이브에서 바로 받아 보여 준다.

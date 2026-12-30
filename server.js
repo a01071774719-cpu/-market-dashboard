@@ -2679,8 +2679,10 @@ async function rdLoad() {
   const map = new Map();
   for (const x of (await r.json()).files || []) {
     if (RD_SKIP.has(x.name) || !/\.html?$/i.test(x.name) || Number(x.size) > 8e6) continue;
-    const isCard = /^카드뉴스[_ ]/.test(x.name);
-    let base = x.name.replace(/\.html?$/i, '').replace(/^카드뉴스[_ ]/, '');
+    // '카드뉴스_이름' 도, '이름_카드뉴스' 도(뒤에 날짜가 붙어도) 카드뉴스로 본다.
+    let base = x.name.replace(/\.html?$/i, '');
+    const isCard = /^카드뉴스[_ ]|[_ ]카드뉴스([_ ]?\d{8})?$/.test(base);
+    base = base.replace(/^카드뉴스[_ ]/, '').replace(/[_ ]카드뉴스(?=([_ ]?\d{8})?$)/, '');
     const dm = /(\d{4})(\d{2})(\d{2})/.exec(base);
     const date = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : new Date(new Date(x.createdTime).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
     const key = base.replace(/[_\s]*\d{8}$/, '').replace(/[_\s]+/g, ' ').trim();

@@ -1054,7 +1054,7 @@ function buildSections() {
       ]).then(([stat, drv]) => {
         const list = stat.concat(drv);
         // 이름에 '카드뉴스'가 들어간 드라이브 파일은 따로 두지 않고, 이름이 가장 비슷한 원본 보고서에 붙인다(원본/카드뉴스 전환 버튼).
-        const norm = (t) => t.replace(/카드뉴스/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
+        const norm = (t) => t.replace(/카드뉴스|보고서|\d{8}/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
         for (let i = list.length - 1; i >= 0; i--) {
           const c = list[i];
           if (c.src || !c.card) continue;

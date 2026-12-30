@@ -2440,6 +2440,7 @@ app.get('/api/btc-live', async (_req, res) => {
 // ---------------------------------------------------------------------------
 // 이더리움·달러/원 차트: 비트코인 차트와 같은 방식(UTC 일봉, 확정 봉만 저장, 오늘 봉은 화면에서만).
 // 과거 자료 data/<key>-base.json, 그 뒤는 야후에서 이어받는다(메모리 캐시). 확정은 UTC일이 끝나고 24시간 10분 뒤(= 한국시간 9시 10분).
+//   usdjpy: FRED DEXJPUS 종가(1971~1996-11, 선) + 야후 JPY=X 일봉(1996-12~, 옛 구간은 일요일 칸을 금요일로 옮기고 이상값 1건 제외)
 //   eth: 이지 인베스팅 일봉 2017-11-09~ + 야후 ETH-USD / usdkrw: 드라이브 USDKRW_daily.csv(1990~, 주말 칸 뺌) + 야후 KRW=X
 // ---------------------------------------------------------------------------
 function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSymbol = null, coinbaseUrl = null }) {
@@ -2531,6 +2532,7 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSym
 }
 utcDailyChart({ key: 'eth', symbol: 'ETH-USD', baseFile: 'eth-base.json', binanceSymbol: 'ETHUSDT', coinbaseUrl: 'https://api.exchange.coinbase.com/products/ETH-USD/candles' });
 utcDailyChart({ key: 'usdkrw', symbol: 'KRW=X', baseFile: 'usdkrw-base.json', weekdaysOnly: true });
+utcDailyChart({ key: 'usdjpy', symbol: 'JPY=X', baseFile: 'usdjpy-base.json', weekdaysOnly: true }); // 엔/달러: FRED DEXJPUS 종가(1971~1996-11) + 야후 JPY=X 일봉(1996-12~)
 
 // ---------------------------------------------------------------------------
 // 아침 시황 보고서(PDF) 보기: 구글 드라이브 폴더 2곳(초안·정리본)의 최근 2일치를 서버가 드라이브에서 바로 받아 보여 준다.

@@ -29,17 +29,17 @@ body.fs #foot,body.fs h1{display:none}body.fs #top{padding:4px 10px 0}body.fs #i
  <div id="bar">
   <button id="tf-d" class="on">일봉</button><button id="tf-w">주봉</button><button id="tf-m">월봉</button>
   <button data-go="1973-01-01">1973</button><button data-go="1987-01-01">1987</button><button data-go="1999-01-01">1999</button><button data-go="2000-01-01">2000</button><button data-go="2008-01-01">2008</button><button data-go="2020-01-01">2020</button><button data-go="2022-01-01">2022</button><button id="all">전체</button><button id="recent">최근</button>
-  <button id="zin">＋</button><button id="zout">－</button><button id="box" class="on">이평박스</button><button id="meas">등락률</button><button id="log">로그</button><button id="fs">전체화면</button>
+  <button id="zin">＋</button><button id="zout">－</button><button id="box">이평박스</button><button id="meas">등락률</button><button id="log">로그</button><button id="fs">전체화면</button>
  </div>
  <div id="wrap"><canvas id="c"></canvas></div>
- <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 캔들을 톡 누르면 그 날짜 기준 이평박스 · 1984년 10월 10일 이전은 종가만 있어 선으로 표시 · 자료: 야후 파이낸스 ^IXIC</div>
+ <div id="foot">좌우로 끌면 넘어갑니다 · 두 손가락(휠)으로 확대/축소 · 이평박스 버튼을 누르면 마지막 캔들 기준 박스, 다른 캔들을 톡 누르면 그 날짜 기준 박스 · 1984년 10월 10일 이전은 종가만 있어 선으로 표시 · 자료: 야후 파이낸스 ^IXIC</div>
 </div>
 <script>
 const RED='#e00000',BLUE='#1f4fe0',ORG='#ff9800',CUT='1984-10-11';
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 let D=[],W=0,H=0,dpr=1,cutIdx=0;
 let Dc=[],liveIdx=-1,liveRef=null; // Dc=저장된 확정 봉만, liveIdx=화면에서만 덮어 그린 오늘(장중) 봉의 위치(-1=없음)
-let bw=6,first=0,sel=-1,showBox=true,logMode='auto';
+let bw=6,first=0,sel=-1,showBox=false,logMode='auto';
 let measureOn=false,mp=[],yMap=null; // 재기 도구: 켜면 차트에서 두 점을 찍어 상승·하락률을 계산
 const PADR=52,PADB=22,PADT=8,MINBW=0.04,MAXBW=30;
 const MA=[[5,'#000',1,[]],[20,RED,1.8,[]],[60,'#1a9a30',2.6,[]],[120,BLUE,1,[4,3]],[240,'#ff69b4',2.6,[]]];

@@ -208,7 +208,7 @@ const SECTIONS = [
     id: 'lazy',
     title: '게으른 전략',
     tabLabel: '게으른 전략',
-    group: 'alloc', groupLabel: '자산배분', subLabel: '게으른 전략',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '게으른 코인 전략',
     custom: 'lazy', // 오늘 할 일 / 목표 구성 / 120일선 거리 / 신호 이력 / 작은 차트
     items: [],
   },

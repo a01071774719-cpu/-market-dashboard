@@ -100,7 +100,7 @@ function draw(){
   ctx.stroke();ctx.setLineDash([]);
  });
  if(showBox&&sel>=0){
-  for(const [n,dk,neon] of [[20,'#d00000','#ff2a55'],[60,'#0a8a2a','#39ff14']]){
+  for(const [n,dk,neon] of [[20,'#d00000','#ff2a55'],[60,'#0a8a2a','#39ff14'],[120,'#1f4fe0','#00c8ff']]){
    const t=sel,a=t-n;if(a<0)continue;
    let l=1e9,h=-1e9;for(let i=a;i<=t;i++){l=Math.min(l,D[i][3]);h=Math.max(h,D[i][2])}
    ctx.strokeStyle=D[t][4]>D[a][4]?dk:neon;ctx.lineWidth=2.4;

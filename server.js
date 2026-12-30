@@ -1688,6 +1688,21 @@ async function buildVolumeRanking(tickers, limit, now) {
   });
 }
 
+// 코인게코·바이낸스가 모두 막힐 때의 대체 순위: 대표 코인(대략 시가총액 순, 고정 목록)을 야후 일봉으로 채운다.
+const YF_RANK_COINS = ['BTC', 'ETH', 'XRP', 'BNB', 'SOL', 'DOGE', 'TRX', 'ADA', 'LINK', 'AVAX', 'XLM', 'BCH', 'LTC', 'DOT', 'HBAR', 'SUI', 'SHIB', 'TON', 'UNI', 'AAVE'];
+async function buildYahooRanking() {
+  const out = await coinPool(YF_RANK_COINS, 6, async (sym) => {
+    const rows = yfCoinRows(await fetchYahooChart(sym + '-USD', '1mo', '1d'), '1d');
+    if (rows.length < 8) return null;
+    const last = rows[rows.length - 1]; // [시작초, 시, 고, 저, 종, ...]
+    const p7 = rows[rows.length - 8][4];
+    return { symbol: sym, price: last[4], ch24: last[1] > 0 ? (last[4] / last[1] - 1) * 100 : null, ch7d: p7 > 0 ? (last[4] / p7 - 1) * 100 : null };
+  });
+  const list = out.filter(Boolean).map((c, i) => ({ rank: i + 1, id: c.symbol.toLowerCase(), symbol: c.symbol, name: c.symbol, price: c.price, ch24: c.ch24, ch7d: c.ch7d }));
+  if (!list.length) throw new Error('야후 순위 실패');
+  return list;
+}
+
 async function coinPool(items, n, fn) {
   const out = new Array(items.length);
   let i = 0;
@@ -1746,10 +1761,21 @@ app.get('/api/coin/ranking', async (req, res) => {
     let rankSource = 'coingecko';
     if (!mk) {
       // CoinGecko 실패 → 바이낸스 거래대금 순으로 대체 (화면에 대체 순위라고 표시됨)
-      if (!tk) throw new Error(`CoinGecko 실패(${cgError}) + 바이낸스 시세도 실패`);
-      const fb = await coinCached(`fb:rank:${limit}`, COIN_TTL.price, () => buildVolumeRanking(tickers, limit, now));
-      mk = { data: fb.data, at: fb.at, delayed: fb.delayed, error: cgError };
-      rankSource = 'binance-volume';
+      if (!tk) {
+        // 코인게코·바이낸스가 둘 다 막히면(렌더 서버에서 바이낸스는 막힘) 야후로 대표 코인 순위를 대신 보여 준다.
+        let yf;
+        try {
+          yf = await coinCached('fb:rank:yahoo', 5 * 60 * 1000, buildYahooRanking);
+        } catch (_) {
+          throw new Error(`CoinGecko 실패(${cgError}) + 바이낸스 시세도 실패`);
+        }
+        mk = { data: yf.data, at: yf.at, delayed: yf.delayed, error: cgError };
+        rankSource = 'yahoo-fixed';
+      } else {
+        const fb = await coinCached(`fb:rank:${limit}`, COIN_TTL.price, () => buildVolumeRanking(tickers, limit, now));
+        mk = { data: fb.data, at: fb.at, delayed: fb.delayed, error: cgError };
+        rankSource = 'binance-volume';
+      }
     }
     const priceSource = tk ? 'binance' : 'coingecko'; // 바이낸스 시세를 못 받으면 코인게코 가격을 쓴다(화면에 표시)
     let delayed = mk.delayed || (tk ? tk.delayed : false);

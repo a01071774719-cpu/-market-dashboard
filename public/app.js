@@ -2419,6 +2419,7 @@ async function coinLoadRanking() {
     r.rankInfo.textContent = `확정: ${j.confirmedDateKst} 09:00 KST · 실시간: ${coinTimeText(j.asOf)}` +
       (coin.mode === 'final' ? ' (지금 표는 확정 값)' : ' (지금 표는 실시간 값)') +
       (j.rankSource === 'binance-volume' ? ' · ⚠ 시가총액 순위를 못 받아 바이낸스 거래대금 순으로 표시 중' : '') +
+      (j.rankSource === 'yahoo-fixed' ? ' · ⚠ 시가총액 순위를 못 받아 대표 코인 고정 순서(야후 값)로 표시 중' : '') +
       (j.priceSource === 'coingecko' ? ' · ⚠ 바이낸스 시세를 못 받아 코인게코 가격 표시 중(순위·가격 모두 코인게코)' : '');
     coinSetDelay('rankDelay', !!j.delayed, j.error, j.staleMinutes);
   } catch (e) {

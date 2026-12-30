@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>닮은 과거 찾기</title>
+<style>
+:root{--bg:#fff;--fg:#111;--mut:#667;--card:#f5f6f8;--up:211,51,51;--dn:34,119,204}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#eee;--mut:#99a;--card:#1c1f25}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;padding:8px 10px 18px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+button{font:inherit;font-size:12.5px;padding:6px 11px;border:1px solid var(--mut);background:transparent;color:var(--fg);border-radius:6px}
+button.on{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.lab{font-size:11.5px;color:var(--mut);margin:8px 0 4px}
+.say{background:var(--card);border-radius:8px;padding:9px 11px;font-size:13px;line-height:1.7;margin:8px 0 10px}
+.u{color:rgb(var(--up))}.d{color:rgb(var(--dn))}
+h2{font-size:14px;margin:14px 0 6px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}
+.seg div{background:var(--card);border-radius:8px;padding:7px 2px;text-align:center;font-size:11px;color:var(--mut)}
+.seg b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+th{color:var(--mut);font-weight:600;font-size:10.5px;padding:3px 2px;line-height:1.25;text-align:center}
+td{padding:7px 2px;text-align:center;border-top:1px solid #8883}
+td.dt{text-align:left;font-size:11.5px;line-height:1.35}
+td.dt small{display:block;color:var(--mut);font-size:10px}
+td b{font-weight:700}
+.sub{font-size:11px;color:var(--mut);line-height:1.5;margin-top:4px}
+.warn{color:var(--mut);font-size:11.5px;line-height:1.6;margin-top:12px}
+svg{display:block;background:var(--card);border-radius:8px}
+</style>
+</head>
+<body>
+<div class="bar" id="as"></div>
+<div class="lab">얼마 동안의 모양을 볼까요?</div>
+<div class="bar" id="ln"></div>
+<div id="out">불러오는 중…</div>
+<script>
+const NAMES={sp500:'S&P 500',ixic:'나스닥',kospi:'코스피',gold:'금',btc:'비트코인'};
+const ORDER=['sp500','ixic','kospi','gold','btc'];
+const LENS=[[20,'최근 20일'],[60,'최근 60일'],[120,'최근 120일']];
+const HZ=[20,60,120];
+const NMATCH=5;
+let cur='sp500',L=60;
+const CACHE={};
+const $=id=>document.getElementById(id);
+const pct=(x,d)=>{const v=x*100;return (v>0?'+':'')+v.toFixed(d==null?1:d)+'%'};
+const cls=x=>x>=0?'u':'d';
+const med=a=>{a=a.slice().sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2};
+function load(k){
+  if(!CACHE[k])CACHE[k]=fetch('/'+k+'/data.json').then(r=>r.json()).then(j=>{
+    const a=Array.isArray(j)?j:(j.rows||j.data||[]);
+    const rows=a.filter(r=>r&&r[0]&&r[4]>0);
+    return {d:rows.map(r=>r[0]),p:rows.map(r=>r[4])};
+  });
+  return CACHE[k];
+}
+// 닮은 정도: 창(L일)의 첫날 종가를 0으로 두고 매일 로그 등락 경로를 만든 뒤, 두 경로의 평균 어긋남(RMSE)이 작은 순.
+function find(S,L){
+  const p=S.p,n=p.length;
+  if(n<L*3)return null;
+  const cs=n-L;                               // 지금 창: [cs, n-1]
+  const cp=new Float64Array(L);
+  for(let i=0;i<L;i++)cp[i]=Math.log(p[cs+i]/p[cs]);
+  const cands=[];
+  const maxE=cs-1;                            // 지금 창과 겹치지 않게
+  for(let e=L-1;e<=maxE;e++){
+    if(e+HZ[0]>n-1)break;                     // 최소 20일 뒤 결과는 있어야 함
+    const s=e-L+1,b=Math.log(p[s]);
+    let ss=0;
+    for(let i=0;i<L;i++){const d=Math.log(p[s+i])-b-cp[i];ss+=d*d}
+    cands.push([Math.sqrt(ss/L),e]);
+  }
+  cands.sort((a,b)=>a[0]-b[0]);
+  const pick=[];
+  for(const c of cands){
+    if(pick.every(q=>Math.abs(q[1]-c[1])>=L))pick.push(c);
+    if(pick.length>=NMATCH)break;
+  }
+  const rows=pick.map(([err,e])=>{
+    const fw=HZ.map(h=>e+h<=n-1?p[e+h]/p[e]-1:null);
+    return {err,e,s:e-L+1,fw};
+  });
+  return {cs,cp,rows,n};
+}
+function chart(S,R,L){
+  const p=S.p,H=60,W=360,hh=150,pl=6,pr=6,pt=8,pb=16;
+  const lines=[];
+  let mn=0,mx=0;
+  const ext=v=>{if(v<mn)mn=v;if(v>mx)mx=v};
+  const cur=Array.from(R.cp);cur.forEach(ext);
+  for(const m of R.rows){
+    const base=Math.log(p[m.s]),pts=[];
+    for(let i=0;i<L;i++){const v=Math.log(p[m.s+i])-base;pts.push(v)}
+    // 이어지는 모습: 창이 끝난 날의 값을 기준으로 이어 붙임
+    const endv=pts[L-1],fwd=[];
+    for(let h=1;h<=H&&m.e+h<=S.p.length-1;h++)fwd.push(endv+Math.log(p[m.e+h]/p[m.e]));
+    pts.forEach(ext);fwd.forEach(ext);
+    lines.push({pts,fwd});
+  }
+  const rg=(mx-mn)||0.01,tot=L-1+H;
+  const X=i=>pl+i/tot*(W-pl-pr),Y=v=>pt+(mx-v)/rg*(hh-pt-pb);
+  let s='<svg viewBox="0 0 '+W+' '+hh+'" width="100%">';
+  s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="#8886" stroke-dasharray="3 3"/>';
+  s+='<rect x="'+X(L-1)+'" y="'+pt+'" width="'+(W-pr-X(L-1))+'" height="'+(hh-pt-pb)+'" fill="#8881"/>';
+  s+='<line x1="'+X(L-1)+'" x2="'+X(L-1)+'" y1="'+pt+'" y2="'+(hh-pb)+'" stroke="#8889"/>';
+  const poly=(arr,off,col,w,op,dash)=>'<polyline fill="none" stroke="'+col+'" stroke-width="'+w+'" opacity="'+op+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+' points="'+arr.map((v,i)=>X(i+off).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'"/>';
+  const colors=['#f59e0b','#10b981','#a855f7','#ec4899','#14b8a6'];
+  lines.forEach((l,i)=>{s+=poly(l.pts,0,colors[i%5],1.2,0.7);s+=poly(l.fwd,L,colors[i%5],1.6,0.9)});
+  s+=poly(cur,0,'#3b82f6',2.6,1);
+  s+='<text x="'+(X(L-1)-3)+'" y="'+(hh-3)+'" font-size="10" fill="#889" text-anchor="end">← 닮은 모양 구간</text>';
+  s+='<text x="'+(X(L-1)+3)+'" y="'+(hh-3)+'" font-size="10" fill="#889">이어진 '+H+'일 →</text>';
+  s+='</svg>';
+  let lg='<div class="sub"><b style="color:#3b82f6">━ 파란 굵은 선</b> = 지금(최근 '+L+'일). 가는 색깔 선 = 과거 닮은 곳과 그 뒤 모습. 회색 칸 = 과거에 이어서 일어난 일(지금은 아직 몰라요).</div>';
+  return s+lg;
+}
+function render(){
+  $('as').innerHTML=ORDER.map(k=>'<button data-k="'+k+'" class="'+(k===cur?'on':'')+'">'+NAMES[k]+'</button>').join('');
+  $('ln').innerHTML=LENS.map(x=>'<button data-l="'+x[0]+'" class="'+(x[0]===L?'on':'')+'">'+x[1]+'</button>').join('');
+  $('out').textContent='찾는 중…';
+  const k=cur,l=L;
+  load(k).then(S=>{
+    if(k!==cur||l!==L)return;
+    const R=find(S,l);
+    if(!R||!R.rows.length){$('out').textContent='자료가 모자라요';return}
+    const n=S.p.length,now=S.p[n-1]/S.p[R.cs]-1;
+    const unit=k==='btc'?'일':'거래일';
+    let h='<div class="say"><b>'+NAMES[k]+'</b>의 최근 '+l+unit+' 모양은 <b class="'+cls(now)+'">'+pct(now)+'</b> 움직인 모습이에요.<br>과거에서 가장 닮은 '+R.rows.length+'곳을 찾았어요.';
+    const sm=HZ.map((hz,i)=>{const v=R.rows.map(m=>m.fw[i]).filter(x=>x!=null);return {hz,v}});
+    const s60=sm[1];
+    if(s60.v.length)h+='<br>그 뒤 '+HZ[1]+unit+' 동안 <b>'+s60.v.length+'곳 중 '+s60.v.filter(x=>x>0).length+'곳</b>이 올랐고, 가운데 값은 <b class="'+cls(med(s60.v))+'">'+pct(med(s60.v))+'</b>였어요.';
+    h+='</div>';
+    h+=chart(S,R,l);
+    h+='<h2>뒤에 어떻게 됐나</h2><div class="seg">'+sm.map(x=>x.v.length?'<div>'+x.hz+unit+' 뒤 (가운데 값)<b class="'+cls(med(x.v))+'">'+pct(med(x.v))+'</b>'+x.v.filter(z=>z>0).length+'/'+x.v.length+'곳 올랐어요</div>':'<div>'+x.hz+unit+' 뒤<b>-</b>자료 없음</div>').join('')+'</div>';
+    h+='<h2>닮은 곳 '+R.rows.length+'개</h2><table><tr><th style="text-align:left">그때 (끝난 날)</th><th>어긋남<br>(작을수록 닮음)</th>'+HZ.map(z=>'<th>'+z+unit+'<br>뒤</th>').join('')+'</tr>';
+    for(const m of R.rows){
+      h+='<tr><td class="dt"><b>'+S.d[m.e]+'</b><small>'+S.d[m.s]+' ~</small></td><td>'+(m.err*100).toFixed(1)+'%p</td>'+m.fw.map(v=>v==null?'<td>-</td>':'<td class="'+cls(v)+'"><b>'+pct(v)+'</b></td>').join('')+'</tr>';
+    }
+    h+='</table>';
+    h+='<div class="warn">최근 '+l+unit+'의 가격 움직임 모양(첫날 대비 매일 등락)을 과거 전체와 겹쳐 보고, 가장 닮은 곳을 서로 겹치지 않게 '+R.rows.length+'개 뽑았어요. "어긋남"은 모양이 평균 몇 %p 다른지예요. 닮은 곳이 겨우 '+R.rows.length+'개라 우연일 수 있고, 그때와 지금은 경제 상황이 달라요. 과거 기록일 뿐 앞날을 알려주지 않아요. 기준 마지막 날 '+S.d[n-1]+'.</div>';
+    $('out').innerHTML=h;
+  }).catch(()=>{if(k===cur)$('out').textContent='자료를 못 불러왔어요'});
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.k){cur=b.dataset.k;render()}
+  else if(b.dataset.l){L=+b.dataset.l;render()}
+});
+render();
+</script>
+</body>
+</html>

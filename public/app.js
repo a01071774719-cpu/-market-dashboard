@@ -59,14 +59,6 @@ const SECTIONS = [
     items: [],
   },
   {
-    id: 'corr',
-    group: 'tools', groupLabel: '분석 도구', subLabel: '상관관계',
-    title: '상관관계표',
-    tabLabel: '상관관계',
-    custom: 'corr', // 자산끼리 얼마나 같이 움직이는지 표(/corr/)를 안에 넣는다
-    items: [],
-  },
-  {
     id: 'season',
     group: 'tools', groupLabel: '분석 도구', subLabel: '계절성',
     title: '계절성 달력',
@@ -210,6 +202,14 @@ const SECTIONS = [
     tabLabel: '게으른 전략',
     group: 'alloc', groupLabel: '자산배분', subLabel: '게으른 코인 전략',
     custom: 'lazy', // 오늘 할 일 / 목표 구성 / 120일선 거리 / 신호 이력 / 작은 차트
+    items: [],
+  },
+  {
+    id: 'corr',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '상관관계',
+    title: '상관관계표',
+    tabLabel: '상관관계',
+    custom: 'corr', // 자산끼리 얼마나 같이 움직이는지 표(/corr/)를 안에 넣는다
     items: [],
   },
   {

@@ -18,6 +18,7 @@ const SECTIONS = [
   },
   {
     id: 'rates',
+    group: 'live', groupLabel: '실시간', subLabel: '금리',
     title: '국채 금리',
     tabLabel: '금리',
     newsCategory: 'bonds', // 카드 아래 "관련 뉴스" 섹션에 쓸 /api/news category
@@ -36,6 +37,7 @@ const SECTIONS = [
   },
   {
     id: 'credit',
+    group: 'mood', groupLabel: '시장 심리', subLabel: '신용',
     title: '신용 (하이일드 · CCC · MOVE)',
     tabLabel: '신용',
     custom: 'credit', // 신용 지표 3종 차트 페이지(/credit/)를 안에 넣는다
@@ -43,6 +45,7 @@ const SECTIONS = [
   },
   {
     id: 'macro',
+    group: 'mood', groupLabel: '시장 심리', subLabel: '경제지표',
     title: '경제지표 (FRED 9개)',
     tabLabel: '경제지표',
     custom: 'macro', // 아침 시황 FRED 9개 지표판(/macro/)을 안에 넣는다
@@ -57,6 +60,7 @@ const SECTIONS = [
   },
   {
     id: 'corr',
+    group: 'tools', groupLabel: '분석 도구', subLabel: '상관관계',
     title: '상관관계표',
     tabLabel: '상관관계',
     custom: 'corr', // 자산끼리 얼마나 같이 움직이는지 표(/corr/)를 안에 넣는다
@@ -64,6 +68,7 @@ const SECTIONS = [
   },
   {
     id: 'season',
+    group: 'tools', groupLabel: '분석 도구', subLabel: '계절성',
     title: '계절성 달력',
     tabLabel: '계절성',
     custom: 'season', // 달마다·달 안 날짜마다 과거에 보통 올랐나 내렸나 보여주는 페이지(/season/)를 안에 넣는다
@@ -71,6 +76,7 @@ const SECTIONS = [
   },
   {
     id: 'sector',
+    group: 'tools', groupLabel: '분석 도구', subLabel: '섹터 강도',
     title: '섹터 강도 (미국 업종 ETF)',
     tabLabel: '섹터 강도',
     custom: 'sector', // 미국 업종별 ETF 11개가 기간별로 얼마나 올랐나 순서대로 보여주는 페이지(/sector/)를 안에 넣는다
@@ -93,6 +99,7 @@ const SECTIONS = [
   },
   {
     id: 'fx',
+    group: 'live', groupLabel: '실시간', subLabel: '환율',
     title: '환율',
     tabLabel: '환율',
     newsCategory: 'fx',
@@ -113,6 +120,7 @@ const SECTIONS = [
   },
   {
     id: 'indices',
+    group: 'live', groupLabel: '실시간', subLabel: '지수',
     title: '지수',
     tabLabel: '지수',
     newsCategory: 'indices',
@@ -134,6 +142,7 @@ const SECTIONS = [
   },
   {
     id: 'commodities',
+    group: 'live', groupLabel: '실시간', subLabel: '원자재',
     title: '원자재',
     tabLabel: '원자재',
     newsCategory: 'commodities',
@@ -159,16 +168,8 @@ const SECTIONS = [
     id: 'coin',
     title: '코인',
     tabLabel: '코인',
-    group: 'coin', groupLabel: '코인', subLabel: '코인', // 탭 줄에는 '코인' 하나만 보이고 안에서 하위 탭으로 나뉜다
+    group: 'live', groupLabel: '실시간', subLabel: '코인',
     custom: 'coin', // 오늘 코인 한 줄 + BTC 차트 + 랭킹 표 전용 레이아웃
-    items: [],
-  },
-  {
-    id: 'lazy',
-    title: '게으른 전략',
-    tabLabel: '게으른 전략',
-    group: 'coin', groupLabel: '코인', subLabel: '게으른 전략',
-    custom: 'lazy', // 오늘 할 일 / 목표 구성 / 120일선 거리 / 신호 이력 / 작은 차트
     items: [],
   },
   {
@@ -204,7 +205,16 @@ const SECTIONS = [
     items: [],
   },
   {
+    id: 'lazy',
+    title: '게으른 전략',
+    tabLabel: '게으른 전략',
+    group: 'alloc', groupLabel: '자산배분', subLabel: '게으른 전략',
+    custom: 'lazy', // 오늘 할 일 / 목표 구성 / 120일선 거리 / 신호 이력 / 작은 차트
+    items: [],
+  },
+  {
     id: 'charts',
+    group: 'chartsg', groupLabel: '차트', subLabel: '지수',
     title: '차트',
     tabLabel: '차트',
     custom: 'charts', // 하위 탭(S&P 500 …)을 가진 차트 모음. 하위 탭 목록은 CHART_SUBS
@@ -212,6 +222,7 @@ const SECTIONS = [
   },
   {
     id: 'stocks',
+    group: 'chartsg', groupLabel: '차트', subLabel: '개별주',
     title: '개별주',
     tabLabel: '개별주',
     custom: 'stocks', // 개별 종목 차트·이평선 매매법 모음(공사중). 지금은 SK하이닉스만
@@ -219,6 +230,7 @@ const SECTIONS = [
   },
   {
     id: 'premium',
+    group: 'tools', groupLabel: '분석 도구', subLabel: '프리미엄',
     title: '프리미엄',
     tabLabel: '프리미엄',
     newsCategory: 'premium',
@@ -233,6 +245,7 @@ const SECTIONS = [
   },
   {
     id: 'feargreed',
+    group: 'mood', groupLabel: '시장 심리', subLabel: '공포탐욕',
     title: '공포탐욕지수',
     tabLabel: '공포탐욕지수',
     custom: 'feargreed', // 일반 카드 그리드가 아닌 전용 레이아웃
@@ -367,7 +380,7 @@ function buildTabBar() {
   bar.innerHTML = '';
   const seen = new Set();
   // 탭 줄에 보이는 순서(섹션 목록 순서와 별개). 목록에 없는 탭(이지인베스팅)은 '개별주' 뒤에 원래 순서대로, 예측 코너는 맨 뒤.
-  const TAB_ORDER = ['morning', 'macro', 'feargreed', 'rates', 'credit', 'fx', 'indices', 'commodities', 'coin', 'premium', 'retire', 'corr', 'season', 'sector', 'similar', 'alloc', 'myrb', 'charts', 'stocks', 'reports'];
+  const TAB_ORDER = ['morning', 'live', 'mood', 'tools', 'alloc', 'retire', 'myrb', 'chartsg', 'reports'];
   const tabRank = (s) => { const k = s.group || s.id; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
   const ordered = SECTIONS.map((s, i) => [s, i]).sort((x, y) => tabRank(x[0]) - tabRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
   for (const section of ordered) {
@@ -474,7 +487,7 @@ function syncViewControls() {
   const activeSection = SECTIONS.find((s) => s.id === state.tab);
   const hasNews = !!(activeSection && activeSection.newsCategory);
   const viewToggle = document.getElementById('viewToggle');
-  if (viewToggle) viewToggle.hidden = !hasNews;
+  if (viewToggle) viewToggle.hidden = true; // 뉴스 보기는 없앰(시세만 표시)
   applyViewMode();
 }
 
@@ -1164,7 +1177,7 @@ function buildSections() {
     }
 
     // 카드들 아래에 이 섹션 주제의 "관련 뉴스" 블록을 붙인다.
-    if (section.newsCategory) {
+    if (false && section.newsCategory) { // 뉴스 블록은 만들지 않음
       buildSectionNewsBlock(sec, section.newsCategory);
     }
   }

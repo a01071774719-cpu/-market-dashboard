@@ -80,6 +80,7 @@ const SECTIONS = [
     id: 'similar',
     title: '닮은 과거 찾기',
     tabLabel: '닮은 과거',
+    hold: true, // 보류: 탭 줄에서만 숨김(페이지·코드는 그대로). 다시 보이려면 이 줄 삭제
     custom: 'similar', // 최근 가격 모양과 가장 닮은 과거 구간을 찾아 그 뒤에 어떻게 됐는지 보여주는 페이지(/similar/)를 안에 넣는다
     items: [],
   },
@@ -370,6 +371,7 @@ function buildTabBar() {
   const tabRank = (s) => { const k = s.group || s.id; const i = TAB_ORDER.indexOf(k); return i < 0 ? 100 : i; };
   const ordered = SECTIONS.map((s, i) => [s, i]).sort((x, y) => tabRank(x[0]) - tabRank(y[0]) || x[1] - y[1]).map((x) => x[0]);
   for (const section of ordered) {
+    if (section.hold) continue;
     // 같은 그룹(코인·게으른 전략 / 배분 원화·달러)은 맨 앞 섹션 하나만 탭 줄에 올린다.
     if (section.group) {
       if (seen.has(section.group)) continue;

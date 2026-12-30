@@ -2485,6 +2485,8 @@ function utcDailyChart({ key, symbol, baseFile, weekdaysOnly = false, binanceSym
       } catch (e) { console.error(`[${key}] 코인베이스 빈 날 메우기 실패:`, String((e && e.message) || e)); }
     }
     if (tailError && !tail.length && cache) tail = cache.tail;
+    // 야후가 종가를 고가보다 높게(또는 저가보다 낮게) 주는 날이 있어(달러/원 2026-12-29) 고가·저가가 시가·종가를 덮도록 맞춘다
+    tail = tail.map((r) => (r[3] <= Math.min(r[1], r[4]) && r[2] >= Math.max(r[1], r[4]) ? r : [r[0], r[1], Math.max(r[1], r[2], r[3], r[4]), Math.min(r[1], r[2], r[3], r[4]), r[4]].concat(r.slice(5))));
     const rows = sp500WithMa(base.concat(tail), 0);
     const json = '[\n' + rows.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
     cache = { at: tailError ? nowMs - BTC_TTL_MS + 2 * 60 * 1000 : nowMs, tail, json, gz: zlib.gzipSync(json), lastDate: rows[rows.length - 1][0], tailError };

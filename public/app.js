@@ -1053,6 +1053,17 @@ function buildSections() {
         fetch('/api/reports-drive', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.items || []).catch(() => []),
       ]).then(([stat, drv]) => {
         const list = stat.concat(drv);
+        // 이름에 '카드뉴스'가 들어간 드라이브 파일은 따로 두지 않고, 이름이 가장 비슷한 원본 보고서에 붙인다(원본/카드뉴스 전환 버튼).
+        const norm = (t) => t.replace(/카드뉴스/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
+        for (let i = list.length - 1; i >= 0; i--) {
+          const c = list[i];
+          if (c.src || !c.card) continue;
+          const k = norm(c.title);
+          if (k.length < 4) continue;
+          let best = null;
+          for (const o of list) { if (o === c || !o.src || o.card) continue; const nt = norm(o.title); if (nt.includes(k) && (!best || nt.length < norm(best.title).length)) best = o; }
+          if (best) { best.card = c.card; list.splice(i, 1); }
+        }
         const L = box.querySelector('.rep-list'), fr = box.querySelector('.rep-frame'), tg = box.querySelector('.rep-tg');
         list.sort((x, y) => (x.date < y.date ? 1 : -1));
         L.innerHTML = list.length ? list.map((x, i) => `<button type="button" class="rep-item" data-i="${i}">${x.card ? '<span class="rep-badge">카드뉴스</span>' : ''}<small>${x.date}</small><b>${x.title.replace(/</g, '&lt;')}</b></button>`).join('') : '아직 보고서가 없어요.';

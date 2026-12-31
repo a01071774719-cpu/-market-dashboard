@@ -142,7 +142,7 @@ document.getElementById('out').addEventListener('click',onRange);
 // ---- 더 찾아보기: 아무 FRED 지표나 보기 ----
 const EXTRA={};
 function findIt(k){return EXTRA[k]||DATA.items.find(s=>s.key===k)}
-const POP=[['물가 (CPI, 전년 대비 %)','CPIAUCSL','yoy'],['실업률','UNRATE'],['기준금리 (연준)','FEDFUNDS'],['비농업 고용 (전년 대비 %)','PAYEMS','yoy'],['신규 실업수당 청구','ICSA'],['원유 WTI','DCOILWTICO'],['VIX (공포지수)','VIXCLS'],['10년 기대인플레','T10YIE'],['M2 통화량 (전년 대비 %)','M2SL','yoy'],['연준 자산','WALCL'],['소비자 심리 (미시간)','UMCSENT'],['달러 지수 (broad)','DTWEXBGS']];
+const POP=[['물가 (CPI, 전년 대비 %)','CPIAUCSL','yoy'],['실업률','UNRATE'],['기준금리 (연준)','FEDFUNDS'],['비농업 고용 (전년 대비 %)','PAYEMS','yoy'],['신규 실업수당 청구','ICSA'],['원유 WTI','DCOILWTICO'],['VIX (공포지수)','VIXCLS'],['10년 기대인플레','T10YIE'],['M2 통화량 (전년 대비 %)','M2SL','yoy'],['연준 자산','WALCL'],['소비자 심리 (미시간)','UMCSENT']];
 document.getElementById('chips').innerHTML=POP.map((p,i)=>`<button type="button" data-p="${i}">${esc(p[0])}</button>`).join('');
 async function showFred(id,name,mode){
   const out=document.getElementById('out');out.innerHTML='<div class="sub">불러오는 중…</div>';

@@ -2110,12 +2110,15 @@ function spxLiveParse(json, nowMs, opt) {
   const fmt = (opt && opt.fmt) || etDateFmt;
   const r = json.chart.result[0];
   const m = r.meta || {};
-  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
+  let q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
   const ts = r.timestamp || [];
   let i = ts.length - 1;
   while (i >= 0 && ![q.open[i], q.high[i], q.low[i]].every((v) => typeof v === 'number' && isFinite(v))) i--;
   if (i < 0) throw Object.assign(new Error('오늘 봉 없음'), { reason: 'no-bar' });
   const date = fmt.format(new Date(ts[i] * 1000));
+  // 새 거래일이 막 시작한 봉은 야후가 시·고·저를 0 으로 줄 때가 있다(금 선물 2026-12-31) → 종가로 대신 채운다
+  const pos = (v) => (typeof v === 'number' && v > 0 ? v : q.close[i]);
+  q = { open: q.open.map((v, k) => (k === i ? pos(v) : v)), high: q.high.map((v, k) => (k === i ? pos(v) : v)), low: q.low.map((v, k) => (k === i ? pos(v) : v)), close: q.close };
   const price = typeof m.regularMarketPrice === 'number' ? m.regularMarketPrice : q.close[i];
   if (typeof price !== 'number' || !isFinite(price)) throw Object.assign(new Error('현재가 없음'), { reason: 'no-price' });
   const reg = (m.currentTradingPeriod && m.currentTradingPeriod.regular) || null;
@@ -2961,7 +2964,7 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
         try { body = await kospiNaverLive(nowMs); } catch (e) { console.error('[kospi-live] 네이버 실패, 야후로 넘어감:', String((e && e.message) || e)); }
       }
       if (!body) {
-        const yj = await fetchYahooChart(symbol, '5d', '1d');
+        const yj = await fetchYahooChart(symbol, '7d', '1d'); // 야후가 금·은 선물(GC=F, SI=F)에는 5d·1d 로 부르면 빈 응답을 줘서 7d 로 부른다(2026-12-31 금 오늘 봉 없음 원인)
         body = spxLiveParse(yj, nowMs, opt);
         if (key === 'gold' && body.state === 'closed') {
           // 뉴욕 18:00 이후엔 다음 거래일 봉이 이미 시작된 것(야후는 날짜를 전날로 적어 닫힘으로 보임). 금~토 저녁은 진짜 휴장.

@@ -3967,6 +3967,10 @@ function buildStocksPanel(sec) {
   sbox.className = 'stocks-search';
   sbox.innerHTML = '<input type="search" class="stocks-q" placeholder="🔍 종목 검색 (삼성, 애플, AAPL, 005930)" autocomplete="off" enterkeyhint="search"><div class="stocks-res"></div>';
   wrap.appendChild(sbox);
+  // 내 관심종목: 이 폰 브라우저에만 저장(최대 10개). 버튼을 누르면 검색 종목 차트 상자로 연다.
+  const wbox = document.createElement('div');
+  wbox.className = 'stocks-watch';
+  wrap.appendChild(wbox);
   const bar = document.createElement('div');
   bar.className = 'charts-subbar';
   wrap.appendChild(bar);
@@ -3995,7 +3999,37 @@ function buildStocksPanel(sec) {
   wrap.appendChild(rbox);
   stocksUi.frames.search = rbox;
   const input = sbox.querySelector('.stocks-q'), res = sbox.querySelector('.stocks-res');
-  let timer = null, seq = 0;
+  let timer = null, seq = 0, cur = null;
+  const WK = 'stocks.watch.v1', esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const wLoad = () => { try { const a = JSON.parse(localStorage.getItem(WK) || '[]'); return Array.isArray(a) ? a.filter((x) => x && x.t) : []; } catch (_) { return []; } };
+  const wSave = (a) => { try { localStorage.setItem(WK, JSON.stringify(a)); } catch (_) {} };
+  const openStock = (x) => {
+    cur = x;
+    const fr = rbox.querySelector('iframe');
+    fr.setAttribute('src', '/stock/index.html?t=' + encodeURIComponent(x.t) + '&n=' + encodeURIComponent(x.n));
+    stocksShow('search');
+    paintNote(); paintWatch();
+  };
+  const paintNote = () => {
+    const nb = rbox.querySelector('.stocks-note2');
+    if (!cur) return;
+    const on = wLoad().some((w) => w.t === cur.t);
+    nb.innerHTML = '<button type="button" class="stocks-star' + (on ? ' on' : '') + '">' + (on ? '⭐ 관심종목에서 빼기' : '☆ 관심종목에 넣기') + '</button><span class="stocks-nt">장중에는 오늘 봉이 점선으로 나와요. 한국 종목은 15~20분 늦어요.</span>';
+    nb.querySelector('.stocks-star').addEventListener('click', () => {
+      let a = wLoad();
+      if (a.some((w) => w.t === cur.t)) a = a.filter((w) => w.t !== cur.t);
+      else if (a.length >= 10) { nb.querySelector('.stocks-nt').textContent = '관심종목은 10개까지예요. 하나를 빼고 넣어 주세요.'; return; }
+      else a.push({ t: cur.t, n: cur.n });
+      wSave(a); paintNote(); paintWatch();
+    });
+  };
+  const paintWatch = () => {
+    const a = wLoad();
+    if (!a.length) { wbox.innerHTML = '<div class="stocks-hint">⭐ 내 관심종목: 종목을 검색해서 열면 "관심종목에 넣기" 버튼이 나와요.</div>'; return; }
+    wbox.innerHTML = '<div class="stocks-wt">⭐ 내 관심종목</div><div class="stocks-wl">' + a.map((w, i) => '<button type="button" data-i="' + i + '" class="' + (cur && cur.t === w.t && stocksUi.sub === 'search' ? 'active' : '') + '">' + esc(w.n) + '</button>').join('') + '</div>';
+    wbox.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => openStock(a[Number(b.dataset.i)])));
+  };
+  paintWatch();
   const run = async () => {
     const q = input.value.trim();
     if (!q) { res.innerHTML = ''; return; }
@@ -4011,10 +4045,7 @@ function buildStocksPanel(sec) {
         const x = j.results[Number(b.dataset.i)];
         res.innerHTML = '';
         input.value = x.name;
-        const fr = rbox.querySelector('iframe');
-        rbox.querySelector('.stocks-note2').innerHTML = '검색한 종목은 확정된 일봉만 보여 줘요. 자주 보는 종목은 위 버튼으로 따로 둘 수 있어요.';
-        fr.setAttribute('src', '/stock/index.html?t=' + encodeURIComponent(x.ticker) + '&n=' + encodeURIComponent(x.name));
-        stocksShow('search');
+        openStock({ t: x.ticker, n: x.name });
       }));
     } catch (_) { if (my === seq) res.innerHTML = '<div class="stocks-hint">검색이 안 됐어요. 잠시 뒤 다시 해 보세요.</div>'; }
   };

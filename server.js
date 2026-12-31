@@ -496,6 +496,34 @@ app.get('/api/fred', async (req, res) => {
   } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }
 });
 
+// GET /api/stock-live-any?ticker= — 검색·관심종목 차트용: 오늘(진행 중) 봉을 화면에만 덮어 그리게 한다. 저장 안 함. 종목별 60초 저장.
+const liveAnyCache = new Map();
+app.get('/api/stock-live-any', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const t = String(req.query.ticker || '').trim().toUpperCase();
+  if (!/^[A-Z0-9.^=\-]{1,16}$/.test(t)) return res.status(400).json({ error: 'bad ticker' });
+  try {
+    let c = liveAnyCache.get(t);
+    if (!c || Date.now() - c.at > 60 * 1000) {
+      const j = await fetchYahooChart(t, '5d', '1d');
+      const r = j.chart.result[0], q = r.indicators.quote[0], meta = r.meta || {};
+      const tz = meta.exchangeTimezoneName || 'Asia/Seoul';
+      const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+      let last = null;
+      for (let i = 0; i < r.timestamp.length; i++) {
+        const o = q.open[i], h = q.high[i], l = q.low[i], cl = q.close[i];
+        if ([o, h, l, cl].every((x) => x != null && isFinite(x) && x > 0)) last = { date: fmt.format(new Date(r.timestamp[i] * 1000)), open: o, high: h, low: l, price: cl };
+      }
+      const now = Math.floor(Date.now() / 1000), reg = meta.currentTradingPeriod && meta.currentTradingPeriod.regular;
+      const open = !!(reg && now >= reg.start && now < reg.end);
+      c = { at: Date.now(), out: last ? { state: open ? 'open' : 'closed', ...last, marketTime: meta.regularMarketTime || now, delaySec: /\.(KS|KQ)$/.test(t) ? 1200 : 60 } : { state: 'closed' } };
+      if (liveAnyCache.size > 60) liveAnyCache.delete(liveAnyCache.keys().next().value);
+      liveAnyCache.set(t, c);
+    }
+    res.json(c.out);
+  } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // 자동 점검(읽기 전용)이 들어올 수 있도록 허용

@@ -1400,3 +1400,12 @@ ul.stocks-note{padding-left:18px}
 .td-bd{display:inline-block;min-width:58px;text-align:center;font-weight:700;font-size:13px;padding:2px 9px;border-radius:999px;color:#fff}
 .td-bd.up{background:#2ebd85}.td-bd.cu{background:#f0b429;color:#222}.td-bd.dn{background:#f6465c}
 .td-note{font-size:12.5px;line-height:1.5;color:#8ba396;margin-top:4px}
+
+.stocks-watch{margin:0 0 10px}
+.stocks-wt{font-size:13px;font-weight:700;margin:0 0 5px}
+.stocks-wl{display:flex;flex-wrap:wrap;gap:6px}
+.stocks-wl button{padding:7px 12px;border-radius:999px;border:1px solid var(--border,#2a3038);background:var(--panel,#161b22);color:inherit;font-size:14px}
+.stocks-wl button.active{background:#3b82f6;border-color:#3b82f6;color:#fff}
+.stocks-star{padding:7px 12px;border-radius:8px;border:1px solid var(--border,#2a3038);background:transparent;color:inherit;font-size:14px;margin-right:8px}
+.stocks-star.on{background:#ffb30033;border-color:#ffb300}
+.stocks-nt{font-size:12px;color:#888}

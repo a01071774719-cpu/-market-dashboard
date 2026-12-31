@@ -27,12 +27,22 @@ h2{font-size:13px;color:var(--mut);margin:14px 0 2px;letter-spacing:.02em}
 svg{width:100%;height:auto;display:block;touch-action:pan-y}
 .tip{position:absolute;top:0;left:0;font-size:11.5px;background:var(--bg);border:1px solid var(--mut);border-radius:5px;padding:2px 6px;pointer-events:none;white-space:nowrap}
 .ma{color:#e0242f;font-weight:600}.up{color:#e0242f}.dn{color:#1f6fe0}
+#more{margin:18px 0 8px;border-top:2px solid var(--grid);padding-top:10px}
+#more .chips button{margin:3px 4px 3px 0;padding:4px 10px;border-radius:999px}
+#more form{display:flex;gap:6px;margin:8px 0}
+#more input{flex:1;min-width:0;font:inherit;font-size:16px;padding:6px 8px;border:1px solid var(--mut);border-radius:6px;background:var(--bg);color:var(--fg);text-transform:uppercase}
+#out{margin-top:6px}
 #foot{font-size:11px;color:var(--mut);margin-top:6px}
 </style>
 </head>
 <body>
 <div id="new"></div>
 <div id="cards">불러오는 중…</div>
+<div id="more"><h2 style="margin-top:0">더 찾아보기</h2>
+<div class="sub">아래 버튼을 누르면 다른 경제지표가 나와요. 코드를 알면 직접 쳐도 돼요 (FRED 사이트의 지표 코드, 예: UNRATE).</div>
+<div class="chips" id="chips"></div>
+<form id="f"><input id="q" placeholder="FRED 코드 (예: UNRATE)" autocomplete="off" autocapitalize="characters"><button type="submit">보기</button></form>
+<div id="out"></div></div>
 <div id="foot">출처: 미국 FRED(세인트루이스 연준) · 발표가 늦어서 하루~며칠 전 값이에요 · 차트를 누르거나 끌면 날짜별 값 · 아침 시황 FRED 9개와 같은 지표</div>
 <script>
 let DATA=null;
@@ -90,8 +100,8 @@ function draw(it){
   <div class="sub">${esc(it.note)}</div></div>`;
 }
 function bind(root){
-  (root?[root]:[...document.querySelectorAll('.card[data-k]')]).forEach(card=>{
-    const it=DATA.items.find(s=>s.key===card.dataset.k);const V=view(it),rows=V.rows,mav=V.ma,ml=(maInfo(it)||[0,''])[1];
+  (root?[root]:[...document.querySelectorAll('#cards .card[data-k]')]).forEach(card=>{
+    const it=findIt(card.dataset.k);const V=view(it),rows=V.rows,mav=V.ma,ml=(maInfo(it)||[0,''])[1];
     const svg=card.querySelector('svg'),tip=card.querySelector('.tip'),cr=card.querySelector('.cr'),dot=card.querySelector('.dot');
     const {lo,hi}=geom(rows,mav);const n=Math.max(rows.length-1,1);
     const mv=ev=>{const rc=svg.getBoundingClientRect();const cx=(ev.touches?ev.touches[0].clientX:ev.clientX);
@@ -113,9 +123,9 @@ function render(){
   document.getElementById('cards').innerHTML=GROUPS.map(g=>`<h2>${g[0]}</h2>`+DATA.items.filter(i=>g[1](i.freq)).map(draw).join('')).join('');
   bind();
 }
-document.getElementById('cards').addEventListener('click',async e=>{
+async function onRange(e){
   const b=e.target.closest('button[data-k]');if(!b||!DATA)return;
-  const it=DATA.items.find(s=>s.key===b.dataset.k),y=+b.dataset.y;
+  const it=findIt(b.dataset.k),y=+b.dataset.y;
   const redo=()=>{const old=document.querySelector(`.card[data-k="${it.key}"]`);const t=document.createElement('div');t.innerHTML=draw(it);const nc=t.firstElementChild;old.replaceWith(nc);bind(nc)};
   if(y===0&&!it.full){
     b.textContent='불러오는 중…';
@@ -125,7 +135,36 @@ document.getElementById('cards').addEventListener('click',async e=>{
     }catch(_){b.textContent='실패 — 다시';return}
   }
   it.yrs=y;redo();
-});
+}
+document.getElementById('cards').addEventListener('click',onRange);
+document.getElementById('out').addEventListener('click',onRange);
+
+// ---- 더 찾아보기: 아무 FRED 지표나 보기 ----
+const EXTRA={};
+function findIt(k){return EXTRA[k]||DATA.items.find(s=>s.key===k)}
+const POP=[['물가 (CPI, 전년 대비 %)','CPIAUCSL','yoy'],['실업률','UNRATE'],['기준금리 (연준)','FEDFUNDS'],['비농업 고용 (전년 대비 %)','PAYEMS','yoy'],['신규 실업수당 청구','ICSA'],['원유 WTI','DCOILWTICO'],['VIX (공포지수)','VIXCLS'],['10년 기대인플레','T10YIE'],['M2 통화량 (전년 대비 %)','M2SL','yoy'],['연준 자산','WALCL'],['소비자 심리 (미시간)','UMCSENT'],['달러 지수 (broad)','DTWEXBGS']];
+document.getElementById('chips').innerHTML=POP.map((p,i)=>`<button type="button" data-p="${i}">${esc(p[0])}</button>`).join('');
+async function showFred(id,name,mode){
+  const out=document.getElementById('out');out.innerHTML='<div class="sub">불러오는 중…</div>';
+  try{
+    const r=await fetch('/api/fred?id='+encodeURIComponent(id));const d=await r.json();
+    if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+    let rows=d.rows,unit='',note='FRED 코드 '+d.id+'. 원자료 그대로예요. 발표가 늦어 며칠~몇 달 전 값일 수 있어요.';
+    if(mode==='yoy'){
+      const step=d.freq==='월 1회'?12:d.freq==='분기'?4:d.freq==='주 1회'?52:250;
+      rows=rows.map((r,i)=>i>=step&&rows[i-step][1]?[r[0],(r[1]/rows[i-step][1]-1)*100]:null).filter(Boolean);
+      unit='%';note='전년 같은 때보다 몇 % 늘었나(또는 줄었나)로 바꿔 보여 줘요. FRED 코드 '+d.id+'.';
+    }
+    if(rows.length<3)throw new Error('값이 부족해요');
+    const mx=Math.max(...rows.map(r=>Math.abs(r[1])));
+    const key='x_'+id+(mode||'');
+    const it={key,name:name||id,unit,dec:mx>=1000?0:mx>=100?1:2,freq:d.freq,note,rows,yrs:5,today:DATA.today,full:true};
+    if(it.rows.length&&dayDiff(DATA.today,it.rows[0][0])<5*365)it.yrs=0;
+    EXTRA[key]=it;out.innerHTML=draw(it);bind(out.firstElementChild);
+  }catch(e){out.innerHTML='<div class="err">'+esc(e.message)+'</div>'}
+}
+document.getElementById('chips').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b||!DATA)return;const p=POP[+b.dataset.p];showFred(p[1],p[0],p[2])});
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();const v=document.getElementById('q').value.trim();if(v&&DATA)showFred(v.toUpperCase(),v.toUpperCase())});
 async function load(){try{const r=await fetch('/api/macro');if(!r.ok)throw new Error('HTTP '+r.status);DATA=await r.json();render()}catch(e){document.getElementById('cards').innerHTML='<div class="err">불러오기 실패: '+esc(e.message)+' (잠시 뒤 다시 시도)</div>'}}
 load();setInterval(load,30*60e3);
 </script>

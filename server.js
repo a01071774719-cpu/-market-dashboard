@@ -465,6 +465,37 @@ app.get('/api/macro', async (req, res) => {
   res.json({ items, today: new Date().toISOString().slice(0, 10) });
 });
 
+// GET /api/fred?id=코드 — 경제지표 탭의 "더 찾아보기": FRED 의 아무 지표(코드)나 2000년부터 받아 온다. 30분 캐시. 읽기 전용.
+const fredAnyCache = new Map();
+app.get('/api/fred', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const id = String(req.query.id || '').trim().toUpperCase();
+  if (!/^[A-Z0-9_]{2,40}$/.test(id)) return res.status(400).json({ error: '코드는 영어 대문자·숫자만 (예: CPIAUCSL)' });
+  const c = fredAnyCache.get(id);
+  if (c && Date.now() - c.at < 30 * 60e3) return res.json(c.out);
+  try {
+    const r = await fetch(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=2000-01-01`, { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(15000) });
+    if (r.status === 400 || r.status === 404) return res.status(404).json({ error: '그런 코드가 FRED 에 없어요' });
+    if (!r.ok) throw new Error('FRED HTTP ' + r.status);
+    const rows = [];
+    for (const line of (await r.text()).trim().split('\n').slice(1)) {
+      const [d, v] = line.split(',');
+      const n = parseFloat(v);
+      if (/^\d{4}-\d\d-\d\d$/.test(d) && isFinite(n)) rows.push([d, n]);
+    }
+    if (rows.length < 3) return res.status(404).json({ error: '받을 값이 거의 없는 코드예요' });
+    const gaps = [];
+    for (let i = 1; i < rows.length; i++) gaps.push((Date.parse(rows[i][0]) - Date.parse(rows[i - 1][0])) / 864e5);
+    gaps.sort((a, b) => a - b);
+    const g = gaps[gaps.length >> 1];
+    const freq = g <= 4 ? '매일' : g <= 10 ? '주 1회' : g <= 40 ? '월 1회' : '분기';
+    const out = { id, rows, freq };
+    if (fredAnyCache.size > 60) fredAnyCache.delete(fredAnyCache.keys().next().value);
+    fredAnyCache.set(id, { at: Date.now(), out });
+    res.json(out);
+  } catch (e) { res.status(502).json({ error: String((e && e.message) || e) }); }
+});
+
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
 // 자동 점검(읽기 전용)이 들어올 수 있도록 허용

@@ -967,14 +967,37 @@ function buildSections() {
           if (j.error) { nt.textContent = 'X 코멘트를 못 불러왔어요. 잠시 뒤 다시 눌러 보세요.'; return; }
           xcDone = true;
           if (!it.length) { nt.textContent = '아직 올라온 X 코멘트가 없어요.'; return; }
+          const byD = {}; it.forEach((x, i) => { byD[x.date] = i; });
+          let calMon = it[0].date.slice(0, 7);
+          const calEl = document.createElement('div'); calEl.className = 'xc-cal'; calEl.hidden = true;
+          let curI = 0;
           const open = (i) => {
+            curI = i;
             dd.querySelectorAll('.mr-day').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === i));
             nt.textContent = it[i].date + (i === 0 ? ' (최신)' : '');
             xf.hidden = false; xf.src = it[i].src;
+            calEl.querySelectorAll('.xc-d').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === i));
           };
-          dd.innerHTML = it.map((x, i) => `<button type="button" class="mr-day" data-i="${i}">${Number(x.date.slice(5, 7))}월 ${Number(x.date.slice(8, 10))}일</button>`).join('');
-          dd.querySelectorAll('.mr-day').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
-          open(0); // 열면 가장 최신 날짜가 먼저 보이고, 위 날짜 버튼으로 지난 글을 고른다
+          const drawCal = () => {
+            const [y, m] = calMon.split('-').map(Number);
+            const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+            let h = `<div class="xc-head"><button type="button" class="xc-nav" data-d="-1">◀</button><b>${y}년 ${m}월</b><button type="button" class="xc-nav" data-d="1">▶</button></div><div class="xc-grid">` + '일월화수목금토'.split('').map((w) => `<span class="xc-w">${w}</span>`).join('');
+            for (let k = 0; k < first; k++) h += '<span></span>';
+            for (let d = 1; d <= last; d++) {
+              const key = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+              h += key in byD ? `<button type="button" class="xc-d" data-i="${byD[key]}">${d}</button>` : `<span class="xc-n">${d}</span>`;
+            }
+            calEl.innerHTML = h + '</div>';
+            calEl.querySelectorAll('.xc-nav').forEach((b) => b.addEventListener('click', () => { const t = new Date(Date.UTC(y, m - 1 + Number(b.dataset.d), 1)); calMon = t.toISOString().slice(0, 7); drawCal(); }));
+            calEl.querySelectorAll('.xc-d').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
+            calEl.querySelectorAll('.xc-d').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === curI));
+          };
+          // 최근 7개 날짜만 버튼으로 두고, 그보다 지난 날짜는 달력 버튼으로 고른다
+          dd.innerHTML = it.slice(0, 7).map((x, i) => `<button type="button" class="mr-day" data-i="${i}">${Number(x.date.slice(5, 7))}월 ${Number(x.date.slice(8, 10))}일</button>`).join('') + (it.length > 7 ? '<button type="button" class="mr-day xc-calbtn">📅 달력</button>' : '');
+          dd.querySelectorAll('.mr-day[data-i]').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
+          const cb = dd.querySelector('.xc-calbtn');
+          if (cb) { dd.after(calEl); cb.addEventListener('click', () => { calEl.hidden = !calEl.hidden; if (!calEl.hidden) drawCal(); }); }
+          open(0); // 열면 가장 최신 날짜가 먼저 보인다
         }).catch(() => { nt.textContent = 'X 코멘트를 못 불러왔어요. 잠시 뒤 다시 눌러 보세요.'; });
       };
       let mcDone = false;

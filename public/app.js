@@ -937,7 +937,7 @@ function buildSections() {
       sec.appendChild(todoCard);
       const bar = document.createElement('div');
       bar.className = 'charts-subbar';
-      bar.innerHTML = '<button type="button" class="active" data-m="today">오늘 시황</button><button type="button" data-m="draft">초안</button><button type="button" data-m="final">정리본</button><button type="button" data-m="cards">카드뉴스</button>';
+      bar.innerHTML = '<button type="button" class="active" data-m="today">오늘 시황</button><button type="button" data-m="draft">초안</button><button type="button" data-m="final">정리본</button><button type="button" data-m="cards">카드뉴스</button><button type="button" data-m="xc">X 코멘트</button>';
       sec.appendChild(bar);
       const fr = document.createElement('iframe');
       fr.className = 'charts-frame';
@@ -953,6 +953,30 @@ function buildSections() {
       cbox.className = 'mr-box mc-box';
       cbox.hidden = true;
       sec.appendChild(cbox);
+      const xbox = document.createElement('div');
+      xbox.className = 'mr-box xc-box';
+      xbox.hidden = true;
+      xbox.innerHTML = '<div class="mr-days"></div><div class="mr-note">불러오는 중…</div><iframe class="charts-frame" title="X 코멘트" hidden></iframe>';
+      sec.appendChild(xbox);
+      let xcDone = false;
+      const xcShow = () => {
+        if (xcDone) return;
+        const dd = xbox.querySelector('.mr-days'), nt = xbox.querySelector('.mr-note'), xf = xbox.querySelector('iframe');
+        fetch('/api/xcomments', { cache: 'no-store' }).then((r) => r.json()).then((j) => {
+          const it = j.items || [];
+          if (j.error) { nt.textContent = 'X 코멘트를 못 불러왔어요. 잠시 뒤 다시 눌러 보세요.'; return; }
+          xcDone = true;
+          if (!it.length) { nt.textContent = '아직 올라온 X 코멘트가 없어요.'; return; }
+          const open = (i) => {
+            dd.querySelectorAll('.mr-day').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === i));
+            nt.textContent = it[i].date + (i === 0 ? ' (최신)' : '');
+            xf.hidden = false; xf.src = it[i].src;
+          };
+          dd.innerHTML = it.map((x, i) => `<button type="button" class="mr-day" data-i="${i}">${Number(x.date.slice(5, 7))}월 ${Number(x.date.slice(8, 10))}일</button>`).join('');
+          dd.querySelectorAll('.mr-day').forEach((b) => b.addEventListener('click', () => open(Number(b.dataset.i))));
+          open(0); // 열면 가장 최신 날짜가 먼저 보이고, 위 날짜 버튼으로 지난 글을 고른다
+        }).catch(() => { nt.textContent = 'X 코멘트를 못 불러왔어요. 잠시 뒤 다시 눌러 보세요.'; });
+      };
       let mcDone = false;
       const mcShow = async () => {
         cbox.innerHTML = '<div class="mr-note">불러오는 중…</div>';
@@ -1055,8 +1079,10 @@ function buildSections() {
         const m = b.dataset.m;
         fr.hidden = m !== 'today';
         todoCard.hidden = m !== 'today';
-        box.hidden = m === 'today' || m === 'cards';
+        box.hidden = m === 'today' || m === 'cards' || m === 'xc';
         cbox.hidden = m !== 'cards';
+        xbox.hidden = m !== 'xc';
+        if (m === 'xc') { xcShow(); return; }
         if (m === 'cards') { if (!mcDone) mcShow(); return; }
         if (m === 'today') return;
         mrKind = m; mrShow();

@@ -2769,6 +2769,55 @@ app.get('/api/reports-drive/file', async (req, res) => {
     res.send(hit.buf);
   } catch (e) { res.status(502).end(); }
 });
+// ---------------------------------------------------------------------------
+// 시황 탭의 'X 코멘트': 드라이브 '조사 보고서 > X 팔로우 코멘트' 폴더의 HTML(날짜별 파일)을 읽어 보여 준다. 최신 날짜가 먼저 열리고 지난 날짜도 고를 수 있다.
+// ---------------------------------------------------------------------------
+const XC_FOLDER = '1KMZAmpE7gdSNX8LEeK7tmB0TUzTIxcO3';
+let xcList = null;
+const xcFiles = new Map();
+async function xcLoad() {
+  if (xcList && Date.now() - xcList.at < 3 * 60e3) return xcList.items;
+  const tok = await mrAccessToken(mrKey());
+  const q = encodeURIComponent(`'${XC_FOLDER}' in parents and trashed=false and mimeType='text/html'`);
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=100&fields=files(id,name,createdTime,modifiedTime,size)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error('드라이브 목록 실패 ' + r.status);
+  const byDate = new Map();
+  for (const x of (await r.json()).files || []) {
+    if (!/\.html?$/i.test(x.name) || Number(x.size) > 3e6) continue;
+    const dm = /(\d{4})-?(\d{2})-?(\d{2})/.exec(x.name);
+    const date = dm ? `${dm[1]}-${dm[2]}-${dm[3]}` : new Date(new Date(x.createdTime).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+    if (!byDate.has(date)) byDate.set(date, { date, id: x.id }); // 같은 날짜가 여러 개면 가장 나중에 고친 것 하나
+  }
+  const items = [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+  xcList = { at: Date.now(), items };
+  return items;
+}
+app.get('/api/xcomments', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!mrKey()) return res.json({ items: [] });
+  try { res.json({ items: (await xcLoad()).map((e) => ({ date: e.date, src: '/api/xcomments/file?id=' + e.id })) }); }
+  catch (e) { res.json({ items: [], error: String((e && e.message) || e) }); }
+});
+app.get('/api/xcomments/file', async (req, res) => {
+  try {
+    if (!mrKey()) return res.status(404).end();
+    const id = String(req.query.id || '');
+    if (!(await xcLoad()).some((e) => e.id === id)) return res.status(404).end(); // 목록에 있는 HTML만
+    let hit = xcFiles.get(id);
+    if (!hit || Date.now() - hit.at > 3 * 60e3) {
+      const tok = await mrAccessToken(mrKey());
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`, { headers: { Authorization: 'Bearer ' + tok }, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) return res.status(502).end();
+      hit = { at: Date.now(), buf: Buffer.from(await r.arrayBuffer()) };
+      xcFiles.set(id, hit);
+      while (xcFiles.size > 20) xcFiles.delete(xcFiles.keys().next().value);
+    }
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Content-Security-Policy', "sandbox allow-popups; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    res.set('Cache-Control', 'private, max-age=120');
+    res.send(hit.buf);
+  } catch (e) { res.status(502).end(); }
+});
 app.get('/api/morning-cards', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!mrKey()) return res.json({ configured: false, items: [] });

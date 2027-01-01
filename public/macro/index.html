@@ -91,7 +91,7 @@ function draw(it){
   const zero=ZERO.includes(it.key)&&0>lo&&0<hi?`<line x1="${L}" x2="${W-R}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#e8590c" stroke-width=".9" stroke-dasharray="4 3"/>`:'';
   const c=last[1]-prev[1];const cls=c>0?'up':c<0?'dn':'';
   const age=dayDiff(it.today,last[0]);const fresh=age<=3;
-  const when=it.freq.startsWith('분기')?`${last[0]} (분기 자료·발표가 늦음)`:`${last[0]}`;
+  const when=it.freq.startsWith('분기')?`${last[0]} (분기 자료·발표가 늦음)`:it.freq==='매일'&&age>=1?`${last[0]} (최신 발표값 · 그 뒤 날짜는 FRED가 아직 안 올림)`:it.freq.startsWith('주')&&age>=1?`${last[0]} (최신 발표값 · 다음 발표 전)`:`${last[0]}`;
   return `<div class="card" data-k="${it.key}"><div class="head"><span class="nm">${esc(it.name)}${fresh?'<span class="badge">새 값</span>':''}</span><span class="big">${last[1].toFixed(it.dec)}<small>${esc(it.unit)}</small></span></div>
   <div class="sub">기준일 ${when} · ${esc(it.freq)} 갱신 · 직전(${prev[0].slice(2)}) 대비 <span class="${cls}">${c>0?'+':''}${c.toFixed(it.dec)}</span> · ${years?years+'년':'2000년~'} 최고 ${Math.max(...vals).toFixed(it.dec)} / 최저 ${Math.min(...vals).toFixed(it.dec)}${mlast!=null?` · <span class="ma">${ml} ${mlast.toFixed(it.dec)}</span>`:''}</div>
   <div class="rg">${rangeBtns(it)}</div>

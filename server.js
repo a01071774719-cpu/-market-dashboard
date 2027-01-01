@@ -2864,7 +2864,7 @@ app.get('/api/xcomments/file', async (req, res) => {
       while (xcFiles.size > 20) xcFiles.delete(xcFiles.keys().next().value);
     }
     res.set('Content-Type', 'text/html; charset=utf-8');
-    res.set('Content-Security-Policy', "sandbox allow-popups; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    res.set('Content-Security-Policy', "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
     res.set('Cache-Control', 'private, max-age=120');
     res.send(hit.buf);
   } catch (e) { res.status(502).end(); }

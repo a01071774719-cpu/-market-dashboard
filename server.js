@@ -471,6 +471,13 @@ async function macroAddTreasury(key, rows) {
   } catch (_) { /* 실패하면 FRED 값 그대로 */ }
   return rows;
 }
+
+app.get('/api/macro-probe', async (_req, res) => {
+  const out = {};
+  try { out.sofr = await macroNyFedSofr('2000-01-01'); } catch (e) { out.sofr = 'ERR ' + e.message; }
+  try { out.tga = await macroDailyTga('2000-01-01'); } catch (e) { out.tga = 'ERR ' + e.message; }
+  res.json(out);
+});
 const macroFullCache = {};
 app.get('/api/macro', async (req, res) => {
   const now = Date.now();

@@ -3030,6 +3030,17 @@ function usIndexChart({ key, symbol, baseFile, tz = 'America/New_York', confirmA
     const dr = await driveOhlcFill(tail, key, baseLast, nowMs, confirmAt, filled);
     if (key !== 'gold') dr.tail = await intradayRebuild(symbol, dr.tail, empty, tz, filled); // 금(선물)은 5분봉이 현물과 달라 제외
     tail = applyBarPatch(dr.tail, key, baseLast);
+    // 야후가 시가·고가·저가를 0(또는 빈값)으로 준 봉은 차트가 찌그러지니 메운다: 시가=전날 종가, 고가·저가=시가·종가 중 큰/작은 값 (2027-01-01 금 12/31 봉 원인)
+    tail = tail.map((r, i) => {
+      const bad = (v) => !(typeof v === 'number' && v > 0);
+      if (!(r[4] > 0) || !(bad(r[1]) || bad(r[2]) || bad(r[3]))) return r;
+      const prevC = i > 0 ? tail[i - 1][4] : b[b.length - 1][4];
+      const o = bad(r[1]) ? (prevC > 0 ? prevC : r[4]) : r[1];
+      const h = bad(r[2]) ? Math.max(o, r[4]) : r[2];
+      const l = bad(r[3]) ? Math.min(o, r[4]) : r[3];
+      console.warn(`[${key}] ${r[0]} 봉의 시가·고가·저가가 0이라 종가 기준으로 메움`);
+      return [r[0], o, Math.max(h, o, r[4]), Math.min(l, o, r[4]), r[4]].concat(r.slice(5));
+    });
     if (key === 'kospi' && tail.length) { // 야후 코스피 일봉 종가가 공식 종가와 몇 포인트 다른 날이 있어(12/28: 5136.52 ↔ 공식 5139.09) 마지막 봉만 네이버 공식 종가로 맞춘다
       try {
         let nv = naverParse(await naverRaw('^KS11'));

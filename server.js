@@ -487,6 +487,7 @@ app.get('/api/macro', async (req, res) => {
       return res.json({ key: sr.key, rows });
     } catch (e) { return res.status(502).json({ error: String((e && e.message) || e) }); }
   }
+  if (req.query.fresh) { for (const k of Object.keys(macroCache)) delete macroCache[k]; macroTreasuryCache = null; } // 점검용: 캐시를 버리고 새로 받는다
   const items = await Promise.all(MACRO_SERIES.map(async (sr) => {
     const meta = { key: sr.key, code: sr.fred, name: sr.name, group: sr.group, unit: sr.unit, dec: sr.dec, freq: sr.freq, note: sr.note };
     const c = macroCache[sr.key];

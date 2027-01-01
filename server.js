@@ -447,27 +447,11 @@ async function macroTreasury10y(lastDate) {
     .filter((r) => r[0] > lastDate)
     .sort((x, y) => (x[0] < y[0] ? -1 : 1));
 }
-// SOFR: 뉴욕 연준 공식 값(FRED 는 이걸 옮겨 적음). TGA: 재무부 일일 재무제표의 일별 잔고(FRED 는 수요일 값만 주 1회). 둘 다 실패하면 FRED 값 그대로.
-async function macroNyFedSofr(lastDate) {
-  const r = await fetch('https://markets.newyorkfed.org/api/rates/secured/sofr/last/5.json', { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw new Error('NY Fed HTTP ' + r.status);
-  return ((await r.json()).refRates || []).filter((x) => x.type === 'SOFR' && /^\d{4}-\d\d-\d\d$/.test(x.effectiveDate) && isFinite(x.percentRate) && x.effectiveDate > lastDate)
-    .map((x) => [x.effectiveDate, Math.round(x.percentRate * 1e4) / 1e4]).sort((p, q) => (p[0] < q[0] ? -1 : 1));
-}
-async function macroDailyTga(lastDate) {
-  const u = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance?fields=record_date,account_type,open_today_bal&filter=' + encodeURIComponent('account_type:eq:Treasury General Account (TGA) Closing Balance') + '&sort=-record_date&page[size]=3';
-  const r = await fetch(u, { headers: { 'User-Agent': 'market-dashboard/1.0' }, signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw new Error('Fiscal Data HTTP ' + r.status);
-  const row = ((await r.json()).data || []).map((x) => [x.record_date, Math.round((parseFloat(x.open_today_bal) / 1e6) * 1e4) / 1e4]).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x[0]) && isFinite(x[1]) && x[0] > lastDate).sort((p, q) => (p[0] < q[0] ? -1 : 1));
-  return row.slice(-1); // 가장 최근 하루만 붙인다(주간 선 뒤에 최신 한 점)
-}
 async function macroAddTreasury(key, rows) {
   if (!rows.length) return rows;
   const last = rows[rows.length - 1][0];
   try {
     if (key === 'dgs10') return rows.concat(await macroTreasury10y(last));
-    if (key === 'sofr') return rows.concat(await macroNyFedSofr(last));
-    if (key === 'tga') return rows.concat(await macroDailyTga(last));
   } catch (_) { /* 실패하면 FRED 값 그대로 */ }
   return rows;
 }

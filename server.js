@@ -432,6 +432,25 @@ function macroMerge(key, live) {
   for (const r of live || []) m.set(r[0], r[1]);
   return [...m.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
 }
+// 미국 10년물 금리는 FRED(DGS10)가 하루쯤 늦게 올려서, 그 뒤 날짜는 재무부 공식 일일 수익률(FRED 가 쓰는 원본)로 이어 붙인다.
+let macroTreasuryCache = null;
+async function macroTreasury10y(lastDate) {
+  if (!macroTreasuryCache || Date.now() - macroTreasuryCache.at > 20 * 60e3) {
+    const y = new Date().getUTCFullYear(); // 연초엔 작년 12월 말 값이 작년 파일에 있으므로 두 해를 다 읽는다
+    const rows = (await Promise.all([fetchTreasuryYearCsv(y).catch(() => []), fetchTreasuryYearCsv(y - 1).catch(() => [])])).flat();
+    if (!rows.length) throw new Error('재무부 자료 없음');
+    macroTreasuryCache = { at: Date.now(), rows };
+  }
+  return macroTreasuryCache.rows
+    .filter((r) => r.values['10y'] != null)
+    .map((r) => [new Date(r.date).toISOString().slice(0, 10), r.values['10y']])
+    .filter((r) => r[0] > lastDate)
+    .sort((x, y) => (x[0] < y[0] ? -1 : 1));
+}
+async function macroAddTreasury(key, rows) {
+  if (key !== 'dgs10' || !rows.length) return rows;
+  try { return rows.concat(await macroTreasury10y(rows[rows.length - 1][0])); } catch (_) { return rows; }
+}
 const macroFullCache = {};
 app.get('/api/macro', async (req, res) => {
   const now = Date.now();
@@ -443,7 +462,7 @@ app.get('/api/macro', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (c && now - c.at < 30 * 60e3) return res.json({ key: sr.key, rows: c.rows });
     try {
-      const rows = macroMerge(sr.key, await macroLive(sr, '2000-01-01'));
+      const rows = await macroAddTreasury(sr.key, macroMerge(sr.key, await macroLive(sr, '2000-01-01')));
       macroFullCache[sr.key] = { rows, at: now };
       return res.json({ key: sr.key, rows });
     } catch (e) { return res.status(502).json({ error: String((e && e.message) || e) }); }
@@ -453,7 +472,7 @@ app.get('/api/macro', async (req, res) => {
     const c = macroCache[sr.key];
     if (c && now - c.at < 30 * 60e3) return { ...meta, rows: c.rows };
     try {
-      const rows = macroMerge(sr.key, await macroLive(sr));
+      const rows = await macroAddTreasury(sr.key, macroMerge(sr.key, await macroLive(sr)));
       macroCache[sr.key] = { rows, at: now };
       return { ...meta, rows };
     } catch (e) {

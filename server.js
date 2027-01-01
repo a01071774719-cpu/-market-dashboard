@@ -463,21 +463,25 @@ async function macroDailyTga(lastDate) {
 }
 async function macroAddTreasury(key, rows) {
   if (!rows.length) return rows;
-  const last = rows[rows.length - 1][0];
+  const last = rows[rows.length - 1];
+  // 엉킴 방지: 새로 붙일 값이 FRED 마지막 값과 너무 다르면(단위 오류 등) 붙이지 않고 FRED 값 그대로 둔다.
+  const limit = { dgs10: 0.6, sofr: 0.5 }; // %p 차이 한도
   try {
-    if (key === 'dgs10') return rows.concat(await macroTreasury10y(last));
-    if (key === 'sofr') return rows.concat(await macroNyFedSofr(last));
-    if (key === 'tga') return rows.concat(await macroDailyTga(last));
+    let add = [];
+    if (key === 'dgs10') add = await macroTreasury10y(last[0]);
+    else if (key === 'sofr') add = await macroNyFedSofr(last[0]);
+    else if (key === 'tga') add = await macroDailyTga(last[0]);
+    add = add.filter((r) => isFinite(r[1]) && r[0] > last[0]);
+    let prev = last[1];
+    for (const r of add) {
+      const bad = key === 'tga' ? (prev > 0 && Math.abs(r[1] / prev - 1) > 0.6) : Math.abs(r[1] - prev) > limit[key];
+      if (bad) return rows;
+      prev = r[1];
+    }
+    return rows.concat(add);
   } catch (_) { /* 실패하면 FRED 값 그대로 */ }
   return rows;
 }
-
-app.get('/api/macro-probe', async (_req, res) => {
-  const out = {};
-  try { out.sofr = await macroNyFedSofr('2000-01-01'); } catch (e) { out.sofr = 'ERR ' + e.message; }
-  try { out.tga = await macroDailyTga('2000-01-01'); } catch (e) { out.tga = 'ERR ' + e.message; }
-  res.json(out);
-});
 const macroFullCache = {};
 app.get('/api/macro', async (req, res) => {
   const now = Date.now();

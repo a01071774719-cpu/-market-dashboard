@@ -1417,3 +1417,7 @@ ul.stocks-note{padding-left:18px}
 .stocks-star{padding:7px 12px;border-radius:8px;border:1px solid var(--border,#2a3038);background:transparent;color:inherit;font-size:14px;margin-right:8px}
 .stocks-star.on{background:#ffb30033;border-color:#ffb300}
 .stocks-nt{font-size:12px;color:#888}
+.stocks-row{display:flex;gap:6px;align-items:stretch;margin:0 0 4px}
+.stocks-row .stocks-hit{flex:1;min-width:0}
+.stocks-rs{padding:0 14px;border-radius:8px;border:1px solid var(--border,#2a3038);background:transparent;color:inherit;font-size:18px}
+.stocks-rs.on{background:#ffb30033;border-color:#ffb300}

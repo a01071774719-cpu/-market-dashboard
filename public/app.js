@@ -4089,13 +4089,25 @@ function buildStocksPanel(sec) {
       const j = await r.json();
       if (my !== seq) return;
       if (!j.results || !j.results.length) { res.innerHTML = '<div class="stocks-hint">결과가 없어요. 영어 이름이나 종목 코드로도 찾아 보세요.</div>'; return; }
-      res.innerHTML = j.results.map((x, i) => `<button type="button" class="stocks-hit" data-i="${i}"><b>${x.name.replace(/</g, '&lt;')}</b> <small>${x.ticker} · ${x.exchange || ''}</small></button>`).join('');
-      res.querySelectorAll('.stocks-hit').forEach((b) => b.addEventListener('click', () => {
-        const x = j.results[Number(b.dataset.i)];
-        res.innerHTML = '';
-        input.value = x.name;
-        openStock({ t: x.ticker, n: x.name });
-      }));
+      const paintRes = () => {
+        const w = wLoad();
+        res.innerHTML = j.results.map((x, i) => { const on = w.some((y) => y.t === x.ticker); return `<div class="stocks-row"><button type="button" class="stocks-hit" data-i="${i}"><b>${esc(x.name)}</b> <small>${esc(x.ticker)} · ${esc(x.exchange || '')}</small></button><button type="button" class="stocks-rs${on ? ' on' : ''}" data-i="${i}" aria-label="관심종목">${on ? '⭐' : '☆'}</button></div>`; }).join('');
+        res.querySelectorAll('.stocks-hit').forEach((bt) => bt.addEventListener('click', () => {
+          const x = j.results[Number(bt.dataset.i)];
+          res.innerHTML = '';
+          input.value = x.name;
+          openStock({ t: x.ticker, n: x.name });
+        }));
+        res.querySelectorAll('.stocks-rs').forEach((bt) => bt.addEventListener('click', () => {
+          const x = j.results[Number(bt.dataset.i)];
+          let a = wLoad();
+          if (a.some((y) => y.t === x.ticker)) a = a.filter((y) => y.t !== x.ticker);
+          else if (a.length >= 10) { alert('관심종목은 10개까지예요. 하나를 빼고 넣어 주세요.'); return; }
+          else a.push({ t: x.ticker, n: x.name });
+          wSave(a); paintWatch(); paintRes();
+        }));
+      };
+      paintRes();
     } catch (_) { if (my === seq) res.innerHTML = '<div class="stocks-hint">검색이 안 됐어요. 잠시 뒤 다시 해 보세요.</div>'; }
   };
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });

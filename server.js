@@ -171,7 +171,7 @@ async function getYieldCurveRows() {
   }
   const nowYear = new Date().getFullYear();
   const [curYearRows, prevYearRows] = await Promise.all([
-    fetchTreasuryYearCsv(nowYear),
+    fetchTreasuryYearCsv(nowYear).catch(() => []), // 새해 첫 영업일 전에는 올해 파일이 404 — 작년 것만으로 보여 준다
     fetchTreasuryYearCsv(nowYear - 1).catch(() => []),
   ]);
   const rows = [...curYearRows, ...prevYearRows].sort((a, b) => b.date - a.date);
